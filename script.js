@@ -1693,7 +1693,7 @@ function montarOrdemDoPlano(plano,ordens){
     descricao,
     falha:`Manutenção preventiva programada (FT de ${plano.ft} dias). Última manutenção: ${dataBRPlano(plano.ultimaData)}.`,
     checklist:tarefas.map(t=>novoItemChecklist(t)),
-    assinaturaExecutante:'',assinaturaConfirmada:false,assinaturaConfirmadaEm:'',
+    assinaturaExecutante:'',assinaturaConfirmada:false,assinaturaConfirmadaEm:'',anexos:[],
     materiais:textoMateriaisDoPlano(plano),observacaoAtividade:'',tecnicoNome:'',tecnicoChapa:'',
     dataHoraInicio:'',dataHoraFim:'',execucao:'',
     planoId:plano.id,planoCodigo:plano.codigo,planoDataPrevista:proximaISO,
@@ -2387,6 +2387,175 @@ function alternarTarefaChecklist(checkbox){
     if(i>=0){ lista[i]={...lista[i],checklist:coletarChecklistForm(),descricao:descricaoSemChecklist(lista[i].descricao),atualizadaEm:new Date().toISOString()}; if(salvarOrdens(lista))renderizarOrdens(); }
   }
 }
+// Anexos da ordem (foto/desenho/arquivo): [{id,tipo,nome,legenda,mime,tamanho,dataUrl,criadoEm}].
+// Imagem é reduzida ao anexar (lado maior 1280px, JPEG 0,8) para caber no
+// localStorage; PDF/arquivo vai como dataURL com limite de 2 MB por arquivo.
+// Ordem antiga sem o campo anexos continua valendo (lista vazia).
+const ANEXO_LIMITE_BYTES=2*1024*1024;
+const ANEXO_LADO_MAX=1280;
+let anexosFormOM=[];
+function anexosOrdem(o){
+  if(!Array.isArray(o?.anexos))return [];
+  return o.anexos.filter(a=>a&&typeof a.dataUrl==='string'&&a.dataUrl.startsWith('data:')).map(a=>({
+    id:a.id||`an_${Date.now()}_${Math.random().toString(36).slice(2,8)}`,
+    tipo:['foto','desenho','arquivo'].includes(a.tipo)?a.tipo:'arquivo',
+    nome:String(a.nome||'anexo'),legenda:String(a.legenda||''),
+    mime:String(a.mime||''),tamanho:Number(a.tamanho)||0,
+    dataUrl:a.dataUrl,criadoEm:String(a.criadoEm||'')
+  }));
+}
+function anexoEhImagem(a){ return String(a?.mime||'').startsWith('image/')||String(a?.dataUrl||'').startsWith('data:image/'); }
+function anexoEhPDF(a){ return a?.mime==='application/pdf'||String(a?.dataUrl||'').startsWith('data:application/pdf'); }
+function fmtTamanhoArquivo(bytes){
+  const n=Number(bytes)||0;
+  if(n<1024)return `${n} B`;
+  if(n<1024*1024)return `${(n/1024).toLocaleString('pt-BR',{maximumFractionDigits:0})} KB`;
+  return `${(n/(1024*1024)).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:2})} MB`;
+}
+function dimensoesReduzidas(largura,altura,ladoMax=ANEXO_LADO_MAX){
+  const w=Math.max(1,Math.round(Number(largura)||1)), h=Math.max(1,Math.round(Number(altura)||1));
+  const maior=Math.max(w,h);
+  if(maior<=ladoMax)return {largura:w,altura:h};
+  const escala=ladoMax/maior;
+  return {largura:Math.max(1,Math.round(w*escala)),altura:Math.max(1,Math.round(h*escala))};
+}
+function validarAnexoArquivo(file,tipo){
+  if(!file)return 'Nenhum arquivo escolhido.';
+  const mime=String(file.type||'');
+  const ehImagem=mime.startsWith('image/');
+  const ehPDF=mime==='application/pdf'||/\.pdf$/i.test(file.name||'');
+  if(tipo==='foto'&&!ehImagem)return `“${file.name}” não é imagem. No botão Foto, escolha uma foto da câmera ou da galeria.`;
+  if(tipo==='desenho'&&!ehImagem&&!ehPDF)return `“${file.name}” não é imagem nem PDF. No botão Desenho, escolha o desenho em imagem ou PDF.`;
+  if(!ehImagem&&file.size>ANEXO_LIMITE_BYTES)return `“${file.name}” tem ${fmtTamanhoArquivo(file.size)} e passa do limite de 2 MB por anexo. Reduza o arquivo ou divida o desenho antes de anexar.`;
+  return '';
+}
+function lerArquivoDataURL(file){
+  return new Promise((resolve,reject)=>{
+    const reader=new FileReader();
+    reader.onload=()=>resolve(String(reader.result||''));
+    reader.onerror=()=>reject(new Error('Não foi possível ler o arquivo.'));
+    reader.readAsDataURL(file);
+  });
+}
+async function reduzirImagemArquivo(file){
+  let bitmap=null,url=null;
+  try{
+    if(window.createImageBitmap){ bitmap=await createImageBitmap(file); }
+    else{
+      url=URL.createObjectURL(file);
+      bitmap=await new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=()=>reject(new Error('Imagem inválida.'));img.src=url;});
+    }
+    const origemW=bitmap.width||bitmap.naturalWidth, origemH=bitmap.height||bitmap.naturalHeight;
+    const {largura,altura}=dimensoesReduzidas(origemW,origemH);
+    const canvas=document.createElement('canvas');canvas.width=largura;canvas.height=altura;
+    const ctx=canvas.getContext('2d');
+    ctx.fillStyle='#ffffff';ctx.fillRect(0,0,largura,altura);
+    ctx.drawImage(bitmap,0,0,largura,altura);
+    const dataUrl=canvas.toDataURL('image/jpeg',0.8);
+    return {dataUrl,mime:'image/jpeg',tamanho:Math.round((dataUrl.length-22)*3/4)};
+  }finally{
+    if(bitmap&&bitmap.close)bitmap.close();
+    if(url)URL.revokeObjectURL(url);
+  }
+}
+async function processarArquivoAnexo(file,tipo){
+  const erro=validarAnexoArquivo(file,tipo);
+  if(erro)throw new Error(erro);
+  const ehImagem=String(file.type||'').startsWith('image/');
+  const conteudo=ehImagem?await reduzirImagemArquivo(file):{dataUrl:await lerArquivoDataURL(file),mime:file.type||'application/octet-stream',tamanho:file.size};
+  const nomeBase=String(file.name||'anexo').replace(/\.[^.]+$/,'').trim();
+  return {
+    id:`an_${Date.now()}_${Math.random().toString(36).slice(2,8)}`,
+    tipo,nome:String(file.name||'anexo'),
+    legenda:nomeBase||(tipo==='foto'?'Foto':tipo==='desenho'?'Desenho':'Arquivo'),
+    mime:conteudo.mime,tamanho:conteudo.tamanho,dataUrl:conteudo.dataUrl,
+    criadoEm:new Date().toISOString()
+  };
+}
+function rotuloTipoAnexo(tipo){ return tipo==='foto'?'Foto':tipo==='desenho'?'Desenho':'Arquivo'; }
+function cardAnexoForm(a){
+  const mini=anexoEhImagem(a)
+    ? `<img class="om-anexo-img" src="${a.dataUrl}" alt="${escapeHtml(a.legenda||a.nome)}" onclick="abrirAnexoOM('${a.id}')" title="Abrir em tela cheia">`
+    : `<button type="button" class="om-anexo-icone" onclick="abrirAnexoOM('${a.id}')" title="Abrir anexo"><i class="fas ${anexoEhPDF(a)?'fa-file-pdf':'fa-file'}"></i><span>${anexoEhPDF(a)?'PDF':'Arquivo'}</span></button>`;
+  return `<div class="om-anexo-card" data-anexo-id="${escapeHtml(a.id)}">${mini}
+   <label class="om-anexo-legenda-label">Legenda</label>
+   <input type="text" class="form-control om-anexo-legenda" value="${escapeHtml(a.legenda)}" maxlength="120" placeholder="Ex.: Foto — rolamento travado (antes)" onchange="atualizarLegendaAnexoOM('${a.id}',this.value)">
+   <small class="om-anexo-meta">${rotuloTipoAnexo(a.tipo)} · ${escapeHtml(a.nome)} · ${fmtTamanhoArquivo(a.tamanho)}</small>
+   <div class="om-anexo-acoes"><button type="button" class="btn btn-sm btn-outline-light" onclick="abrirAnexoOM('${a.id}')"><i class="fas fa-expand"></i> Abrir</button>
+   <button type="button" class="btn btn-sm btn-outline-danger" onclick="excluirAnexoOM('${a.id}')"><i class="fas fa-trash"></i> Excluir anexo</button></div></div>`;
+}
+function secaoAnexosFormOM(){
+  return `<div class="om-span-full om-anexos"><label>Anexos da ordem — fotos e desenhos</label>
+   <p class="om-anexos-hint">Foto da falha, serviço feito ou desenho técnico (imagem/PDF). Imagem é reduzida ao anexar; PDF/arquivo até 2 MB. Vai na folha impressa da OM e no backup completo. Toque na miniatura para abrir em tela cheia.</p>
+   <div class="om-anexos-botoes">
+    <button type="button" class="btn btn-primary om-anexo-btn" onclick="document.getElementById('om-anexo-foto').click()"><i class="fas fa-camera"></i> Foto<small>câmera ou galeria</small></button>
+    <button type="button" class="btn btn-primary om-anexo-btn" onclick="document.getElementById('om-anexo-desenho').click()"><i class="fas fa-drafting-compass"></i> Desenho<small>imagem ou PDF</small></button>
+    <button type="button" class="btn btn-primary om-anexo-btn" onclick="document.getElementById('om-anexo-arquivo').click()"><i class="fas fa-paperclip"></i> Arquivo<small>outro documento</small></button>
+   </div>
+   <input type="file" id="om-anexo-foto" accept="image/*" capture="environment" multiple hidden onchange="adicionarAnexosOM(this,'foto')">
+   <input type="file" id="om-anexo-desenho" accept="image/*,application/pdf,.pdf" multiple hidden onchange="adicionarAnexosOM(this,'desenho')">
+   <input type="file" id="om-anexo-arquivo" multiple hidden onchange="adicionarAnexosOM(this,'arquivo')">
+   <div id="om-anexos-lista" class="om-anexos-lista"></div></div>`;
+}
+function renderizarAnexosFormOM(){
+  const lista=document.getElementById('om-anexos-lista'); if(!lista)return;
+  lista.innerHTML=anexosFormOM.length?anexosFormOM.map(cardAnexoForm).join(''):'<p class="text-muted om-anexos-vazio">Nenhum anexo ainda. Anexe a foto da falha, o desenho do equipamento ou a foto do serviço concluído.</p>';
+}
+// Ordem já salva: anexo grava na hora (e chama o aviso de backup), igual ao
+// checklist. Ordem nova: fica na tela e entra ao salvar a ordem.
+function persistirAnexosFormOM(){
+  const ordemId=document.getElementById('form-om')?.dataset.ordemId;
+  if(!ordemId)return true;
+  const lista=lerOrdens(); const i=lista.findIndex(o=>o.id===ordemId);
+  if(i<0)return false;
+  lista[i]={...lista[i],anexos:anexosFormOM,atualizadaEm:new Date().toISOString()};
+  const ok=salvarOrdens(lista);
+  if(ok)renderizarOrdens();
+  return ok;
+}
+async function adicionarAnexosOM(input,tipo){
+  const arquivos=[...(input.files||[])]; input.value='';
+  if(!arquivos.length)return;
+  const anteriores=anexosFormOM;
+  const erros=[];
+  for(const file of arquivos){
+    try{ anexosFormOM=[...anexosFormOM,await processarArquivoAnexo(file,tipo)]; }
+    catch(e){ erros.push(e.message||`Não foi possível anexar “${file.name}”.`); }
+  }
+  if(anexosFormOM.length!==anteriores.length&&!persistirAnexosFormOM()){
+    anexosFormOM=anteriores;
+    erros.push('Não coube no espaço do aparelho/navegador. Faça backup, exclua anexos antigos ou anexe arquivo menor.');
+  }
+  renderizarAnexosFormOM();
+  if(erros.length)alert(erros.join('\n\n'));
+}
+function excluirAnexoOM(id){
+  const anexo=anexosFormOM.find(a=>a.id===id); if(!anexo)return;
+  if(!confirm(`Excluir o anexo “${anexo.legenda||anexo.nome}” desta ordem?`))return;
+  const anteriores=anexosFormOM;
+  anexosFormOM=anexosFormOM.filter(a=>a.id!==id);
+  if(!persistirAnexosFormOM())anexosFormOM=anteriores;
+  renderizarAnexosFormOM();
+}
+function atualizarLegendaAnexoOM(id,valor){
+  const anteriores=anexosFormOM;
+  anexosFormOM=anexosFormOM.map(a=>a.id===id?{...a,legenda:String(valor||'').trim()}:a);
+  if(!persistirAnexosFormOM()){anexosFormOM=anteriores;renderizarAnexosFormOM();}
+}
+function abrirAnexoOM(id){
+  const a=anexosFormOM.find(x=>x.id===id); if(!a)return;
+  const w=window.open('','_blank');
+  if(!w){alert('O navegador bloqueou a nova aba. Permita pop-ups para abrir o anexo.');return;}
+  const titulo=escapeHtml(a.legenda||a.nome);
+  const corpo=anexoEhImagem(a)
+    ? `<img src="${a.dataUrl}" alt="${titulo}" style="max-width:100%;max-height:92vh;display:block;margin:0 auto">`
+    : anexoEhPDF(a)
+      ? `<embed src="${a.dataUrl}" type="application/pdf" style="width:100%;height:92vh;border:0">`
+      : `<p style="text-align:center"><a href="${a.dataUrl}" download="${escapeHtml(a.nome)}" style="color:#93c5fd;font-size:18px">Baixar ${escapeHtml(a.nome)}</a></p>`;
+  w.document.open();
+  w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${titulo}</title></head><body style="margin:0;background:#000;color:#f1f5f9;font-family:Arial,sans-serif"><h2 style="text-align:center;font-size:18px;padding:12px">${titulo}</h2>${corpo}</body></html>`);
+  w.document.close();
+}
 function fmtHHDecimal(v){ return (Number(v)||0).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:2}); }
 function atualizarHHTotalFormOM(){ const hh=Number(document.querySelector('#form-om [name="hhPrevista"]')?.value||0); const q=Math.max(1,Math.floor(Number(document.querySelector('#form-om [name="qtdTecnicos"]')?.value)||1)); const el=document.getElementById('om-hh-total-preview'); if(el)el.textContent=`HH total: ${fmtHHDecimal(hh)}h x ${q} técnico${q>1?'s':''} = ${fmtHHDecimal(hh*q)} HH`; }
 function proximoNumeroOM(){
@@ -2396,6 +2565,7 @@ function proximoNumeroOM(){
 }
 function novaOrdemManutencao(id=null){
  const area=document.getElementById('om-form-area'); const atual=id?lerOrdens().find(o=>o.id===id):null;
+ anexosFormOM=atual?anexosOrdem(atual):[];
  const v=(k)=>escapeHtml(atual?.[k]??'');
  area.innerHTML=`<section class="om-form" id="om-editor"><div class="d-flex justify-content-between align-items-center flex-wrap gap-2"><h3><i class="fas fa-clipboard-list"></i> ${atual?'Editar ordem':'Nova Ordem de Manutenção'}</h3><button class="btn btn-sm btn-outline-light" onclick="fecharFormOM()">Fechar</button></div>
  <form id="form-om" data-ordem-id="${atual?atual.id:''}" onsubmit="salvarOrdemManutencao(event, ${atual?`'${atual.id}'`:'null'})"><div class="om-form-grid">
@@ -2425,8 +2595,9 @@ function novaOrdemManutencao(id=null){
  <div class="om-span-2"><label>Serviço executado / observações de encerramento</label><textarea class="form-control" name="execucao" maxlength="2000">${v('execucao')}</textarea></div>
  <div><label>Assinatura do executante (nome)</label><input class="form-control" name="assinaturaExecutante" value="${v('assinaturaExecutante')}" maxlength="120" placeholder="Quem executou e confirma o serviço"></div>
  <div><label>Confirmação do executante</label><label class="om-assinatura-check"><input type="checkbox" name="assinaturaConfirmada" ${atual?.assinaturaConfirmada?'checked':''}> Confirmo a execução desta ordem</label><small class="om-hh-total">${atual?.assinaturaConfirmadaEm?'Confirmado em '+escapeHtml(new Date(atual.assinaturaConfirmadaEm).toLocaleString('pt-BR')):''}</small></div>
+ ${secaoAnexosFormOM()}
  </div><div class="om-actions"><button class="btn btn-primary" type="submit"><i class="fas fa-save"></i> Salvar ordem</button><button class="btn btn-outline-light" type="button" onclick="fecharFormOM()">Cancelar</button></div></form></section>`;
- atualizarHHTotalFormOM(); atualizarProgressoChecklistForm();
+ atualizarHHTotalFormOM(); atualizarProgressoChecklistForm(); renderizarAnexosFormOM();
  area.scrollIntoView({behavior:'smooth',block:'start'});
 }
 function salvarOrdemManutencao(event,id){
@@ -2469,11 +2640,11 @@ function salvarOrdemManutencao(event,id){
    }
  }
  const lista=lerOrdens(); const agora=new Date().toISOString();
- if(id){const i=lista.findIndex(o=>o.id===id);if(i<0){alert('Ordem não encontrada.');return;}lista[i]={...lista[i],...dados,checklist,hhPrevista,qtdTecnicos,hhRealizada,atualizadaEm:agora};}
- else{lista.unshift({id:`om_${Date.now()}_${Math.random().toString(36).slice(2,8)}`,numero:proximoNumeroOM(),...dados,checklist,hhPrevista,qtdTecnicos,hhRealizada,criadaEm:agora,atualizadaEm:agora});}
+ if(id){const i=lista.findIndex(o=>o.id===id);if(i<0){alert('Ordem não encontrada.');return;}lista[i]={...lista[i],...dados,checklist,anexos:anexosFormOM,hhPrevista,qtdTecnicos,hhRealizada,atualizadaEm:agora};}
+ else{lista.unshift({id:`om_${Date.now()}_${Math.random().toString(36).slice(2,8)}`,numero:proximoNumeroOM(),...dados,checklist,anexos:anexosFormOM,hhPrevista,qtdTecnicos,hhRealizada,criadaEm:agora,atualizadaEm:agora});}
  if(salvarOrdens(lista)){const salva=id?lista.find(o=>o.id===id):lista[0];atualizarPlanoAposConclusao(salva);baixarPecasAposConclusao(salva);fecharFormOM();renderizarOrdens();alert(id?'Ordem atualizada com sucesso.':'Ordem criada com sucesso.');}
 }
-function fecharFormOM(){document.getElementById('om-form-area').innerHTML='';}
+function fecharFormOM(){document.getElementById('om-form-area').innerHTML='';anexosFormOM=[];}
 
 // ===== Menu Ferramentas (dropdown) e alerta de ordens vencidas =====
 function definirMenuFerramentas(aberto){
@@ -2547,7 +2718,7 @@ function renderizarOrdens(){
  if(vencimento==='vencidas')filtradas=filtradas.slice().sort((a,b)=>String(a.dataPrevista).localeCompare(String(b.dataPrevista)));
  atualizarAlertaVencidas();
  const tbody=document.getElementById('om-tabela'); if(!filtradas.length){tbody.innerHTML='<tr><td colspan="8" class="om-empty">Nenhuma ordem encontrada para os filtros selecionados.</td></tr>';return;}
- tbody.innerHTML=filtradas.map(o=>{const eq=progEquipeOrdem(o);const q=qtdTecnicosOrdem(o);return `<tr><td><strong>${escapeHtml(o.numero)}</strong>${o.numeroExterno?`<br><small class="text-muted">Nº externo: ${escapeHtml(o.numeroExterno)}</small>`:''}<br><small class="text-muted">${escapeHtml(o.dataAbertura||'')}</small></td><td>${escapeHtml(o.equipamento)}<br><small class="text-muted">${escapeHtml(o.setor||'')}</small></td><td><span class="pl-equipe ${escapeHtml(eq)}">${escapeHtml(eq)}</span>${o.responsavel&&normalizarTextoEq(o.responsavel)!==normalizarTextoEq(eq)?`<br><small class="text-muted">${escapeHtml(o.responsavel)}</small>`:''}</td><td>${escapeHtml(o.tipo)}<br><span class="om-prioridade ${escapeHtml(o.prioridade)}">${escapeHtml(o.prioridade)}</span></td><td>${escapeHtml(o.dataPrevista||'—')}</td><td><span class="om-status" data-status="${escapeHtml(o.status)}">${escapeHtml(o.status)}</span>${(()=>{const ck=checklistProgresso(o);return ck.total?`<br><span class="om-check-progresso-lista" title="Checklist: ${ck.feitas} de ${ck.total} tarefas feitas">☑ ${ck.feitas}/${ck.total}</span><span class="om-check-mini"><span style="width:${ck.pct}%"></span></span>`:'';})()}</td><td><strong>${fmtHHDecimal(hhTotalOrdem(o))} HH</strong><br><small class="text-muted">${fmtHHDecimal(o.hhPrevista)}h x ${q} téc.</small></td><td><button class="om-icon-btn" title="Editar" onclick="novaOrdemManutencao('${o.id}')"><i class="fas fa-edit"></i></button><button class="om-icon-btn" title="Imprimir" onclick="imprimirOrdem('${o.id}')"><i class="fas fa-print"></i></button><button class="om-icon-btn" title="Excluir" onclick="excluirOrdem('${o.id}')"><i class="fas fa-trash"></i></button></td></tr>`;}).join('');
+ tbody.innerHTML=filtradas.map(o=>{const eq=progEquipeOrdem(o);const q=qtdTecnicosOrdem(o);return `<tr><td><strong>${escapeHtml(o.numero)}</strong>${o.numeroExterno?`<br><small class="text-muted">Nº externo: ${escapeHtml(o.numeroExterno)}</small>`:''}<br><small class="text-muted">${escapeHtml(o.dataAbertura||'')}</small></td><td>${escapeHtml(o.equipamento)}<br><small class="text-muted">${escapeHtml(o.setor||'')}</small></td><td><span class="pl-equipe ${escapeHtml(eq)}">${escapeHtml(eq)}</span>${o.responsavel&&normalizarTextoEq(o.responsavel)!==normalizarTextoEq(eq)?`<br><small class="text-muted">${escapeHtml(o.responsavel)}</small>`:''}</td><td>${escapeHtml(o.tipo)}<br><span class="om-prioridade ${escapeHtml(o.prioridade)}">${escapeHtml(o.prioridade)}</span></td><td>${escapeHtml(o.dataPrevista||'—')}</td><td><span class="om-status" data-status="${escapeHtml(o.status)}">${escapeHtml(o.status)}</span>${anexosOrdem(o).length?`<br><span class="om-anexos-lista-cont" title="Anexos da ordem (fotos/desenhos)">📎 ${anexosOrdem(o).length} anexo${anexosOrdem(o).length>1?'s':''}</span>`:''}${(()=>{const ck=checklistProgresso(o);return ck.total?`<br><span class="om-check-progresso-lista" title="Checklist: ${ck.feitas} de ${ck.total} tarefas feitas">☑ ${ck.feitas}/${ck.total}</span><span class="om-check-mini"><span style="width:${ck.pct}%"></span></span>`:'';})()}</td><td><strong>${fmtHHDecimal(hhTotalOrdem(o))} HH</strong><br><small class="text-muted">${fmtHHDecimal(o.hhPrevista)}h x ${q} téc.</small></td><td><button class="om-icon-btn" title="Editar" onclick="novaOrdemManutencao('${o.id}')"><i class="fas fa-edit"></i></button><button class="om-icon-btn" title="Imprimir" onclick="imprimirOrdem('${o.id}')"><i class="fas fa-print"></i></button><button class="om-icon-btn" title="Excluir" onclick="excluirOrdem('${o.id}')"><i class="fas fa-trash"></i></button></td></tr>`;}).join('');
 }
 function excluirOrdem(id){if(!confirm('Excluir esta ordem de manutenção?'))return;const nova=lerOrdens().filter(o=>o.id!==id);if(salvarOrdens(nova))renderizarOrdens();}
 function imprimirOrdem(id){
@@ -2566,6 +2737,11 @@ function imprimirOrdem(id){
  const hhReal=Number(o.hhRealizada||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+' H';
  const itensCk=checklistOrdem(o); const progCk=checklistProgresso(o);
  const secaoChecklist=itensCk.length?`<section class="section"><h2>02B · CHECKLIST DA ORDEM — ${progCk.feitas} DE ${progCk.total} TAREFAS MARCADAS</h2><table class="table ck-table"><thead><tr><th style="width:8%">FEITA</th><th style="width:62%">TAREFA</th><th style="width:30%">MARCADO POR / QUANDO</th></tr></thead><tbody>${itensCk.map(i=>`<tr><td class="ck-box">${i.feito?'☑':'☐'}</td><td>${val(i.texto)}</td><td>${val(checklistMetaTexto(i),'')}</td></tr>`).join('')}</tbody></table></section>`:'';
+ const anexosOM=anexosOrdem(o);
+ const quadroAnexos=anexosOM.length?`<section class="section"><h2>05 · ANEXOS DESTA ORDEM: ${anexosOM.length}</h2><div class="instruction">${anexosOM.map(a=>val(a.legenda||a.nome)).join(' · ')} — IMPRESSOS NA PÁGINA SEGUINTE →</div></section>`:'';
+ const paginaAnexos=anexosOM.length?`<section class="anexos-pagina"><header class="top"><div class="brand"><div class="mark">PCM</div><div class="brandname">PCM 4.0<small>PLANEJAMENTO E CONTROLE DA MANUTENÇÃO</small></div></div><div class="doc-title"><span>ANEXOS DA ORDEM</span><strong>${numero}</strong></div></header>${anexosOM.map(a=>anexoEhImagem(a)
+   ? `<figure class="anexo-fig"><img src="${a.dataUrl}" alt="${val(a.legenda||a.nome)}"><figcaption>${val(a.legenda||a.nome)} · ${rotuloTipoAnexo(a.tipo).toUpperCase()} · ${val(a.nome)}</figcaption></figure>`
+   : `<div class="anexo-arquivo"><strong>${val(a.legenda||a.nome)}</strong><span>${anexoEhPDF(a)?'DESENHO/ARQUIVO EM PDF':'ARQUIVO'}: ${val(a.nome)} (${fmtTamanhoArquivo(a.tamanho)}) — ABRA NO APP PARA VER/IMPRIMIR O CONTEÚDO; AS PÁGINAS DO PDF NÃO SÃO EMBUTIDAS NESTA IMPRESSÃO.</span></div>`).join('')}<footer class="footer"><span>PCM 4.0 · ANEXOS DA ORDEM</span><span>OM ${numero}</span></footer></section>`:'';
  const assinaturaExec=val(o.assinaturaExecutante,'');
  const obs=val(o.observacaoAtividade,'');
  const exec=val(o.execucao,'');
@@ -2590,6 +2766,7 @@ function imprimirOrdem(id){
  .ck-table td{height:auto;padding:3px 4px}.ck-box{font-size:11pt;text-align:center}
  .closing{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;margin-top:4px}.closing .field{min-height:27px}.closing .field.wide{grid-column:span 2}
  .signatures{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:13px;break-inside:avoid}.sig{text-align:center;padding-top:9px}.sig .line{border-top:1px solid #334155;padding-top:3px;font-size:5.8pt;font-weight:800;color:#111}.sig small{display:block;color:#333;font-size:5.2pt;margin-top:1px}
+ .anexos-pagina{break-before:page}.anexo-fig{margin:0 0 8px;break-inside:avoid;text-align:center}.anexo-fig img{max-width:100%;max-height:118mm;border:1px solid #9aa5b1}.anexo-fig figcaption{font-size:7pt;font-weight:800;color:#172b4d;margin-top:3px}.anexo-arquivo{border:1.5px dashed #17365d;background:#e8eef5;padding:10px;margin:0 0 8px;break-inside:avoid}.anexo-arquivo strong{display:block;font-size:9pt;color:#172b4d}.anexo-arquivo span{display:block;font-size:7pt;font-weight:700;color:#334155;margin-top:4px}
  .footer{display:flex;justify-content:space-between;border-top:1px solid #aeb8c4;margin-top:6px;padding-top:3px;font-size:5.3pt;color:#333}
  </style></head><body><main class="sheet">
  <header class="top"><div class="brand"><div class="mark">PCM</div><div class="brandname">PCM 4.0<small>PLANEJAMENTO E CONTROLE DA MANUTENÇÃO</small></div></div><div class="doc-title"><span>ORDEM DE MANUTENÇÃO</span><strong>${numero}</strong></div></header>
@@ -2623,8 +2800,10 @@ function imprimirOrdem(id){
  <div class="field wide"><span class="label">SERVIÇO EXECUTADO / PENDÊNCIAS</span><span class="value">${exec||'—'}</span></div>
  <div class="field wide"><span class="label">ASSINATURA DO EXECUTANTE (CONFIRMAÇÃO NO APP)</span><span class="value">${assinaturaExec?assinaturaExec+(o.assinaturaConfirmada?' — CONFIRMADO NO APP':''):''}</span></div>
  </div></section>
+ ${quadroAnexos}
  <div class="signatures"><div class="sig"><div class="line">RESPONSÁVEL PELA EXECUÇÃO</div><small>NOME / ASSINATURA / DATA</small></div><div class="sig"><div class="line">PCM — CONFERÊNCIA E ENCERRAMENTO</div><small>NOME / ASSINATURA / DATA</small></div><div class="sig"><div class="line">LIBERAÇÃO DA ÁREA / PRODUÇÃO</div><small>NOME / ASSINATURA / DATA</small></div></div>
  <footer class="footer"><span>PCM 4.0 · CONTROLE DE MANUTENÇÃO</span><span>OM ${numero} · DOCUMENTO DE CONTROLE</span></footer>
+ ${paginaAnexos}
  </main><script>window.addEventListener('load',()=>{window.focus();window.print();});</script></body></html>`;
  const w=window.open('','_blank','width=1000,height=800');
  if(!w){alert('O navegador bloqueou a janela de impressão. Permita pop-ups para este arquivo e tente novamente.');return;}
@@ -3025,7 +3204,7 @@ function fazerBackupCompleto(){
   a.href=url;a.download=`backup-pcm-${dataLocalISO()}.json`;a.click();URL.revokeObjectURL(url);
   const m=lerBackupMeta();m.ultimoBackup=new Date().toISOString();delete m.adiarAte;delete m.dadosAlteradosEm;delete m.dadosAlteradosOrigem;salvarBackupMeta(m);
   atualizarBackupUI();
-  alert(`Backup gerado com ${dados.equipamentos.length} equipamentos, ${dados.planos.length} planos, ${dados.ordens.length} ordens, ${dados.sobressalentes.length} sobressalentes, a HH disponível da programação semanal, ${dados.anotacoes.length} anotações, ${dados.historico.length} registros de histórico, ${dados.analises.length} análises PCM${dados.mapa52?' e as colunas do Mapa 52 Semanas':''}.`);
+  alert(`Backup gerado com ${dados.equipamentos.length} equipamentos, ${dados.planos.length} planos, ${dados.ordens.length} ordens (com ${dados.ordens.reduce((t,o)=>t+anexosOrdem(o).length,0)} anexos de foto/desenho), ${dados.sobressalentes.length} sobressalentes, a HH disponível da programação semanal, ${dados.anotacoes.length} anotações, ${dados.historico.length} registros de histórico, ${dados.analises.length} análises PCM${dados.mapa52?' e as colunas do Mapa 52 Semanas':''}.`);
 }
 function restaurarBackupCompleto(event){
   const file=event.target.files&&event.target.files[0];event.target.value='';
