@@ -345,6 +345,8 @@ return Number.isFinite(minutos) && /[:h]|min/i.test(String(texto)) ? minutos / 6
 }
 
 function atualizarDashboard() {
+const campoMes=document.getElementById('relatorio-mes');
+if(campoMes&&!campoMes.value)campoMes.value=dataLocalISO().slice(0,7);
 atualizarAlertaVencidas();
 atualizarDashboardOrdens();
 carregarUltimosCalculos();
@@ -358,11 +360,11 @@ atualizarGraficosDashboard();
 function dashOrdensDataConclusao(o){
   return String(o?.dataHoraFim||o?.atualizadaEm||'').slice(0,10);
 }
-function dashOrdensCalculos(lista,hojeISO){
+function dashOrdensCalculos(lista,hojeISO,mesRef){
   const ordens=(lista||[]).filter(o=>o&&o.status!=='Cancelada');
   const concluidas=ordens.filter(o=>['Concluída','Encerrada'].includes(o.status));
   const abertas=ordens.filter(o=>!['Concluída','Encerrada'].includes(o.status));
-  const mes=String(hojeISO).slice(0,7);
+  const mes=mesRef||String(hojeISO).slice(0,7);
   const hoje=new Date(hojeISO+'T00:00:00');
   const segunda=new Date(hoje); segunda.setDate(hoje.getDate()-((hoje.getDay()+6)%7));
   const domingo=new Date(segunda); domingo.setDate(segunda.getDate()+6);
@@ -501,6 +503,198 @@ function atualizarDashboardOrdens(){
       <ul class="dash-ordens-top">${top}</ul>
     </div>
   </div>`;
+}
+
+
+// ===== Relatório mensal em PDF =====
+// Fechamento do mês num clique: resumo das ordens, dashboard calculado,
+// indicadores salvos, análises PCM e sobressalentes abaixo do mínimo.
+const REL_MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+function relatorioMesRotulo(mes){
+  const [ano,m]=String(mes||'').split('-');
+  const nome=REL_MESES[Number(m)-1];
+  return nome?`${nome} de ${ano}`:String(mes||'');
+}
+function relatorioMensalDados(mes,hojeISO,fontes){
+  fontes=fontes||{};
+  const ordensTodas=fontes.ordens||lerOrdens();
+  const historico=fontes.historico||lerListaLocalStorage(`historicoMetricas_${usuarioAtual}`);
+  const analisesTodas=fontes.analises||lerAnalises();
+  const sobressalentes=fontes.sobressalentes||lerSobressalentes();
+  const ordens=(ordensTodas||[]).filter(o=>o&&o.status!=='Cancelada');
+  const concluidas=ordens.filter(o=>['Concluída','Encerrada'].includes(o.status));
+  const abertas=ordens.filter(o=>!['Concluída','Encerrada'].includes(o.status));
+  const doMes=ordens.filter(o=>String(o.dataPrevista||o.dataAbertura||'').slice(0,7)===mes);
+  const concluidasMes=concluidas.filter(o=>dashOrdensDataConclusao(o).slice(0,7)===mes);
+  const abertasDoMes=doMes.filter(o=>!['Concluída','Encerrada'].includes(o.status));
+  const vencidas=ordensVencidas(ordensTodas,hojeISO);
+  const equipes=['Mecânica','Elétrica','Sem equipe'].map(eq=>{
+    const conta=arr=>arr.filter(o=>progEquipeOrdem(o)===eq).length;
+    return {equipe:eq,total:conta(doMes),concluidas:conta(concluidasMes),abertas:conta(abertasDoMes),vencidas:vencidas.filter(o=>o._equipe===eq).length};
+  }).filter(e=>e.total||e.concluidas||e.abertas||e.vencidas);
+  // Dashboard calculado: backlog/idade de hoje; HH e tipos do mês escolhido.
+  const dash=dashOrdensCalculos(ordensTodas,hojeISO,mes);
+  // Aderência do mês: previstas no mês concluídas no prazo.
+  const previstasMes=ordens.filter(o=>String(o.dataPrevista||'').slice(0,7)===mes);
+  const noPrazoMes=previstasMes.filter(o=>{
+    if(!['Concluída','Encerrada'].includes(o.status))return false;
+    const dc=dashOrdensDataConclusao(o);
+    return !!dc&&dc<=String(o.dataPrevista).slice(0,10);
+  });
+  const aderenciaMes={previstas:previstasMes.length,noPrazo:noPrazoMes.length,
+    pct:previstasMes.length?Math.round(noPrazoMes.length/previstasMes.length*100):null};
+  // Equipamentos que mais quebraram no mês: corretivas do mês.
+  const porEquip={};
+  doMes.filter(o=>normalizarTextoEq(o.tipo).includes('corretiva')).forEach(o=>{
+    const nome=String(o.equipamento||'').trim()||'Sem equipamento';
+    porEquip[nome]=(porEquip[nome]||0)+1;
+  });
+  const topEquipamentos=Object.entries(porEquip)
+    .map(([nome,qtd])=>({nome,qtd}))
+    .sort((a,b)=>b.qtd-a.qtd||a.nome.localeCompare(b.nome))
+    .slice(0,5);
+  // Indicadores salvos: cálculo mais recente do mês (pela data do cálculo).
+  const doHistorico=(historico||[]).filter(h=>h&&h.resultados&&
+    (String(h.data||'').slice(0,7)===mes||String(h.timestamp||'').slice(0,7)===mes));
+  doHistorico.sort((a,b)=>String(b.data||b.timestamp||'').localeCompare(String(a.data||a.timestamp||'')));
+  const indicadores=doHistorico.length?doHistorico[0]:null;
+  const analisesMes=(analisesTodas||[])
+    .filter(a=>a&&String(a.data||'').slice(0,7)===mes)
+    .sort((a,b)=>String(a.data||'').localeCompare(String(b.data||'')));
+  const abaixoMinimo=(sobressalentes||[])
+    .filter(peca=>qtdSugeridaCompra(peca)>0)
+    .sort((a,b)=>numEstoque(a.estoque)-numEstoque(b.estoque)
+      ||String(a.codigo||'').localeCompare(String(b.codigo||''),'pt-BR',{numeric:true}));
+  return {
+    mes,rotulo:relatorioMesRotulo(mes),
+    temDadosMes:!!(doMes.length||concluidasMes.length||analisesMes.length||indicadores),
+    resumo:{total:doMes.length,concluidas:concluidasMes.length,abertas:abertasDoMes.length,
+      vencidas:vencidas.length,equipes},
+    dash,aderenciaMes,topEquipamentos,indicadores,analisesMes,abaixoMinimo
+  };
+}
+function gerarRelatorioMensalPDF(){
+  if(!window.jspdf?.jsPDF){alert('Biblioteca de PDF ainda carregando. Tente de novo em instantes.');return;}
+  const campo=document.getElementById('relatorio-mes');
+  const mes=(campo&&campo.value)||dataLocalISO().slice(0,7);
+  const d=relatorioMensalDados(mes,dataLocalISO());
+  const {jsPDF}=window.jspdf;
+  const doc=new jsPDF({orientation:'portrait',unit:'mm',format:'a4'});
+  const marinho=[15,23,42],azul=[30,64,175],escuro=[31,41,55],cinza=[100,116,139];
+  const margem=16,largura=178;
+  doc.setFillColor(...marinho);doc.rect(0,0,210,34,'F');
+  doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.setFontSize(17);
+  doc.text('Relatório Mensal de Manutenção — PCM Pro',margem,15);
+  doc.setFont('helvetica','normal');doc.setFontSize(11);
+  doc.text(`Período: ${d.rotulo}`,margem,23);
+  doc.setFontSize(9);
+  doc.text(`Emitido em ${new Date().toLocaleString('pt-BR')}`,margem,29.5);
+  let y=44;
+  const titulo=(texto)=>{
+    if(y>262){doc.addPage();y=18;}
+    doc.setFont('helvetica','bold');doc.setFontSize(12.5);doc.setTextColor(...escuro);
+    doc.text(texto,margem,y);y+=4;
+  };
+  const aviso=(texto)=>{
+    doc.setFont('helvetica','normal');doc.setFontSize(9.5);doc.setTextColor(...cinza);
+    const linhas=doc.splitTextToSize(texto,largura);
+    doc.text(linhas,margem,y+4);y+=4+linhas.length*4.6+4;
+  };
+  const tabela=(head,body,colunas)=>{
+    doc.autoTable({startY:y+2,head:[head],body,theme:'striped',
+      styles:{fontSize:8.5,cellPadding:2.4,textColor:[45,55,72]},
+      headStyles:{fillColor:azul,textColor:255,fontStyle:'bold'},
+      columnStyles:colunas||{},margin:{left:margem,right:margem}});
+    y=(doc.lastAutoTable?.finalY||y+10)+9;
+  };
+  if(!d.temDadosMes){
+    doc.setFillColor(254,243,199);doc.roundedRect(margem,y-4,largura,13,2,2,'F');
+    doc.setFont('helvetica','bold');doc.setFontSize(10);doc.setTextColor(146,64,14);
+    doc.text(`Sem dados registrados para ${d.rotulo}.`,margem+4,y+4);
+    y+=16;
+  }
+  // 1. Resumo das ordens
+  titulo('1. Resumo das ordens');
+  tabela(['','Quantidade'],[
+    ['Ordens do mês (data prevista ou abertura)',String(d.resumo.total)],
+    ['Concluídas no mês',String(d.resumo.concluidas)],
+    ['Ainda abertas (do mês)',String(d.resumo.abertas)],
+    ['Vencidas hoje (todas as abertas vencidas)',String(d.resumo.vencidas)]
+  ],{0:{cellWidth:140},1:{cellWidth:38,halign:'center'}});
+  if(d.resumo.equipes.length){
+    tabela(['Equipe','Total do mês','Concluídas','Abertas','Vencidas'],
+      d.resumo.equipes.map(e=>[e.equipe,String(e.total),String(e.concluidas),String(e.abertas),String(e.vencidas)]),
+      {0:{cellWidth:58},1:{cellWidth:32,halign:'center'},2:{cellWidth:32,halign:'center'},3:{cellWidth:28,halign:'center'},4:{cellWidth:28,halign:'center'}});
+  }
+  // 2. Dashboard calculado pelas ordens
+  titulo('2. Dashboard calculado pelas ordens');
+  const quebraTxt=(itens,fmt)=>itens.length?itens.map(i=>`${i.equipe}: ${fmt(i)}`).join(' · '):'—';
+  tabela(['Indicador','Resultado','Detalhe'],[
+    ['Backlog atual',`${d.dash.backlog.qtd} ordem(ns) aberta(s)`,
+      `HH prevista ${dashOrdensFmtHH(d.dash.backlog.hh)} · ${quebraTxt(d.dash.backlog.equipes,i=>`${i.qtd} · ${dashOrdensFmtHH(i.valor)}`)}`],
+    ['HH prevista × realizada (mês)',d.dash.hhMes.pct===null?'--':d.dash.hhMes.pct+'%',
+      `${dashOrdensFmtHH(d.dash.hhMes.realizada)} realizada de ${dashOrdensFmtHH(d.dash.hhMes.prevista)} prevista · ${d.dash.hhMes.qtd} concluída(s)`],
+    ['Aderência do mês',d.aderenciaMes.pct===null?'--':d.aderenciaMes.pct+'%',
+      `${d.aderenciaMes.noPrazo} de ${d.aderenciaMes.previstas} previstas concluídas no prazo`],
+    ['Idade média das abertas',dashOrdensFmtDias(d.dash.idadeMedia.dias),
+      `da abertura até hoje · ${d.dash.idadeMedia.qtd} ordem(ns)`]
+  ],{0:{cellWidth:52},1:{cellWidth:42},2:{cellWidth:84}});
+  if(d.dash.tiposMes.tipos.length){
+    tabela(['Tipo de manutenção (mês)','Quantidade','%'],
+      d.dash.tiposMes.tipos.map(t=>[t.nome,String(t.qtd),t.pct+'%']),
+      {0:{cellWidth:90},1:{cellWidth:44,halign:'center'},2:{cellWidth:44,halign:'center'}});
+  }else aviso('Nenhuma ordem com data prevista ou abertura neste mês para preventiva × corretiva.');
+  // 3. Equipamentos que mais quebraram
+  titulo('3. Equipamentos que mais quebraram no mês');
+  if(d.topEquipamentos.length){
+    tabela(['Equipamento','Corretivas no mês'],
+      d.topEquipamentos.map(e=>[e.nome,String(e.qtd)]),
+      {0:{cellWidth:130},1:{cellWidth:48,halign:'center'}});
+  }else aviso('Nenhuma corretiva registrada neste mês.');
+  // 4. Indicadores salvos do período
+  titulo('4. Indicadores salvos do período');
+  if(d.indicadores){
+    const r=d.indicadores.resultados||{};
+    const pct=v=>Number.isFinite(Number(v))?Number(v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+'%':'--';
+    const linhas=[
+      ['MTBF',r['MTBF']!==undefined?formatarHorasMinutos(r['MTBF']):'--'],
+      ['MTTR',r['MTTR']!==undefined?formatarHorasMinutos(r['MTTR']):'--'],
+      ['Disponibilidade',pct(r['Disponibilidade'])],
+      ['FMP',pct(r['FMP'])],
+      ['Cumprimento da programação',pct(r['Cumprimento Prog.'])],
+      ['Backlog',Number.isFinite(Number(r['Backlog']))?Number(r['Backlog']).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+' semanas':'--'],
+      ['Taxa de atraso',pct(r['Taxa Atraso'])]
+    ];
+    const ref=[d.indicadores.equipamento,d.indicadores.data?anDataBR(d.indicadores.data):''].filter(Boolean).join(' · ');
+    if(ref)aviso(`Cálculo mais recente do mês: ${ref}.`);
+    tabela(['Indicador','Resultado'],linhas,{0:{cellWidth:100},1:{cellWidth:78}});
+  }else aviso('Nenhum cálculo de indicadores salvo neste mês. Faça o cálculo em Indicadores para ele entrar no relatório.');
+  // 5. Análises PCM do mês
+  titulo('5. Análises PCM do mês');
+  if(d.analisesMes.length){
+    tabela(['Título','Tipo','Equipamento','Status'],
+      d.analisesMes.map(a=>[a.titulo||'(sem título)',AN_TIPOS[a.tipo]||a.tipo||'',a.equipamento||'—',a.status||'Aberta']),
+      {0:{cellWidth:72},1:{cellWidth:38},2:{cellWidth:40},3:{cellWidth:28}});
+  }else aviso('Nenhuma análise PCM registrada neste mês.');
+  // 6. Sobressalentes abaixo do mínimo
+  titulo('6. Sobressalentes abaixo do mínimo');
+  if(d.abaixoMinimo.length){
+    tabela(['Código','Descrição','Estoque','Mínimo','Comprar'],
+      d.abaixoMinimo.map(p=>[p.codigo||'',p.descricao||'—',
+        `${fmtQtdEstoque(p.estoque)} ${p.unidade||'un'}`,
+        `${fmtQtdEstoque(p.minimo)} ${p.unidade||'un'}`,
+        `${fmtQtdEstoque(qtdSugeridaCompra(p))} ${p.unidade||'un'}`]),
+      {0:{cellWidth:30},1:{cellWidth:72},2:{cellWidth:26,halign:'center'},3:{cellWidth:24,halign:'center'},4:{cellWidth:26,halign:'center'}});
+  }else aviso('Nenhuma peça abaixo do estoque mínimo.');
+  doc.setFont('helvetica','normal');doc.setFontSize(8.5);doc.setTextColor(...cinza);
+  if(y>272){doc.addPage();y=18;}
+  doc.text('Tempos abaixo de 60 em minutos; de 60 em diante, em horas:minutos (h:min).',margem,y);
+  const totalPaginas=doc.getNumberOfPages();
+  for(let i=1;i<=totalPaginas;i++){
+    doc.setPage(i);doc.setFont('helvetica','normal');doc.setFontSize(8.5);doc.setTextColor(...cinza);
+    doc.text(`Página ${i} de ${totalPaginas}`,210-margem,290,{align:'right'});
+  }
+  doc.save(`relatorio-mensal-${mes}.pdf`);
 }
 
 function carregarUltimosCalculos() {

@@ -62,9 +62,10 @@ Atualizada em 17/12/2026, a pedido de Davidson: para não perder nem esquecer co
 2. Se houver ordens vencidas, o banner vermelho no topo mostra o total por equipe (Mecânica/Elétrica) e as mais antigas, com número interno, externo TOTVS e dias de atraso; **Ver vencidas** abre Ordens já filtrada. Sem vencidas, o banner não aparece.
 3. Confira os cards MTBF, MTTR, Disponibilidade e Confiabilidade.
 4. Logo abaixo, o **Dashboard calculado pelas ordens** mostra sozinho, sem digitar indicador: **backlog** (ordens abertas e HH prevista total, com quebra Mecânica/Elétrica), **HH prevista × realizada do mês** (concluídas no mês), **aderência da semana** (previstas na semana concluídas no prazo), **idade média das abertas**, **preventiva × corretiva do mês** (quantidade e %, pela data prevista) e **equipamentos que mais quebram** (top por corretivas registradas). Atualiza ao lançar ou concluir ordem.
-5. Veja o Painel de Indicadores, o medidor de Disponibilidade (meta de 85%) e a evolução entre os últimos cálculos.
-6. Em Últimos Cálculos, clique num registro para abri-lo em Indicadores; Ver Todos abre o Histórico.
-7. Na busca do topo, digite um equipamento e aperte Enter para filtrar o Histórico.
+5. Para fechar o mês, escolha o mês no seletor acima da seção calculada e clique em **Relatório mensal (PDF)**: sai um PDF A4 com o resumo das ordens do mês (total, concluídas, abertas, vencidas e quebra Mecânica/Elétrica), o dashboard calculado (backlog atual, HH prevista × realizada do mês, aderência do mês, idade média das abertas e preventiva × corretiva com %), os equipamentos que mais quebraram no mês, os indicadores salvos do mês (cálculo mais recente), as análises PCM do mês e os sobressalentes abaixo do mínimo. Mês sem dados gera o PDF com aviso, sem quebrar.
+6. Veja o Painel de Indicadores, o medidor de Disponibilidade (meta de 85%) e a evolução entre os últimos cálculos.
+7. Em Últimos Cálculos, clique num registro para abri-lo em Indicadores; Ver Todos abre o Histórico.
+8. Na busca do topo, digite um equipamento e aperte Enter para filtrar o Histórico.
 
 ### Regras importantes
 
@@ -76,6 +77,7 @@ Atualizada em 17/12/2026, a pedido de Davidson: para não perder nem esquecer co
 ### Cuidados
 
 - Os cards MTBF/MTTR/Disponibilidade/Confiabilidade vêm dos Indicadores manuais; a seção Dashboard calculado pelas ordens é automática e não altera esses indicadores.
+- No relatório mensal, backlog, idade média, vencidas e sobressalentes são a foto de hoje; HH, aderência, preventiva × corretiva, equipamentos, indicadores e análises são do mês escolhido.
 - Sem ordens lançadas, a seção calculada mostra o aviso de estado vazio; ordem cancelada não entra em nenhum cálculo.
 - Se os cards estiverem velhos, faça um novo cálculo em Indicadores.
 
