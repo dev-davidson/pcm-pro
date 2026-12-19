@@ -135,14 +135,14 @@ Atualizada em 17/12/2026, a pedido de Davidson: para não perder nem esquecer co
 
 ## Ordens de Manutenção {#ordens}
 
-**Para que serve:** Criar, acompanhar, imprimir e concluir as ordens de manutenção (OM).
+**Para que serve:** Criar, acompanhar, visualizar, baixar e concluir as ordens de manutenção (OM).
 
 ### Como usar
 
 1. Clique em Nova ordem. O número interno OM-ano-0001 é gerado sozinho. Se a ordem veio de outro sistema (ex.: TOTVS), preencha também o campo Número externo (TOTVS/outro sistema): ele aparece na lista junto do interno, na folha impressa e no CSV, e a busca encontra a ordem pelos dois números. Empresa sem sistema nenhum: deixe o externo vazio e use só o interno. Não dá para repetir o mesmo número externo em duas ordens.
 2. Preencha data de abertura, equipamento/TAG, setor, tipo, prioridade, solicitante, responsável/equipe, status, data prevista, HH prevista (tempo do serviço), quantidade de técnicos e descrição do serviço. A tela mostra a HH total calculada: HH prevista × técnicos (ex.: 2,5h × 2 técnicos = 5,0 HH). Falha/necessidade e materiais/recursos ajudam a preparar o serviço.
 3. Salve. Busque por OM, número externo (TOTVS), equipamento ou descrição e filtre por status, tipo, equipe e vencimento (só vencidas/sem vencidas). Ordem vencida mostra os dias de atraso em vermelho na data prevista. A lista mostra a equipe de cada ordem (Mecânica azul, Elétrica laranja) e a HH total; os cards de ordens abertas e HH em aberto trazem a quebra por equipe.
-4. No ícone de editar, atualize a ordem; no de imprimir, abra a folha A4 da OM para imprimir/salvar em PDF; no de excluir, apague a ordem.
+4. No ícone de editar, atualize a ordem; no olho, visualize a folha da OM na tela; no download, baixe a ordem em PDF com anexos; no de excluir, apague a ordem.
 5. Marque o checklist da ordem tarefa por tarefa, conforme for executando: a barra mostra o progresso (ex.: 3 de 7). Marcar numa ordem já salva grava na hora e chama o aviso de backup. Ordem gerada de plano já nasce com as tarefas do plano como checklist marcável; em ordem manual, adicione/remova tarefas no formulário (campo Nova tarefa + Adicionar tarefa).
 6. Anexos da ordem — fotos e desenhos: no formulário da ordem, use Foto (câmera ou galeria), Desenho (imagem ou PDF do desenho técnico) ou Arquivo. Imagem é reduzida automaticamente ao anexar (lado maior de 1280px) para não estourar o espaço do aparelho; PDF/arquivo tem limite de 2 MB por anexo, com aviso claro se passar. Cada anexo tem legenda editável (ex.: Foto — rolamento travado, antes do reparo), miniatura, botão Abrir em tela cheia/nova aba e Excluir anexo. Em ordem já salva, anexar/excluir/legenda grava na hora e chama o aviso de backup; em ordem nova, entra ao salvar. A lista de Ordens mostra 📎 quantos anexos cada ordem tem.
 7. Na conclusão, transcreva o apontamento do técnico: atividade/observação, nome, chapa/matrícula, data e hora de início e término, HH realizada e serviço executado/pendências. Mude o status para Concluída ou Encerrada e salve.
@@ -157,7 +157,7 @@ Atualizada em 17/12/2026, a pedido de Davidson: para não perder nem esquecer co
 - Checklist: cada tarefa tem caixa para marcar, registrando quem marcou e quando; a lista de Ordens mostra ☑ feitas/total com barrinha de progresso. Concluir com checklist incompleto avisa quantas tarefas faltam e pede confirmação — não bloqueia de vez (emergência existe), mas fica registrado na ordem (campo de conclusão e nota no serviço executado) quantas de quantas foram marcadas. Ordem antiga com checklist em texto ☐ na descrição é convertida em itens marcáveis ao abrir/salvar, sem duplicar.
 - Assinatura do executante: nome + caixa "Confirmo a execução desta ordem", com data/hora da confirmação, mostrada na folha impressa.
 - Anexos (foto/desenho/arquivo) ficam guardados dentro da ordem, neste aparelho, e entram no backup completo e na restauração. Como ocupam espaço, foto/desenho em imagem é reduzido ao anexar e PDF/arquivo passa de 2 MB é recusado; se o aparelho lotar, o app avisa e não grava o anexo. Faça backup com frequência: é ele que leva os anexos para outro aparelho.
-- A folha impressa traz identificação, escopo, checklist com ☑/☐ e quem marcou, tabela para apontamento manual do técnico com assinatura, encerramento transcrito pelo PCM e assinaturas. Com anexos, a folha ganha o quadro "Anexos desta ordem: N" e uma página seguinte só de anexos, com as imagens grandes e a legenda de cada uma; desenho/arquivo em PDF aparece listado pelo nome nessa página (as páginas do PDF não são embutidas na impressão — abra o anexo no app para ver/imprimir o conteúdo).
+- A folha da ordem (visualização e PDF baixado) traz identificação, escopo, checklist com ☑/☐ e quem marcou, tabela para apontamento manual do técnico com assinatura, encerramento transcrito pelo PCM e assinaturas. Com anexos, a folha ganha o quadro "Anexos desta ordem: N" e uma página seguinte só de anexos, com as imagens grandes e a legenda de cada uma; desenho/arquivo em PDF aparece listado pelo nome nessa página (as páginas do PDF não são embutidas na folha — abra o anexo no app para ver o conteúdo).
 
 ### Cuidados
 
