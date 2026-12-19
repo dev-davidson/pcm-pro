@@ -346,9 +346,161 @@ return Number.isFinite(minutos) && /[:h]|min/i.test(String(texto)) ? minutos / 6
 
 function atualizarDashboard() {
 atualizarAlertaVencidas();
+atualizarDashboardOrdens();
 carregarUltimosCalculos();
 atualizarCardsDashboard();
 atualizarGraficosDashboard();
+}
+
+// ===== Dashboard calculado pelas ordens =====
+// Tudo sai das ordens lançadas (tipo, datas, HH, equipe, equipamento).
+// Não mexe nos Indicadores manuais. Tempos na regra dele: <60 min, >=60 h:min.
+function dashOrdensDataConclusao(o){
+  return String(o?.dataHoraFim||o?.atualizadaEm||'').slice(0,10);
+}
+function dashOrdensCalculos(lista,hojeISO){
+  const ordens=(lista||[]).filter(o=>o&&o.status!=='Cancelada');
+  const concluidas=ordens.filter(o=>['Concluída','Encerrada'].includes(o.status));
+  const abertas=ordens.filter(o=>!['Concluída','Encerrada'].includes(o.status));
+  const mes=String(hojeISO).slice(0,7);
+  const hoje=new Date(hojeISO+'T00:00:00');
+  const segunda=new Date(hoje); segunda.setDate(hoje.getDate()-((hoje.getDay()+6)%7));
+  const domingo=new Date(segunda); domingo.setDate(segunda.getDate()+6);
+  const iniSemana=dataLocalISO(segunda), fimSemana=dataLocalISO(domingo);
+  const equipes=['Mecânica','Elétrica','Sem equipe'];
+  const porEquipe=(arr,fn)=>equipes.map(eq=>{
+    const sub=arr.filter(o=>progEquipeOrdem(o)===eq);
+    return sub.length?{equipe:eq,valor:fn(sub),qtd:sub.length}:null;
+  }).filter(Boolean);
+  // Backlog: ordens abertas + HH prevista total (prevista x técnicos)
+  const backlogHH=abertas.reduce((s,o)=>s+hhTotalOrdem(o),0);
+  // HH prevista x realizada: concluídas no mês atual
+  const concluidasMes=concluidas.filter(o=>dashOrdensDataConclusao(o).slice(0,7)===mes);
+  const hhPrevMes=concluidasMes.reduce((s,o)=>s+hhTotalOrdem(o),0);
+  const hhRealMes=concluidasMes.reduce((s,o)=>s+(Number(o.hhRealizada)||0),0);
+  // Aderência da semana: previstas na semana x concluídas no prazo
+  const previstasSemana=ordens.filter(o=>{
+    const dp=String(o.dataPrevista||'').slice(0,10);
+    return dp>=iniSemana&&dp<=fimSemana;
+  });
+  const concluidasNoPrazo=previstasSemana.filter(o=>{
+    if(!['Concluída','Encerrada'].includes(o.status))return false;
+    const dc=dashOrdensDataConclusao(o);
+    return !!dc&&dc<=String(o.dataPrevista).slice(0,10);
+  });
+  // Idade média das abertas (abertura até hoje)
+  const idades=abertas.map(o=>{
+    const da=String(o.dataAbertura||'').slice(0,10);
+    if(!da)return null;
+    const d=new Date(da+'T00:00:00');
+    return Number.isNaN(d.getTime())?null:Math.max(0,Math.round((hoje-d)/86400000));
+  }).filter(v=>v!==null);
+  // Preventiva x corretiva do mês (pela data prevista; sem prevista, abertura)
+  const doMes=ordens.filter(o=>String(o.dataPrevista||o.dataAbertura||'').slice(0,7)===mes);
+  const grupoTipo=(o)=>{
+    const t=normalizarTextoEq(o.tipo);
+    if(t.includes('preventiva')||t.includes('lubrificacao'))return 'Preventiva';
+    if(t.includes('corretiva'))return 'Corretiva';
+    if(t.includes('inspecao')||t.includes('preditiva'))return 'Inspeção / Preditiva';
+    return 'Outros';
+  };
+  const tipos=['Preventiva','Corretiva','Inspeção / Preditiva','Outros'].map(nome=>{
+    const qtd=doMes.filter(o=>grupoTipo(o)===nome).length;
+    return {nome,qtd,pct:doMes.length?Math.round(qtd/doMes.length*100):0};
+  }).filter(t=>t.qtd>0);
+  // Equipamentos que mais quebram: corretivas registradas
+  const porEquip={};
+  ordens.filter(o=>grupoTipo(o)==='Corretiva').forEach(o=>{
+    const nome=String(o.equipamento||'').trim()||'Sem equipamento';
+    porEquip[nome]=(porEquip[nome]||0)+1;
+  });
+  const topEquipamentos=Object.entries(porEquip)
+    .map(([nome,qtd])=>({nome,qtd}))
+    .sort((a,b)=>b.qtd-a.qtd||a.nome.localeCompare(b.nome))
+    .slice(0,5);
+  return {
+    totalOrdens:ordens.length,
+    backlog:{qtd:abertas.length,hh:backlogHH,equipes:porEquipe(abertas,sub=>sub.reduce((s,o)=>s+hhTotalOrdem(o),0))},
+    hhMes:{prevista:hhPrevMes,realizada:hhRealMes,qtd:concluidasMes.length,
+      pct:hhPrevMes>0?Math.round(hhRealMes/hhPrevMes*100):null,
+      equipes:porEquipe(concluidasMes,sub=>({prevista:sub.reduce((s,o)=>s+hhTotalOrdem(o),0),realizada:sub.reduce((s,o)=>s+(Number(o.hhRealizada)||0),0)}))},
+    aderencia:{previstas:previstasSemana.length,noPrazo:concluidasNoPrazo.length,
+      pct:previstasSemana.length?Math.round(concluidasNoPrazo.length/previstasSemana.length*100):null,
+      equipes:porEquipe(previstasSemana,sub=>sub.filter(o=>concluidasNoPrazo.includes(o)).length)},
+    idadeMedia:{dias:idades.length?idades.reduce((s,v)=>s+v,0)/idades.length:null,qtd:idades.length,
+      equipes:porEquipe(abertas.filter(o=>String(o.dataAbertura||'').slice(0,10)),sub=>{
+        const ds=sub.map(o=>Math.max(0,Math.round((hoje-new Date(String(o.dataAbertura).slice(0,10)+'T00:00:00'))/86400000)));
+        return ds.length?ds.reduce((s,v)=>s+v,0)/ds.length:null;
+      })},
+    tiposMes:{total:doMes.length,tipos},
+    topEquipamentos
+  };
+}
+function dashOrdensFmtHH(horas){return formatarHorasMinutos((Number(horas)||0)*60);}
+function dashOrdensFmtDias(dias){
+  if(dias===null||dias===undefined)return '--';
+  const v=Math.round(dias*10)/10;
+  return v.toLocaleString('pt-BR',{maximumFractionDigits:1})+(v===1?' dia':' dias');
+}
+function atualizarDashboardOrdens(){
+  const area=document.getElementById('dashboard-ordens-conteudo');
+  if(!area)return;
+  if(!usuarioAtual){area.innerHTML='';return;}
+  const c=dashOrdensCalculos(lerOrdens(),dataLocalISO());
+  if(!c.totalOrdens){
+    area.innerHTML='<div class="dash-ordens-vazio">Nenhuma ordem lançada ainda. Lance ou importe ordens e esta seção calcula sozinha: backlog, HH do mês, aderência da semana, idade das abertas, preventiva × corretiva e equipamentos que mais quebram.</div>';
+    return;
+  }
+  const quebra=(itens,fmt)=>itens.length?itens.map(i=>`${escapeHtml(i.equipe)}: ${fmt(i)}`).join(' · '):'—';
+  const coresTipo={'Preventiva':'#2563eb','Corretiva':'#f97316','Inspeção / Preditiva':'#22c55e','Outros':'#94a3b8'};
+  const barras=c.tiposMes.tipos.length?c.tiposMes.tipos.map(t=>`
+    <div class="dash-ordens-barra-linha">
+      <div class="dash-ordens-barra-topo"><span>${escapeHtml(t.nome)}</span><strong>${t.qtd} · ${t.pct}%</strong></div>
+      <div class="dash-ordens-barra"><span style="width:${t.pct}%;background:${coresTipo[t.nome]||'#94a3b8'}"></span></div>
+    </div>`).join('')
+    :'<p class="dash-ordens-vazio">Nenhuma ordem com data prevista neste mês.</p>';
+  const top=c.topEquipamentos.length?c.topEquipamentos.map(e=>`
+    <li><span class="dash-ordens-ponto"></span><div><strong>${escapeHtml(e.nome)}</strong><small>${e.qtd} corretiva${e.qtd===1?'':'s'}</small></div></li>`).join('')
+    :'<li class="dash-ordens-vazio">Nenhuma corretiva registrada ainda.</li>';
+  area.innerHTML=`
+  <div class="dash-ordens-cards">
+    <div class="dash-ordens-card">
+      <span class="dash-ordens-rotulo">Backlog</span>
+      <strong>${c.backlog.qtd} ordem${c.backlog.qtd===1?'':'ns'} aberta${c.backlog.qtd===1?'':'s'}</strong>
+      <small>HH prevista: ${dashOrdensFmtHH(c.backlog.hh)}</small>
+      <small>${quebra(c.backlog.equipes,i=>`${i.qtd} · ${dashOrdensFmtHH(i.valor)}`)}</small>
+    </div>
+    <div class="dash-ordens-card">
+      <span class="dash-ordens-rotulo">HH prevista × realizada (mês)</span>
+      <strong>${c.hhMes.pct===null?'--':c.hhMes.pct+'%'}</strong>
+      <small>${dashOrdensFmtHH(c.hhMes.realizada)} realizada de ${dashOrdensFmtHH(c.hhMes.prevista)} prevista · ${c.hhMes.qtd} concluída${c.hhMes.qtd===1?'':'s'}</small>
+      <small>${quebra(c.hhMes.equipes,i=>`${dashOrdensFmtHH(i.valor.realizada)} / ${dashOrdensFmtHH(i.valor.prevista)}`)}</small>
+    </div>
+    <div class="dash-ordens-card">
+      <span class="dash-ordens-rotulo">Aderência da semana</span>
+      <strong>${c.aderencia.pct===null?'--':c.aderencia.pct+'%'}</strong>
+      <small>${c.aderencia.noPrazo} de ${c.aderencia.previstas} previstas concluídas no prazo</small>
+      <small>${quebra(c.aderencia.equipes,i=>`${i.valor}/${i.qtd}`)}</small>
+    </div>
+    <div class="dash-ordens-card">
+      <span class="dash-ordens-rotulo">Idade média das abertas</span>
+      <strong>${dashOrdensFmtDias(c.idadeMedia.dias)}</strong>
+      <small>da abertura até hoje · ${c.idadeMedia.qtd} ordem${c.idadeMedia.qtd===1?'':'ns'}</small>
+      <small>${quebra(c.idadeMedia.equipes,i=>dashOrdensFmtDias(i.valor))}</small>
+    </div>
+  </div>
+  <div class="dash-ordens-paineis">
+    <div class="dash-ordens-painel">
+      <h4>Preventiva × Corretiva (mês)</h4>
+      <p class="dash-ordens-sub">Ordens do mês pela data prevista: ${c.tiposMes.total}</p>
+      ${barras}
+    </div>
+    <div class="dash-ordens-painel">
+      <h4>Equipamentos que mais quebram</h4>
+      <p class="dash-ordens-sub">Por corretivas registradas</p>
+      <ul class="dash-ordens-top">${top}</ul>
+    </div>
+  </div>`;
 }
 
 function carregarUltimosCalculos() {

@@ -54,16 +54,17 @@ Atualizada em 17/12/2026, a pedido de Davidson: para não perder nem esquecer co
 
 ## Dashboard {#dashboard}
 
-**Para que serve:** Ver, numa tela só, o resultado do último cálculo de indicadores.
+**Para que serve:** Ver, numa tela só, o resultado do último cálculo de indicadores e o dashboard calculado sozinho a partir das ordens.
 
 ### Como usar
 
 1. Entre no app: o Dashboard é a primeira tela.
 2. Se houver ordens vencidas, o banner vermelho no topo mostra o total por equipe (Mecânica/Elétrica) e as mais antigas, com número interno, externo TOTVS e dias de atraso; **Ver vencidas** abre Ordens já filtrada. Sem vencidas, o banner não aparece.
 3. Confira os cards MTBF, MTTR, Disponibilidade e Confiabilidade.
-4. Veja o Painel de Indicadores, o medidor de Disponibilidade (meta de 85%) e a evolução entre os últimos cálculos.
-5. Em Últimos Cálculos, clique num registro para abri-lo em Indicadores; Ver Todos abre o Histórico.
-6. Na busca do topo, digite um equipamento e aperte Enter para filtrar o Histórico.
+4. Logo abaixo, o **Dashboard calculado pelas ordens** mostra sozinho, sem digitar indicador: **backlog** (ordens abertas e HH prevista total, com quebra Mecânica/Elétrica), **HH prevista × realizada do mês** (concluídas no mês), **aderência da semana** (previstas na semana concluídas no prazo), **idade média das abertas**, **preventiva × corretiva do mês** (quantidade e %, pela data prevista) e **equipamentos que mais quebram** (top por corretivas registradas). Atualiza ao lançar ou concluir ordem.
+5. Veja o Painel de Indicadores, o medidor de Disponibilidade (meta de 85%) e a evolução entre os últimos cálculos.
+6. Em Últimos Cálculos, clique num registro para abri-lo em Indicadores; Ver Todos abre o Histórico.
+7. Na busca do topo, digite um equipamento e aperte Enter para filtrar o Histórico.
 
 ### Regras importantes
 
@@ -74,7 +75,8 @@ Atualizada em 17/12/2026, a pedido de Davidson: para não perder nem esquecer co
 
 ### Cuidados
 
-- O Dashboard não calcula sozinho a partir das ordens: ele mostra o que foi calculado e salvo em Indicadores.
+- Os cards MTBF/MTTR/Disponibilidade/Confiabilidade vêm dos Indicadores manuais; a seção Dashboard calculado pelas ordens é automática e não altera esses indicadores.
+- Sem ordens lançadas, a seção calculada mostra o aviso de estado vazio; ordem cancelada não entra em nenhum cálculo.
 - Se os cards estiverem velhos, faça um novo cálculo em Indicadores.
 
 ## Equipamentos {#equipamentos}
