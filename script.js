@@ -1908,12 +1908,12 @@ function renderizarSobressalentes(){
     const sugerida=qtdSugeridaCompra(p);
     return `<tr class="sb-linha ${st.classe}">
     <td><span class="eq-tag">${escapeHtml(p.codigo)}</span></td>
-    <td>${escapeHtml(p.descricao||'—')}${p.marca?`<br><small class="text-muted">Marca: ${escapeHtml(p.marca)}</small>`:''}${p.narrativa?`<br><small class="text-muted">${escapeHtml(p.narrativa)}</small>`:''}${p.equipamentos?`<br><small class="text-muted">Equip.: ${escapeHtml(p.equipamentos)}</small>`:''}${p.fornecedor?`<br><small class="text-muted">${escapeHtml(p.fornecedor)}</small>`:''}</td>
+    <td>${escapeHtml(p.descricao||'—')}${p.marca?`<br><small class="text-muted">Marca: ${escapeHtml(p.marca)}</small>`:''}${p.equipamentos?`<br><small class="text-muted">Equip.: ${escapeHtml(p.equipamentos)}</small>`:''}${p.fornecedor?`<br><small class="text-muted">${escapeHtml(p.fornecedor)}</small>`:''}</td>
     <td><strong class="sb-estoque ${st.classe}">${escapeHtml(fmtQtdEstoque(p.estoque))}</strong> ${escapeHtml(p.unidade||'un')}<br><small class="text-muted">mín. ${escapeHtml(fmtQtdEstoque(p.minimo))}</small></td>
     <td>${escapeHtml(p.local||'—')}</td>
     <td>${numEstoque(p.preco)>0?escapeHtml(fmtPrecoEstoque(p.preco)):'—'}</td>
     <td><span class="sb-status ${st.classe}">${escapeHtml(st.rotulo)}</span>${sugerida>0?`<br><small class="sb-comprar">Comprar ${escapeHtml(fmtQtdEstoque(sugerida))} ${escapeHtml(p.unidade||'un')}</small>`:''}</td>
-    <td><button class="om-icon-btn" title="Entrada / saída de estoque" onclick="abrirMovimentacaoPeca('${p.id}')"><i class="fas fa-exchange-alt"></i></button><button class="om-icon-btn" title="Histórico de movimentações" onclick="abrirHistoricoPeca('${p.id}')"><i class="fas fa-history"></i></button><button class="om-icon-btn" title="Editar" onclick="novaPeca('${p.id}')"><i class="fas fa-edit"></i></button><button class="om-icon-btn" title="Excluir" onclick="excluirPeca('${p.id}')"><i class="fas fa-trash"></i></button></td>
+    <td><button class="om-icon-btn" title="Ver narrativa completa" onclick="verNarrativaItem('${p.id}','sb-detalhe-area')"><i class="fas fa-eye"></i></button><button class="om-icon-btn" title="Entrada / saída de estoque" onclick="abrirMovimentacaoPeca('${p.id}')"><i class="fas fa-exchange-alt"></i></button><button class="om-icon-btn" title="Histórico de movimentações" onclick="abrirHistoricoPeca('${p.id}')"><i class="fas fa-history"></i></button><button class="om-icon-btn" title="Editar" onclick="novaPeca('${p.id}')"><i class="fas fa-edit"></i></button><button class="om-icon-btn" title="Excluir" onclick="excluirPeca('${p.id}')"><i class="fas fa-trash"></i></button></td>
   </tr>`;}).join('');
 }
 
@@ -1942,7 +1942,7 @@ function renderizarItensSistema(){
     const sob=ehSobressalente(p); const st=sob?statusPeca(p):null;
     return `<tr>
     <td><span class="eq-tag">${escapeHtml(p.codigo)}</span></td>
-    <td><strong>${escapeHtml(p.descricao||'—')}</strong>${p.narrativa?`<br><small class="text-muted">${escapeHtml(p.narrativa)}</small>`:'<br><small class="sb-comprar">Sem narrativa — complete para comprar sem erro.</small>'}${p.fornecedor?`<br><small class="text-muted">${escapeHtml(p.fornecedor)}</small>`:''}</td>
+    <td><strong>${escapeHtml(p.descricao||'—')}</strong>${p.narrativa?'':'<br><small class="sb-comprar">Sem narrativa — complete para comprar sem erro.</small>'}${p.fornecedor?`<br><small class="text-muted">${escapeHtml(p.fornecedor)}</small>`:''}</td>
     <td>${escapeHtml(p.marca||'—')}</td>
     <td>${escapeHtml(p.equipamentos||'—')}</td>
     <td>${sob?`<span class="sb-status ${st.classe}">Sobressalente</span><br><small class="text-muted">estoque ${escapeHtml(fmtQtdEstoque(p.estoque))} ${escapeHtml(p.unidade||'un')} · mín. ${escapeHtml(fmtQtdEstoque(p.minimo))}${p.local?' · '+escapeHtml(p.local):''}</small>`:'<span class="sb-mov ajuste">Só catálogo</span><br><small class="text-muted">para pedido de compra</small>'}</td>
@@ -1950,16 +1950,16 @@ function renderizarItensSistema(){
     <td><button class="om-icon-btn" title="Ver narrativa completa" onclick="verNarrativaItem('${p.id}')"><i class="fas fa-eye"></i></button>${sob?`<button class="om-icon-btn" title="Entrada / saída de estoque" onclick="abrirMovimentacaoPeca('${p.id}')"><i class="fas fa-exchange-alt"></i></button><button class="om-icon-btn" title="Histórico de movimentações" onclick="abrirHistoricoPeca('${p.id}')"><i class="fas fa-history"></i></button>`:''}<button class="om-icon-btn" title="Editar (marcar/desmarcar sobressalente)" onclick="novaPeca('${p.id}','itens')"><i class="fas fa-edit"></i></button><button class="om-icon-btn" title="Excluir" onclick="excluirPeca('${p.id}')"><i class="fas fa-trash"></i></button></td>
   </tr>`;}).join('');
 }
-function verNarrativaItem(id){
+function verNarrativaItem(id,areaId='is-detalhe-area'){
   const p=lerItensSistema().find(x=>x.id===id);
   if(!p)return;
-  const area=document.getElementById('is-detalhe-area');
+  const area=document.getElementById(areaId);
   if(!area)return;
   area.innerHTML=`<section class="eq-detalhe" id="is-detalhe">
     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
       <h3><i class="fas fa-list"></i> ${escapeHtml(p.codigo)} — ${escapeHtml(p.descricao||'')}</h3>
       <span><button class="btn btn-sm btn-outline-light" onclick="novaPeca('${p.id}','itens')"><i class="fas fa-edit"></i> Editar</button>
-      <button class="btn btn-sm btn-outline-light" onclick="document.getElementById('is-detalhe-area').innerHTML=''">Fechar</button></span>
+      <button class="btn btn-sm btn-outline-light" onclick="document.getElementById('${areaId}').innerHTML=''">Fechar</button></span>
     </div>
     <p class="mb-2">${ehSobressalente(p)?'Sobressalente (com estoque)':'Só catálogo (não sobressalente — para pedido de compra)'}${p.marca?' · Marca/fabricante: <strong>'+escapeHtml(p.marca)+'</strong>':''}${p.equipamentos?' · Equipamento: <strong>'+escapeHtml(p.equipamentos)+'</strong>':''}${p.fornecedor?' · Fornecedor: <strong>'+escapeHtml(p.fornecedor)+'</strong>':''}${numEstoque(p.preco)>0?' · Preço estimado: <strong>'+escapeHtml(fmtPrecoEstoque(p.preco))+'</strong>':''}</p>
     <h4 class="mb-2">Narrativa completa</h4>
@@ -1996,7 +1996,7 @@ function novaPeca(id=null,origem='sobressalentes'){
   <form id="form-sb" onsubmit="salvarPeca(event, ${atual?`'${atual.id}'`:'null'})"><div class="om-form-grid">
   <div><label>Código *</label><input class="form-control" name="codigo" value="${v('codigo')}" required maxlength="60" placeholder="Ex.: ROL-6205"></div>
   <div class="om-span-2"><label>Descrição *</label><input class="form-control" name="descricao" value="${v('descricao')}" required maxlength="200" placeholder="Ex.: Rolamento 6205 ZZ"></div>
-  <div class="om-span-full"><label>Narrativa completa (para compra sem erro)</label><textarea class="form-control" name="narrativa" maxlength="3000" placeholder="Ex.: Redutor modelo XXX, fator de redução 1:20, código do fabricante XXXX, marca XXX, eixo de saída...">${v('narrativa')}</textarea><small class="text-muted">Modelo, fator de redução, código do fabricante, marca e especificação: é esta narrativa que sai completa na ordem vinculada.</small></div>
+  <div class="om-span-full"><label>Narrativa completa (para compra sem erro)</label><textarea class="form-control" name="narrativa" maxlength="3000" placeholder="Ex.: Redutor modelo XXX, fator de redução 1:20, código do fabricante XXXX, marca XXX, eixo de saída...">${v('narrativa')}</textarea><small class="text-muted">Modelo, fator de redução, código do fabricante, marca e especificação: fica guardada no item para a compra; na ordem saem só código e descrição.</small></div>
   <div><label>Marca / fabricante</label><input class="form-control" name="marca" value="${v('marca')}" maxlength="120"></div>
   <div><label>É sobressalente (fica em estoque)?</label><label class="om-assinatura-check"><input type="checkbox" name="sobressalente" ${(!atual||ehSobressalente(atual))?'checked':''}> Sim, controlar estoque/mínimo/local</label><small class="text-muted">Desmarcado = só catálogo (Itens do sistema), para pedido de compra.</small></div>
   <div><label>Unidade</label><input class="form-control" name="unidade" value="${v('unidade')||'un'}" maxlength="20" placeholder="un, kg, L, m..."></div>
@@ -2694,7 +2694,7 @@ function secaoItensFormOM(){
   const opcoes=lerItensSistema().slice().sort((a,b)=>String(a.codigo||'').localeCompare(String(b.codigo||''),'pt-BR',{numeric:true}))
     .map(p=>`<option value="${escapeHtml(p.codigo)}">${escapeHtml(p.codigo)} — ${escapeHtml(p.descricao||'')}${ehSobressalente(p)?' (sobressalente, estoque '+escapeHtml(fmtQtdEstoque(p.estoque))+' '+escapeHtml(p.unidade||'un')+')':' (só catálogo)'}</option>`).join('');
   return `<div class="om-span-full om-itens"><label>Itens do sistema vinculados — requisição de estoque ou pedido de compra</label>
-   <p class="om-itens-hint">Digite/busque o código do item. <strong>Requisição de estoque</strong> baixa o sobressalente ao concluir a ordem; <strong>pedido de compra</strong> não baixa (item sem estoque, ex.: redutor). Código, descrição e narrativa completos saem ao visualizar/baixar a ordem.</p>
+   <p class="om-itens-hint">Digite/busque o código do item. <strong>Requisição de estoque</strong> baixa o sobressalente ao concluir a ordem; <strong>pedido de compra</strong> não baixa (item sem estoque, ex.: redutor). Na ordem saem só código e descrição; a narrativa fica guardada no item para a compra e abre aqui ao clicar em “Ver narrativa”.</p>
    <div class="om-itens-add">
     <input type="text" id="om-item-codigo" class="form-control om-item-codigo" list="om-itens-codigos" maxlength="60" placeholder="Código do item — ex.: RED-R2" onkeydown="if(event.key==='Enter'){event.preventDefault();adicionarItemVinculadoOM();}">
     <datalist id="om-itens-codigos">${opcoes}</datalist>
@@ -2713,7 +2713,7 @@ function renderizarItensFormOM(){
     <div class="om-item-info"><span class="eq-tag">${escapeHtml(i.codigo)}</span> <strong>${escapeHtml(i.descricao||'—')}</strong>
     <span class="om-item-tipo-badge ${i.tipo}">${rotuloTipoVinculo(i.tipo)}</span>
     <small class="text-muted"> · ${escapeHtml(fmtQtdEstoque(i.quantidade))} ${escapeHtml(i.unidade||'un')}${i.marca?' · Marca: '+escapeHtml(i.marca):''}</small>
-    ${i.narrativa?`<div class="om-item-narrativa">${escapeHtml(i.narrativa)}</div>`:'<div class="om-item-narrativa sb-comprar">Item sem narrativa cadastrada — complete em Itens do sistema.</div>'}
+    ${i.narrativa?`<details class="om-item-narrativa-det"><summary>Ver narrativa</summary><div class="om-item-narrativa">${escapeHtml(i.narrativa)}</div></details>`:'<div class="om-item-narrativa sb-comprar">Item sem narrativa cadastrada — complete em Itens do sistema.</div>'}
     </div>
     <button type="button" class="om-icon-btn" title="Remover vínculo" onclick="removerItemVinculadoOM('${i.id}')"><i class="fas fa-trash"></i></button></div>`).join('')
     :'<p class="text-muted om-check-vazio">Nenhum item vinculado. Busque pelo código acima para requisitar do estoque ou pedir compra.</p>';
@@ -2954,7 +2954,7 @@ function folhaOrdemHTML(o){
  const itensCk=checklistOrdem(o); const progCk=checklistProgresso(o);
  const secaoChecklist=itensCk.length?`<section class="section"><h2>02B · CHECKLIST DA ORDEM — ${progCk.feitas} DE ${progCk.total} TAREFAS MARCADAS</h2><table class="table ck-table"><thead><tr><th style="width:8%">FEITA</th><th style="width:62%">TAREFA</th><th style="width:30%">MARCADO POR / QUANDO</th></tr></thead><tbody>${itensCk.map(i=>`<tr><td class="ck-box">${i.feito?'☑':'☐'}</td><td>${val(i.texto)}</td><td>${val(checklistMetaTexto(i),'')}</td></tr>`).join('')}</tbody></table></section>`:'';
  const itensOM=itensVinculadosOrdem(o);
- const secaoItens=itensOM.length?`<section class="section"><h2>02C · ITENS DO SISTEMA VINCULADOS — REQUISIÇÃO DE ESTOQUE / PEDIDO DE COMPRA</h2><table class="table ck-table"><thead><tr><th style="width:14%">CÓDIGO</th><th style="width:16%">TIPO</th><th style="width:10%">QTD.</th><th style="width:60%">ITEM / NARRATIVA COMPLETA</th></tr></thead><tbody>${itensOM.map(i=>`<tr><td><strong>${val(i.codigo)}</strong></td><td>${val(rotuloTipoVinculo(i.tipo))}</td><td>${escapeHtml(fmtQtdEstoque(i.quantidade))} ${val(i.unidade||'un')}</td><td><strong>${val(i.descricao)}</strong>${i.marca?` · MARCA: ${val(i.marca)}`:''}${i.narrativa?`<br>${val(i.narrativa)}`:''}</td></tr>`).join('')}</tbody></table></section>`:'';
+ const secaoItens=itensOM.length?`<section class="section"><h2>02C · ITENS DO SISTEMA VINCULADOS — REQUISIÇÃO DE ESTOQUE / PEDIDO DE COMPRA</h2><table class="table ck-table"><thead><tr><th style="width:14%">CÓDIGO</th><th style="width:16%">TIPO</th><th style="width:10%">QTD.</th><th style="width:60%">DESCRIÇÃO DA PEÇA</th></tr></thead><tbody>${itensOM.map(i=>`<tr><td><strong>${val(i.codigo)}</strong></td><td>${val(rotuloTipoVinculo(i.tipo))}</td><td>${escapeHtml(fmtQtdEstoque(i.quantidade))} ${val(i.unidade||'un')}</td><td><strong>${val(i.descricao)}</strong></td></tr>`).join('')}</tbody></table></section>`:'';
  const anexosOM=anexosOrdem(o);
  const quadroAnexos=anexosOM.length?`<section class="section"><h2>05 · ANEXOS DESTA ORDEM: ${anexosOM.length}</h2><div class="instruction">${anexosOM.map(a=>val(a.legenda||a.nome)).join(' · ')} — NA PÁGINA SEGUINTE →</div></section>`:'';
  const paginaAnexos=anexosOM.length?`<section class="anexos-pagina"><header class="top"><div class="brand"><div class="mark">PCM</div><div class="brandname">PCM 4.0<small>PLANEJAMENTO E CONTROLE DA MANUTENÇÃO</small></div></div><div class="doc-title"><span>ANEXOS DA ORDEM</span><strong>${numero}</strong></div></header>${anexosOM.map(a=>anexoEhImagem(a)
@@ -3106,15 +3106,13 @@ async function baixarOrdem(id){
  const itensVinculados=itensVinculadosOrdem(o);
  if(itensVinculados.length){secao('02C · ITENS DO SISTEMA VINCULADOS — REQUISIÇÃO DE ESTOQUE / PEDIDO DE COMPRA');
   itensVinculados.forEach(i=>{
-   const cabecalho=`${up(i.codigo)} · ${up(rotuloTipoVinculo(i.tipo))} · ${fmtQtdEstoque(i.quantidade)} ${up(i.unidade||'un')} — ${up(i.descricao)}${i.marca?' · MARCA: '+up(i.marca):''}`;
+   const cabecalho=`${up(i.codigo)} · ${up(rotuloTipoVinculo(i.tipo))} · ${fmtQtdEstoque(i.quantidade)} ${up(i.unidade||'un')} — ${up(i.descricao)}`;
    const linhasCab=doc.splitTextToSize(cabecalho,CW-3);
-   const linhasNar=i.narrativa?doc.splitTextToSize(up(i.narrativa),CW-3):[];
-   const alt=3.2+(linhasCab.length+linhasNar.length)*3.1;
+   const alt=3.2+linhasCab.length*3.1;
    garante(alt+1.2);
    doc.setDrawColor(154,165,177);doc.setLineWidth(.2);doc.rect(M,y,CW,alt);
    doc.setFont('helvetica','bold');doc.setFontSize(6.8);doc.setTextColor(0,0,0);
    doc.text(linhasCab,M+1.5,y+3.8);
-   if(linhasNar.length){doc.setFont('helvetica','normal');doc.setFontSize(6.6);doc.text(linhasNar,M+1.5,y+3.8+linhasCab.length*3.1);}
    y+=alt+1.2;
   });}
  const ck=checklistOrdem(o),prog=checklistProgresso(o);
