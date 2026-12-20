@@ -1986,3 +1986,7 @@ select.form-control option{background:#0b1220;color:#f8fafc}
 .vr-lista li{margin:4px 0;overflow-wrap:anywhere}
 .vr-lista small{color:#94a3b8}
 @media(max-width:640px){.vr-grade{grid-template-columns:1fr 1fr;gap:8px}.vr-campo{padding:9px 10px}}
+
+/* Folha da ordem em janela suspensa (tablet/PWA sem popup) */
+.item-detalhe-janela.folha-ordem-janela{width:min(980px,100%)}
+.folha-ordem-frame{width:100%;height:min(72dvh,900px);border:0;border-radius:10px;background:#fff}

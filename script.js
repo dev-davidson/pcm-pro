@@ -3281,10 +3281,14 @@ function folhaOrdemHTML(o){
  return html;
 }
 function visualizarOrdem(id){
+ // Folha em janela suspensa dentro do app: no tablet/PWA a nova aba
+ // era bloqueada e clicar na folha nao acontecia nada.
  const o=lerOrdens().find(x=>x.id===id);if(!o)return;
- const w=window.open('','_blank','width=1000,height=800');
- if(!w){alert('O navegador bloqueou a janela de visualização. Permita pop-ups para este site e tente novamente.');return;}
- w.document.open();w.document.write(folhaOrdemHTML(o));w.document.close();w.focus();
+ const folha=folhaOrdemHTML(o).replace(/&/g,'&amp;').replace(/"/g,'&quot;');
+ const baixar=`<button type="button" class="btn btn-sm btn-primary" onclick="baixarOrdem('${o.id}')"><i class="fas fa-download"></i> Baixar ordem (PDF)</button>`;
+ abrirVisualizacaoRapida(`Folha da ordem ${escapeHtml(o.numero||'')}`,'fa-file-alt',`<iframe class="folha-ordem-frame" title="Folha da ordem ${escapeHtml(o.numero||'')}" srcdoc="${folha}"></iframe>`,baixar);
+ const janela=document.querySelector('#visualizacao-rapida-modal .item-detalhe-janela');
+ if(janela)janela.classList.add('folha-ordem-janela');
 }
 async function prepararImagemAnexoPDF(a){
   // Converte qualquer imagem anexada (JPEG/PNG/WebP etc.) para JPEG via
