@@ -2680,6 +2680,17 @@ function ordensVencidas(lista,hojeISO){
     .map(o=>({...o,_diasAtraso:diasAtrasoOrdem(o,hojeISO),_equipe:progEquipeOrdem(o)}))
     .sort((a,b)=>String(a.dataPrevista).localeCompare(String(b.dataPrevista)));
 }
+function alertaVencidasOculto(){
+  try{return localStorage.getItem('pcm_alerta_vencidas_oculto')==='1';}catch(e){return false;}
+}
+function ocultarAlertaVencidas(){
+  try{localStorage.setItem('pcm_alerta_vencidas_oculto','1');}catch(e){}
+  atualizarAlertaVencidas();
+}
+function mostrarAlertaVencidas(){
+  try{localStorage.setItem('pcm_alerta_vencidas_oculto','0');}catch(e){}
+  atualizarAlertaVencidas();
+}
 function atualizarAlertaVencidas(){
   const banner=document.getElementById('alerta-vencidas');
   const badge=document.getElementById('nav-ordens-vencidas');
@@ -2687,13 +2698,20 @@ function atualizarAlertaVencidas(){
   const vencidas=ordensVencidas(lerOrdens(),dataLocalISO());
   if(badge){badge.textContent=vencidas.length;badge.style.display=vencidas.length?'':'none';}
   if(!banner)return;
-  if(!vencidas.length){banner.style.display='none';banner.innerHTML='';return;}
+  if(!vencidas.length){banner.style.display='none';banner.innerHTML='';banner.classList.remove('oculto');return;}
+  if(alertaVencidasOculto()){
+    banner.classList.add('oculto');
+    banner.innerHTML=`<button type="button" class="btn btn-mostrar-vencidas" onclick="mostrarAlertaVencidas()"><i class="fas fa-eye"></i> Mostrar vencidas (${vencidas.length})</button>`;
+    banner.style.display='';
+    return;
+  }
+  banner.classList.remove('oculto');
   const porEquipe=['Mecânica','Elétrica','Sem equipe'].map(eq=>{
     const n=vencidas.filter(o=>o._equipe===eq).length;
     return n?`${eq}: ${n}`:null;
   }).filter(Boolean).join(' · ');
   const antigas=vencidas.slice(0,5).map(o=>`<li><strong>${escapeHtml(o.numero||'')}</strong>${o.numeroExterno?`<span>Nº externo: ${escapeHtml(o.numeroExterno)}</span>`:''}<span>${escapeHtml(o.equipamento||'')}</span><span>${escapeHtml(o._equipe)}</span><span class="atraso">${o._diasAtraso} dia${o._diasAtraso===1?'':'s'} de atraso</span></li>`).join('');
-  banner.innerHTML=`<div class="alerta-vencidas-topo"><div><h3><i class="fas fa-exclamation-triangle"></i> ${vencidas.length} ordem${vencidas.length===1?'':'ns'} vencida${vencidas.length===1?'':'s'}</h3><p>${escapeHtml(porEquipe)}</p></div><button type="button" class="btn" onclick="verOrdensVencidas()">Ver vencidas</button></div><ul class="alerta-vencidas-lista">${antigas}</ul>${vencidas.length>5?`<p style="margin-top:10px">E mais ${vencidas.length-5} — clique em Ver vencidas para a lista completa.</p>`:''}`;
+  banner.innerHTML=`<div class="alerta-vencidas-topo"><div><h3><i class="fas fa-exclamation-triangle"></i> ${vencidas.length} ${vencidas.length===1?'ordem vencida':'ordens vencidas'}</h3><p>${escapeHtml(porEquipe)}</p></div><div class="alerta-vencidas-acoes"><button type="button" class="btn" onclick="verOrdensVencidas()">Ver vencidas</button><button type="button" class="btn btn-ocultar-vencidas" onclick="ocultarAlertaVencidas()"><i class="fas fa-eye-slash"></i> Ocultar vencidas</button></div></div><ul class="alerta-vencidas-lista">${antigas}</ul>${vencidas.length>5?`<p style="margin-top:10px">E mais ${vencidas.length-5} — clique em Ver vencidas para a lista completa.</p>`:''}`;
   banner.style.display='';
 }
 function verOrdensVencidas(){
