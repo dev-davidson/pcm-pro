@@ -1959,10 +1959,13 @@ function responsavelChapaOrdem(o){
   return t?.chapa||'';
 }
 function responsavelOrdemTexto(o){
+  // Identificação da folha e visualização rápida: responsável só pelo
+  // nome (ou pela equipe), sem repetir a chapa — nome e chapa duplicados
+  // na folha dão não conformidade. A chapa do responsável continua nos
+  // campos próprios do formulário/CSV; no rodapé da folha vai só a
+  // assinatura do técnico, com o nome dele impresso.
   const resp=String(o?.responsavel||'').trim();
-  if(!resp) return '';
-  if(['Mecânica','Elétrica'].includes(resp)) return resp;
-  return assinaturaChapaNome(responsavelChapaOrdem(o),resp);
+  return resp||responsavelChapaOrdem(o);
 }
 
 // ==================== PLANOS DE MANUTENÇÃO ====================
@@ -2559,7 +2562,7 @@ function verOrdemRapido(id){
     ${vrSecao('Materiais / recursos',o.materiais?`<p class="vr-texto">${escapeHtml(o.materiais)}</p>`:'')}
     ${vrSecao('Anexos',anexos.length?vrLista(anexos.map(a=>`${a.legenda||a.nome} (${a.tipo})`)):'')}
     ${vrSecao('Apontamento / execução',[o.execucao,o.observacaoAtividade].filter(x=>String(x||'').trim()).map(x=>`<p class="vr-texto">${escapeHtml(x)}</p>`).join(''))}
-    ${(o.tecnicoNome||o.tecnicoChapa||o.assinaturaExecutante)?vrSecao('Executante',`<p class="vr-texto">${escapeHtml([o.tecnicoNome,o.tecnicoChapa?'chapa '+o.tecnicoChapa:'',assinaturaOrdemTexto(o)?'assinatura: '+assinaturaOrdemTexto(o):'',o.assinaturaConfirmada?'execução confirmada':''].filter(Boolean).join(' · '))}</p>`):''}`;
+    ${(o.tecnicoNome||o.tecnicoChapa||o.assinaturaExecutante)?vrSecao('Executante',`<p class="vr-texto">${escapeHtml([o.tecnicoNome,o.tecnicoChapa?'chapa '+o.tecnicoChapa:'',o.assinaturaConfirmada?'execução confirmada':''].filter(Boolean).join(' · '))}</p>`):''}`;
   abrirVisualizacaoRapida(`${escapeHtml(o.numero||'Ordem')}${o.numeroExterno?' · Nº externo: '+escapeHtml(o.numeroExterno):''}`,'fa-clipboard-list',corpo,vrAcoesOrdem(o.id));
 }
 function verPlanoRapido(id){
@@ -3665,12 +3668,12 @@ function folhaOrdemHTML(o){
  const paginaAnexos=anexosOM.length?`<section class="anexos-pagina"><header class="top"><div class="brand"><div class="mark">PCM</div><div class="brandname">PCM 4.0<small>PLANEJAMENTO E CONTROLE DA MANUTENÇÃO</small></div></div><div class="doc-title"><span>ANEXOS DA ORDEM</span><strong>${numero}</strong></div></header>${anexosOM.map(a=>anexoEhImagem(a)
    ? `<figure class="anexo-fig"><img src="${a.dataUrl}" alt="${val(a.legenda||a.nome)}"><figcaption>${val(a.legenda||a.nome)} · ${rotuloTipoAnexo(a.tipo).toUpperCase()} · ${val(a.nome)}</figcaption></figure>`
    : `<div class="anexo-arquivo"><strong>${val(a.legenda||a.nome)}</strong><span>${anexoEhPDF(a)?'DESENHO/ARQUIVO EM PDF':'ARQUIVO'}: ${val(a.nome)} (${fmtTamanhoArquivo(a.tamanho)}) — ABRA NO APP PARA VER O CONTEÚDO; AS PÁGINAS DO PDF NÃO SÃO EMBUTIDAS NESTA FOLHA.</span></div>`).join('')}<footer class="footer"><span>PCM 4.0 · ANEXOS DA ORDEM</span><span>OM ${numero}</span></footer></section>`:'';
- const assinaturaExec=val(assinaturaOrdemTexto(o),'');
+ const assinaturaExec=tecnico; // rodapé: só o nome do técnico, sem chapa
  const obs=val(o.observacaoAtividade,'');
  const exec=val(o.execucao,'');
  const temApontamento=!!(tecnico||chapa||o.dataHoraInicio||o.dataHoraFim||obs||Number(o.hhRealizada)>0);
  const linhaEquipe=(preenchida=false)=>preenchida
-   ? `<tr><td>${val(o.descricao,'ATIVIDADE NÃO INFORMADA')}</td><td>${[tecnico,chapa].filter(Boolean).join(' / ')||'—'}</td><td>${inicio}</td><td>${fim}</td><td>${obs||'—'}</td><td>${assinaturaExec?`<span class="assinatura-identificacao">${assinaturaExec}</span>`:''}<span class="assinatura-celula"></span></td></tr>`
+   ? `<tr><td>${val(o.descricao,'ATIVIDADE NÃO INFORMADA')}</td><td>${[tecnico,chapa].filter(Boolean).join(' / ')||'—'}</td><td>${inicio}</td><td>${fim}</td><td>${obs||'—'}</td><td><span class="assinatura-celula"></span></td></tr>`
    : '<tr><td></td><td></td><td></td><td></td><td></td><td><span class="assinatura-celula"></span></td></tr>';
  const linhas=Array.from({length:5},(_,i)=>linhaEquipe(temApontamento&&i===0)).join('');
  const html=`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>ORDEM DE MANUTENÇÃO ${numero}</title>
@@ -3685,10 +3688,10 @@ function folhaOrdemHTML(o){
  .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}.field{border:1px solid #9aa5b1;padding:3px 5px;min-height:25px;overflow-wrap:anywhere}.field.full{grid-column:1/-1}.label{display:block;font-size:5.6pt;font-weight:800;color:#222;margin:0 0 2px}.value{display:block;font-size:7.3pt;font-weight:700;color:#000;white-space:pre-wrap;line-height:1.15}
  .textgrid{display:grid;grid-template-columns:1fr 1fr;gap:3px}.textblock{border:1px solid #9aa5b1;padding:4px 5px;min-height:31px;overflow-wrap:anywhere}.textblock.full{grid-column:1/-1}.textblock .value{font-size:7pt;font-weight:600;line-height:1.2}
  .instruction{font-size:6pt;font-weight:700;color:#222;border:1px solid #9aa5b1;padding:3px 5px;background:#f5f7fa}
- .table{width:100%;border-collapse:collapse;font-size:6.1pt;margin-top:4px;table-layout:fixed}.table th{background:#e8eef5;color:#172b4d;font-weight:800;text-align:left}.table th,.table td{border:1px solid #7d8792;padding:4px;color:#111;overflow-wrap:anywhere}.table td{height:17mm;vertical-align:top}.table th{font-size:5.7pt;line-height:1.15}.assinatura-celula{display:block;border-bottom:1px solid #64748b;height:11mm;margin:0 2px 1px}.assinatura-identificacao{display:block;font-size:6pt;font-weight:800;color:#111;overflow-wrap:anywhere}.assinatura-identificacao+.assinatura-celula{height:7mm}
+ .table{width:100%;border-collapse:collapse;font-size:6.1pt;margin-top:4px;table-layout:fixed}.table th{background:#e8eef5;color:#172b4d;font-weight:800;text-align:left}.table th,.table td{border:1px solid #7d8792;padding:4px;color:#111;overflow-wrap:anywhere}.table td{height:17mm;vertical-align:top}.table th{font-size:5.7pt;line-height:1.15}.assinatura-celula{display:block;border-bottom:1px solid #64748b;height:11mm;margin:0 2px 1px}
  .ck-table td{height:auto;padding:3px 4px}.ck-box{font-size:11pt;text-align:center}
  .closing{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;margin-top:4px}.closing .field{min-height:27px}.closing .field.wide{grid-column:span 2}
- .signatures{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:8px;break-inside:avoid}.sig{text-align:center;padding-top:2px}.sig-nome{min-height:11px;font-size:6.5pt;font-weight:800;color:#111;overflow-wrap:anywhere}.sig .line{border-top:1px solid #334155;padding-top:3px;font-size:5.8pt;font-weight:800;color:#111}.sig small{display:block;color:#333;font-size:5.2pt;margin-top:1px}
+ .signatures{margin-top:8px;break-inside:avoid}.sig{width:62mm;text-align:center}.sig-valor{min-height:13px;font-size:6.5pt;font-weight:800;color:#111;overflow-wrap:anywhere;padding-top:2px}.sig-assinatura .sig-valor{min-height:19px;border-bottom:1px solid #334155;padding-top:0}.sig-rotulo{color:#333;font-size:5.2pt;margin:1px 0 3px}.sig-papel{font-size:5.8pt;font-weight:800;color:#111;margin-top:2px}
  .anexos-pagina{break-before:page}.anexo-fig{margin:0 0 8px;break-inside:avoid;text-align:center}.anexo-fig img{max-width:100%;max-height:118mm;border:1px solid #9aa5b1}.anexo-fig figcaption{font-size:7pt;font-weight:800;color:#172b4d;margin-top:3px}.anexo-arquivo{border:1.5px dashed #17365d;background:#e8eef5;padding:10px;margin:0 0 8px;break-inside:avoid}.anexo-arquivo strong{display:block;font-size:9pt;color:#172b4d}.anexo-arquivo span{display:block;font-size:7pt;font-weight:700;color:#334155;margin-top:4px}
  .footer{display:flex;justify-content:space-between;border-top:1px solid #aeb8c4;margin-top:6px;padding-top:3px;font-size:5.3pt;color:#333}
  </style></head><body><main class="sheet">
@@ -3711,7 +3714,7 @@ function folhaOrdemHTML(o){
  <div class="instruction">PREENCHER À CANETA: ATIVIDADE EXECUTADA, NOME / CHAPA, DATA E HORA DE INÍCIO E TÉRMINO E OBSERVAÇÕES.</div>
  <table class="table"><thead><tr><th style="width:20%">ATIVIDADE / ETAPA EXECUTADA</th><th style="width:17%">NOME / CHAPA</th><th style="width:13%">INÍCIO<br>DATA / HORA</th><th style="width:13%">TÉRMINO<br>DATA / HORA</th><th style="width:23%">OBSERVAÇÃO DA ATIVIDADE</th><th style="width:14%">ASSINATURA</th></tr></thead><tbody>${linhas}</tbody></table>
  </section>
- <section class="section"><h2>04 · DEVOLUÇÃO E ENCERRAMENTO — APONTAMENTO TRANSCRITO PELO PCM</h2>
+ <section class="section"><h2>04 · DEVOLUÇÃO E ENCERRAMENTO — APONTAMENTO TRANSCRITO PELO PCM${o.assinaturaConfirmada?' · EXECUÇÃO CONFIRMADA NO APP':''}</h2>
  <div class="closing">
  <div class="field"><span class="label">NOME DO TÉCNICO</span><span class="value">${tecnico||'—'}</span></div>
  <div class="field"><span class="label">CHAPA / MATRÍCULA</span><span class="value">${chapa||'—'}</span></div>
@@ -3722,10 +3725,9 @@ function folhaOrdemHTML(o){
  <div class="field"><span class="label">HH REALIZADA / APONTADA</span><span class="value">${hhReal}</span></div>
  <div class="field wide"><span class="label">OBSERVAÇÃO DA ATIVIDADE / TRANSCRIÇÃO</span><span class="value">${obs||'—'}</span></div>
  <div class="field wide"><span class="label">SERVIÇO EXECUTADO / PENDÊNCIAS</span><span class="value">${exec||'—'}</span></div>
- <div class="field wide"><span class="label">ASSINATURA DO EXECUTANTE (CONFIRMAÇÃO NO APP)</span><span class="value">${assinaturaExec?assinaturaExec+(o.assinaturaConfirmada?' — CONFIRMADO NO APP':''):''}</span></div>
  </div></section>
  ${quadroAnexos}
- <div class="signatures"><div class="sig"><div class="sig-nome">${assinaturaExec}</div><div class="line">RESPONSÁVEL PELA EXECUÇÃO</div><small>CHAPA - NOME / ASSINATURA / DATA</small></div><div class="sig"><div class="sig-nome"></div><div class="line">PCM — CONFERÊNCIA E ENCERRAMENTO</div><small>NOME / ASSINATURA / DATA</small></div><div class="sig"><div class="sig-nome"></div><div class="line">LIBERAÇÃO DA ÁREA / PRODUÇÃO</div><small>NOME / ASSINATURA / DATA</small></div></div>
+ <div class="signatures"><div class="sig"><div class="sig-assinatura"><div class="sig-valor"></div></div><div class="sig-valor">${assinaturaExec}</div><div class="sig-papel">ASSINATURA DO TÉCNICO / DATA</div></div></div>
  <footer class="footer"><span>PCM 4.0 · CONTROLE DE MANUTENÇÃO</span><span>OM ${numero} · DOCUMENTO DE CONTROLE</span></footer>
  ${paginaAnexos}
  </main></body></html>`;
@@ -3843,7 +3845,7 @@ async function baixarOrdem(id){
  const obsAp=up(o.observacaoAtividade)==='—'?'':up(o.observacaoAtividade);
  const temApontamento=!!(tecnico||chapa||o.dataHoraInicio||o.dataHoraFim||obsAp||Number(o.hhRealizada)>0);
  for(let r=0;r<5;r++){cx=M;const vals=(temApontamento&&r===0)
-   ?[up(o.descricao)==='—'?'ATIVIDADE NÃO INFORMADA':up(o.descricao),[tecnico,chapa].filter(Boolean).join(' / ')||'—',dataHoraBR(o.dataHoraInicio),dataHoraBR(o.dataHoraFim),obsAp||'—',up(assinaturaOrdemTexto(o))==='—'?'':up(assinaturaOrdemTexto(o))]
+   ?[up(o.descricao)==='—'?'ATIVIDADE NÃO INFORMADA':up(o.descricao),[tecnico,chapa].filter(Boolean).join(' / ')||'—',dataHoraBR(o.dataHoraInicio),dataHoraBR(o.dataHoraFim),obsAp||'—','']
    :['','','','','',''];
   cols.forEach(([,f],ci)=>{const w=CW*f;doc.setDrawColor(125,135,146);doc.setLineWidth(.2);doc.rect(cx,y,w,11.2);
    if(vals[ci]){doc.setFont('helvetica','bold');doc.setFontSize(6.4);doc.setTextColor(0,0,0);doc.text(doc.splitTextToSize(vals[ci],w-2).slice(0,3),cx+1,y+3.6);}
@@ -3851,7 +3853,7 @@ async function baixarOrdem(id){
    cx+=w;});
   y+=11.2;}
  y+=1.2;
- secao('04 · DEVOLUÇÃO E ENCERRAMENTO — APONTAMENTO TRANSCRITO PELO PCM');
+ secao('04 · DEVOLUÇÃO E ENCERRAMENTO — APONTAMENTO TRANSCRITO PELO PCM'+(o.assinaturaConfirmada?' · EXECUÇÃO CONFIRMADA NO APP':''));
  const fech=[
   ['NOME DO TÉCNICO',o.tecnicoNome],['CHAPA / MATRÍCULA',o.tecnicoChapa],['DATA E HORA DE INÍCIO',dataHoraBR(o.dataHoraInicio)],['DATA E HORA DE TÉRMINO',dataHoraBR(o.dataHoraFim)],
   ['HH PREVISTA (TEMPO)',hhFmt(o.hhPrevista)+' H'],['TÉCNICOS / HH TOTAL PREVISTA',`${qtdTec} TÉC. · ${hhFmt(hhTotalOrdem(o))} HH`],['HH REALIZADA / APONTADA',hhFmt(o.hhRealizada)+' H']];
@@ -3859,15 +3861,18 @@ async function baixarOrdem(id){
  fech.forEach((linha,i)=>{if(i%4===0){garante(9.4);if(i>0)y+=9.4;}campo(linha[0],linha[1],M+(i%4)*(w4+1.2),w4);});
  y+=9.4;
  garante(9.4);campo('OBSERVAÇÃO DA ATIVIDADE / TRANSCRIÇÃO',o.observacaoAtividade,M,2*w4+1.2);campo('SERVIÇO EXECUTADO / PENDÊNCIAS',o.execucao,M+2*(w4+1.2),2*w4+1.2);y+=9.4;
- garante(9.4);campo('ASSINATURA DO EXECUTANTE (CONFIRMAÇÃO NO APP)',assinaturaOrdemTexto(o)?(up(assinaturaOrdemTexto(o))+(o.assinaturaConfirmada?' — CONFIRMADO NO APP':'')):'',M,2*w4+1.2);y+=9.4;
  if(anexos.length){secao(`05 · ANEXOS DESTA ORDEM: ${anexos.length}`);
   garante(6);doc.setFillColor(245,247,250);doc.setDrawColor(154,165,177);doc.rect(M,y,CW,5);
   doc.setFont('helvetica','bold');doc.setFontSize(6);doc.setTextColor(34,34,34);
   doc.text(doc.splitTextToSize(anexos.map(a=>up(a.legenda||a.nome)).join(' · ')+' — NA PÁGINA SEGUINTE →',CW-3).slice(0,1),M+1.5,y+3.5);y+=6.4;}
- garante(15);y+=7.5;doc.setFontSize(5.6);doc.setFont('helvetica','bold');doc.setTextColor(17,17,17);
- [['RESPONSÁVEL PELA EXECUÇÃO','CHAPA - NOME / ASSINATURA / DATA',up(assinaturaOrdemTexto(o))==='—'?'':up(assinaturaOrdemTexto(o))],['PCM — CONFERÊNCIA E ENCERRAMENTO','NOME / ASSINATURA / DATA',''],['LIBERAÇÃO DA ÁREA / PRODUÇÃO','NOME / ASSINATURA / DATA','']]
-  .forEach(([t,s,quem],i)=>{const w=(CW-8)/3,x=M+i*(w+4);if(quem){doc.setFontSize(6.2);doc.setTextColor(17,17,17);doc.text(doc.splitTextToSize(quem,w-2).slice(0,1),x+w/2,y-1.6,{align:'center'});}doc.setDrawColor(51,65,85);doc.line(x,y,x+w,y);doc.setFontSize(5.6);doc.text(t,x+w/2,y+3.4,{align:'center'});doc.setFontSize(5);doc.setTextColor(51,51,51);doc.text(s,x+w/2,y+6.4,{align:'center'});doc.setFontSize(5.6);doc.setTextColor(17,17,17);});
- y+=8.4;doc.setDrawColor(174,184,196);doc.line(M,y,W-M,y);
+ // Rodapé: só a assinatura do técnico (correr atrás das outras
+ // assinaturas atrasa a devolução da OS). Linha para ele assinar na
+ // folha e, abaixo, só o nome dele impresso — sem chapa repetida.
+ garante(20);const sigY=y+1,sigW=62;doc.setFont('helvetica','bold');
+ doc.setDrawColor(51,65,85);doc.setLineWidth(.2);doc.line(M,sigY+9,M+sigW,sigY+9);
+ if(tecnico){doc.setFontSize(6.2);doc.setTextColor(17,17,17);doc.text(doc.splitTextToSize(tecnico,sigW-2).slice(0,1),M+sigW/2,sigY+12.6,{align:'center'});}
+ doc.setFontSize(5.6);doc.setTextColor(17,17,17);doc.text('ASSINATURA DO TÉCNICO / DATA',M+sigW/2,sigY+16.2,{align:'center'});
+ y=sigY+18.4;doc.setDrawColor(174,184,196);doc.line(M,y,W-M,y);
  doc.setFontSize(5.2);doc.setTextColor(51,51,51);doc.setFont('helvetica','normal');
  doc.text('PCM 4.0 · CONTROLE DE MANUTENÇÃO',M,y+3.4);doc.text(`OM ${numero} · DOCUMENTO DE CONTROLE`,W-M,y+3.4,{align:'right'});
  // página de anexos somente se houver anexos
