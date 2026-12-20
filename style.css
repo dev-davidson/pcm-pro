@@ -1536,6 +1536,11 @@ label,
 .pwa-install-btn:hover{background:#60a5fa;border-color:#60a5fa}
 .pwa-install-close{flex:0 0 auto;border:0;background:transparent;color:#cbd5e1;font-size:1.45rem;line-height:1;padding:6px;cursor:pointer}
 @media(max-width:480px){.pwa-install-banner{left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));padding:10px 12px}.pwa-install-icon{width:42px;height:42px}.pwa-install-btn{padding:9px 12px}}
+.btn-atualizar-app{width:100%;margin-top:10px;padding:10px 16px;border:1px solid rgba(147,197,253,.45);border-radius:10px;background:transparent;color:#bfdbfe;font-weight:600;cursor:pointer;transition:background .2s ease,color .2s ease}
+.btn-atualizar-app:hover:not(:disabled){background:rgba(37,99,235,.18);color:#fff}
+.btn-atualizar-app:disabled,[data-atualizar-app]:disabled{opacity:.65;cursor:wait}
+.atualizar-app-status{min-height:1.2em;margin-top:8px;font-size:.86rem;line-height:1.35;color:#bfdbfe;text-align:center}
+.config-card .atualizar-app-status{text-align:left}
 @media print{.pwa-install-banner{display:none!important}}
 
 /* Correção iPhone/app instalado: cabeçalho abaixo da barra de status e sem corte lateral */

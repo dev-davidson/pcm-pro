@@ -41,13 +41,15 @@ Atualizada em 20/12/2026, a pedido de Davidson: para não perder nem esquecer co
 1. Digite seu nome.
 2. Digite a senha mostrada na própria tela de login, por enquanto.
 3. Clique em Entrar.
-4. Para sair, use o botão Sair no fim do menu e confirme.
+4. Se o app parecer desatualizado e o aviso de nova versão não aparecer, clique em **Atualizar app**, embaixo do Entrar: ele busca a versão mais recente, limpa o cache antigo e recarrega, sem apagar seus dados.
+5. Para sair, use o botão Sair no fim do menu e confirme.
 
 ### Regras importantes
 
 - Os dados são separados pelo nome digitado: equipamentos, planos, ordens, sobressalentes, programação, anotações e histórico ficam ligados a esse nome neste navegador/aparelho.
 - A sessão fica lembrada neste navegador; ao reabrir, o app pode entrar direto.
 - Sair encerra a sessão, mas não apaga os dados salvos.
+- **Atualizar app** (no login e em Configurações e Importação) força a busca da versão mais recente; o aviso automático de nova versão continua aparecendo quando houver atualização. Atualizar nunca apaga os dados salvos no aparelho; se já estiver na versão mais recente, o app avisa.
 
 ### Cuidados
 
@@ -364,7 +366,7 @@ Atualizada em 20/12/2026, a pedido de Davidson: para não perder nem esquecer co
 
 ### Como usar
 
-1. Confira o Usuário Atual e os totais de registros e anotações.
+1. Confira o Usuário Atual e os totais de registros e anotações. Em **Atualização do app**, o botão **Atualizar app** força a versão mais recente sem apagar dados, caso o aviso automático não apareça.
 2. Em Backup completo, escolha o lembrete por tempo: 1 dia, 7 dias, 15 dias ou Desligado. O padrão é 7 dias.
 3. Clique em Fazer backup agora para baixar o arquivo backup-pcm-AAAA-MM-DD.json e guarde fora do aparelho.
 4. Para voltar os dados, clique em Restaurar backup, escolha o arquivo JSON e decida: JUNTAR com os dados atuais ou Substituir todos.

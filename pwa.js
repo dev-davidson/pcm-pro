@@ -94,10 +94,145 @@
     }
   });
 
+
+  // ---- Botão "Atualizar app" (login e Configurações) ----
+  // Força a busca da versão mais recente quando o aviso automático não
+  // aparece. Nunca apaga localStorage/dados do usuário: só mexe no
+  // service worker e nos caches do app (pcm-pro-*).
+  const UPDATE_MSG_KEY = 'pcm_pro_atualizacao_msg';
+  let updatingApp = false;
+  let swRegistration = null;
+
+  function updateButtons() {
+    return Array.prototype.slice.call(document.querySelectorAll('[data-atualizar-app]'));
+  }
+
+  function setUpdateStatus(message) {
+    document.querySelectorAll('[data-atualizar-status]').forEach((el) => {
+      el.textContent = message || '';
+    });
+  }
+
+  function setUpdatingUI(updating) {
+    updateButtons().forEach((btn) => {
+      if (!btn.dataset.rotuloOriginal) btn.dataset.rotuloOriginal = btn.innerHTML;
+      btn.disabled = updating;
+      btn.innerHTML = updating
+        ? '<i class="fas fa-sync-alt fa-spin"></i> Atualizando...'
+        : btn.dataset.rotuloOriginal;
+    });
+  }
+
+  function rememberUpdateMessage(message) {
+    try { sessionStorage.setItem(UPDATE_MSG_KEY, message); } catch (e) { /* sem armazenamento */ }
+  }
+
+  function showPendingUpdateMessage() {
+    let message = '';
+    try {
+      message = sessionStorage.getItem(UPDATE_MSG_KEY) || '';
+      if (message) sessionStorage.removeItem(UPDATE_MSG_KEY);
+    } catch (e) { /* sem armazenamento */ }
+    if (message) setUpdateStatus(message);
+  }
+
+  function waitWorkerInstalled(worker) {
+    return new Promise((resolve) => {
+      if (!worker || worker.state === 'installed' || worker.state === 'activated') {
+        resolve(worker);
+        return;
+      }
+      const timer = setTimeout(() => resolve(worker), 15000);
+      worker.addEventListener('statechange', () => {
+        if (worker.state === 'installed' || worker.state === 'activated' || worker.state === 'redundant') {
+          clearTimeout(timer);
+          resolve(worker.state === 'redundant' ? null : worker);
+        }
+      });
+    });
+  }
+
+  async function clearAppCaches() {
+    if (!('caches' in window)) return;
+    const keys = await window.caches.keys();
+    await Promise.all(
+      keys.filter((key) => key.indexOf('pcm-pro-') === 0).map((key) => window.caches.delete(key))
+    );
+  }
+
+  function reloadAfterUpdate(message) {
+    rememberUpdateMessage(message);
+    setUpdateStatus(message);
+    // Pequena espera para a mensagem aparecer; o controllerchange também
+    // pode recarregar antes, quando o service worker novo assume.
+    setTimeout(() => window.location.reload(), 700);
+  }
+
+  async function atualizarApp() {
+    if (updatingApp) return;
+    updatingApp = true;
+    setUpdatingUI(true);
+    setUpdateStatus('Atualizando... buscando a versão mais recente do PCM Pro.');
+    try {
+      if (!('serviceWorker' in navigator)) {
+        await clearAppCaches();
+        reloadAfterUpdate('Cache antigo limpo. Recarregando o PCM Pro...');
+        return;
+      }
+      const registration = swRegistration ||
+        (await navigator.serviceWorker.getRegistration()) ||
+        (await navigator.serviceWorker.register('./sw.js'));
+      swRegistration = registration;
+
+      // Busca a versão mais recente no servidor (precisa de internet).
+      await registration.update();
+
+      let newWorker = registration.waiting || null;
+      if (!newWorker && registration.installing) {
+        newWorker = await waitWorkerInstalled(registration.installing);
+        newWorker = registration.waiting || newWorker;
+      }
+
+      if (newWorker) {
+        // Ativa a versão nova; ao ativar, ela mesma apaga os caches antigos.
+        newWorker.postMessage({ type: 'SKIP_WAITING' });
+        reloadAfterUpdate('Nova versão encontrada. Atualizando o PCM Pro...');
+        return;
+      }
+
+      // Sem versão nova esperando: limpa o cache do app e recarrega para
+      // garantir que nada velho ficou preso neste aparelho/computador.
+      await clearAppCaches();
+      reloadAfterUpdate('Você já está na versão mais recente do PCM Pro. Cache limpo e página recarregada; seus dados foram mantidos.');
+    } catch (error) {
+      updatingApp = false;
+      setUpdatingUI(false);
+      setUpdateStatus('Não foi possível verificar a atualização. Confira a internet e tente de novo. Seus dados não foram apagados.');
+    }
+  }
+
+  window.atualizarAppPCM = atualizarApp;
+
+  function wireUpdateButtons() {
+    updateButtons().forEach((btn) => {
+      if (btn.dataset.atualizarLigado) return;
+      btn.dataset.atualizarLigado = '1';
+      btn.addEventListener('click', atualizarApp);
+    });
+    showPendingUpdateMessage();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', wireUpdateButtons);
+  } else {
+    wireUpdateButtons();
+  }
+
   if ('serviceWorker' in navigator) {
     const hadController = Boolean(navigator.serviceWorker.controller);
     window.addEventListener('load', () => {
       navigator.serviceWorker.register('./sw.js').then((registration) => {
+        swRegistration = registration;
         if (registration.waiting && navigator.serviceWorker.controller) {
           showUpdateBanner(registration.waiting);
         }
