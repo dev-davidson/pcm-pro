@@ -4,7 +4,7 @@ Atualizada em 17/12/2026, a pedido de Davidson: para não perder nem esquecer co
 
 ## Visão geral
 
-- Fluxo do dia a dia: cadastre os Equipamentos, cadastre os Planos, gere as ordens vencidas, distribua na Programação Semanal, execute e conclua as Ordens dando baixa nos Sobressalentes, feche os Indicadores e confira o Dashboard. O Mapa de 52 Semanas mostra o ano das preventivas.
+- Fluxo do dia a dia: cadastre os Equipamentos, cadastre os Planos e os Técnicos, gere as ordens vencidas, distribua na Programação Semanal, execute e conclua as Ordens dando baixa nos Sobressalentes, feche os Indicadores e confira o Dashboard. O Mapa de 52 Semanas mostra o ano das preventivas.
 - Regra de tempos em todo o sistema: abaixo de 60, minutos (ex.: 49 min); de 60 em diante, horas:minutos (ex.: 17:34 h:min).
 - Os dados ficam salvos neste navegador/aparelho, ligados ao nome do login. O backup completo, em Configurações, é a cópia que leva tudo para outro aparelho.
 - Mecânica é azul e Elétrica é laranja em Planos, Programação Semanal e Mapa de 52 Semanas.
@@ -18,6 +18,7 @@ Atualizada em 17/12/2026, a pedido de Davidson: para não perder nem esquecer co
 - [Planos de Manutenção](#planos)
 - [Ordens de Manutenção](#ordens)
 - [Programação Semanal](#programacao)
+- [Técnicos](#tecnicos)
 - [Sobressalentes e Itens do sistema](#sobressalentes)
 - [Análises PCM](#analises)
 - [Mapa de 52 Semanas](#mapa52)
@@ -172,7 +173,7 @@ Atualizada em 17/12/2026, a pedido de Davidson: para não perder nem esquecer co
 ### Como usar
 
 1. Abra a tela e escolha Semana anterior, Esta semana ou Próxima semana. A semana vai de segunda a domingo.
-2. No topo, informe o padrão de cada equipe: quantidade de técnicos × horas por técnico (ex.: 4 mecânicos × 8h = 32:00 h:min disponíveis por dia). Num dia com férias, afastamento ou saída, ajuste técnicos/horas direto no cartão do dia — só aquele dia muda, e o selo mostra “valor do dia” em vez de “padrão”, com botão para voltar ao padrão.
+2. No topo, informe o padrão de cada equipe (o app mostra quantos técnicos ativos há no cadastro de cada equipe; o botão **Usar cadastro** joga esse número no padrão, sem mexer no ajuste de um dia): quantidade de técnicos × horas por técnico (ex.: 4 mecânicos × 8h = 32:00 h:min disponíveis por dia). Num dia com férias, afastamento ou saída, ajuste técnicos/horas direto no cartão do dia — só aquele dia muda, e o selo mostra “valor do dia” em vez de “padrão”, com botão para voltar ao padrão.
 3. Confira a barra e o percentual de ocupação de cada dia/equipe e os cards da semana.
 4. Remarque uma ordem pelas setinhas de dia anterior/seguinte ou escolhendo outra data no cartão dela.
 5. Ordens vencidas, sem data prevista ou de semanas anteriores ficam na faixa do topo: traga para a semana pelo botão ou remarque na data ao lado.
@@ -190,6 +191,28 @@ Atualizada em 17/12/2026, a pedido de Davidson: para não perder nem esquecer co
 
 - Sem informar técnicos e horas, não há percentual de ocupação. Valor antigo de HH disponível foi convertido para 1 técnico × aquele valor, sem mudar o total.
 - Ordem sem data prevista não entra em nenhum dia: ela fica na faixa do topo até ser remarcada.
+
+## Técnicos {#tecnicos}
+
+**Para que serve:** Cadastrar a equipe de manutenção (nome, chapa, equipe, função, turno e telefone) para usar na ordem e na Programação Semanal sem digitar nome solto. Fica no menu lateral, logo abaixo da Programação Semanal.
+
+### Como usar
+
+1. Clique em Novo técnico e preencha nome, chapa/matrícula, equipe (Mecânica/Elétrica), função, turno, telefone, se está ativo e observações. Só o nome é obrigatório; a chapa, quando informada, é única.
+2. Busque por nome, chapa, função ou turno e filtre por equipe e ativos/inativos. Os cards mostram total, ativos de cada equipe e inativos. No olho da linha, abra a visualização rápida em janela suspensa com X para fechar (também fecha clicando fora ou com Esc), sem perder a posição da lista; o botão Editar da janela abre o formulário.
+3. Na ordem, os campos Responsável/equipe e Nome do técnico sugerem os técnicos ativos do cadastro; escolher um técnico preenche a chapa sozinho, grava o vínculo e a folha/PDF sai com nome e chapa. Texto livre antigo continua valendo.
+4. Na Programação Semanal, o app mostra quantos técnicos ativos há em cada equipe e o botão **Usar cadastro** joga esse número no padrão da equipe; o ajuste de um dia (férias/afastamento) não é sobrescrito.
+5. Exportar CSV baixa a lista. Pela planilha de importação/exportação, a aba **Técnicos** cadastra/atualiza em lote: nome obrigatório, chapa é a chave de atualização (sem chapa, nome + equipe) e Ativo sim/não controla quem entra nas sugestões.
+
+### Regras importantes
+
+- Técnico inativo sai das sugestões da ordem e da contagem da Programação, mas o cadastro e as ordens antigas ficam.
+- Excluir o cadastro não altera ordens já lançadas (nome/chapa gravados na ordem permanecem).
+- Técnicos entram no backup completo/restauração e chamam o aviso de dados novos.
+
+### Cuidados
+
+- Quem saiu de férias/afastamento continua ativo no cadastro; o desconto é no cartão do dia da Programação Semanal.
 
 ## Sobressalentes e Itens do sistema {#sobressalentes}
 
@@ -344,20 +367,20 @@ Atualizada em 17/12/2026, a pedido de Davidson: para não perder nem esquecer co
 2. Em Backup completo, escolha o lembrete por tempo: 1 dia, 7 dias, 15 dias ou Desligado. O padrão é 7 dias.
 3. Clique em Fazer backup agora para baixar o arquivo backup-pcm-AAAA-MM-DD.json e guarde fora do aparelho.
 4. Para voltar os dados, clique em Restaurar backup, escolha o arquivo JSON e decida: JUNTAR com os dados atuais ou Substituir todos.
-5. Importar planilha: clique em Baixar planilha modelo e guarde o arquivo pcm-pro-planilha-modelo-importacao.xlsx no seu aparelho. Ele tem as abas Instruções, Equipamentos, Sobressalentes, Planos e Ordens (opcional, para ordens abertas/planejadas), cada uma com as colunas certas e 2 linhas de exemplo. A mesma planilha modelo também fica guardada junto da cópia do projeto.
+5. Importar planilha: clique em Baixar planilha modelo e guarde o arquivo pcm-pro-planilha-modelo-importacao.xlsx no seu aparelho. Ele tem as abas Instruções, Equipamentos, Sobressalentes, Planos, Técnicos e Ordens (opcional, para ordens abertas/planejadas), cada uma com as colunas certas e 2 linhas de exemplo. A mesma planilha modelo também fica guardada junto da cópia do projeto.
 6. Preencha no Excel as abas que quiser (não precisa preencher todas), apague as linhas de exemplo e salve. Datas em dd/mm/aaaa, números com vírgula (2,5) e equipe Mecânica/Elétrica com ou sem acento são aceitos. Tarefas/checklist e peças separam os itens por |; peça vai como código x quantidade.
 7. Clique em Subir planilha preenchida (.xlsx ou .csv de uma aba do modelo) e confira a prévia: quantos registros são novos, quantos atualizam os existentes e quais linhas têm erro. Nada é gravado na prévia.
 8. Confirmando, o app primeiro baixa o backup completo dos dados atuais e depois grava. Guarde esse backup: é ele que permite voltar atrás.
-9. Revisar em lote (exportar → revisar → subir): clique em Exportar planilha com os dados atuais para baixar pcm-pro-dados-AAAA-MM-DD.xlsx com os cadastros de agora — Equipamentos, Sobressalentes, Planos e Ordens abertas/planejadas (com número externo e número interno, para atualizar sem duplicar), sem linhas de exemplo. Revise no Excel, salve e suba o arquivo de volta em Subir planilha preenchida: a prévia mostra só atualizações, zero novos e nada duplica; tarefa de checklist já marcada continua marcada. Poucos planos, altere direto no app; muitos, revise no Excel.
+9. Revisar em lote (exportar → revisar → subir): clique em Exportar planilha com os dados atuais para baixar pcm-pro-dados-AAAA-MM-DD.xlsx com os cadastros de agora — Equipamentos, Sobressalentes, Planos, Técnicos e Ordens abertas/planejadas (com número externo e número interno, para atualizar sem duplicar), sem linhas de exemplo. Revise no Excel, salve e suba o arquivo de volta em Subir planilha preenchida: a prévia mostra só atualizações, zero novos e nada duplica; tarefa de checklist já marcada continua marcada. Poucos planos, altere direto no app; muitos, revise no Excel.
 
 ### Regras importantes
 
-- O backup completo leva equipamentos, planos, ordens, sobressalentes e movimentações de estoque, HH disponível da Programação Semanal, anotações, histórico de indicadores, análises PCM e colunas do Mapa 52 Semanas deste usuário.
-- Aviso de dados novos: ao criar, editar, excluir ou importar equipamentos, planos, ordens e sobressalentes, movimentar estoque, salvar indicadores, remarcar na Programação ou mexer no Mapa, aparece o banner no topo com Fazer backup agora e Lembrar amanhã, sem esperar o prazo do lembrete.
+- O backup completo leva equipamentos, planos, ordens, técnicos, sobressalentes e movimentações de estoque, HH disponível da Programação Semanal, anotações, histórico de indicadores, análises PCM e colunas do Mapa 52 Semanas deste usuário.
+- Aviso de dados novos: ao criar, editar, excluir ou importar equipamentos, planos, ordens, técnicos e sobressalentes, movimentar estoque, salvar indicadores, remarcar na Programação ou mexer no Mapa, aparece o banner no topo com Fazer backup agora e Lembrar amanhã, sem esperar o prazo do lembrete.
 - Lembrar amanhã adia o aviso até o dia seguinte; fazer o backup limpa o aviso. O aviso de dados novos aparece mesmo com o lembrete por tempo desligado.
 - Restaurar juntando não duplica equipamento de mesma tag nem plano de mesmo código + equipamento.
 - Exportar todos os dados baixa somente o histórico de indicadores em JSON; para levar tudo, use o backup completo.
-- Importar nunca apaga o que já existe: só adiciona ou atualiza — equipamento pela tag, plano por código + equipamento, peça pelo código e ordem pelo número externo (TOTVS) ou pelo número interno (PCM Pro). Na aba Ordens, a coluna Número da ordem (externo/TOTVS) é opcional (cabeçalhos antigos numero/om/ordem também são aceitos e caem nela): preenchida, o valor fica como número externo da ordem e reimportar o mesmo número atualiza sem duplicar (número externo repetido no arquivo é erro de linha); vazia, a ordem vive só pelo número interno OM-ano-0001, sempre gerado pelo app. A planilha exportada traz as duas colunas (externo e interno) para a revisão em lote atualizar sem duplicar. Célula vazia na planilha não apaga o que já está cadastrado.
+- Importar nunca apaga o que já existe: só adiciona ou atualiza — equipamento pela tag, plano por código + equipamento, peça pelo código, técnico pela chapa (ou nome + equipe) e ordem pelo número externo (TOTVS) ou pelo número interno (PCM Pro). Na aba Ordens, a coluna Número da ordem (externo/TOTVS) é opcional (cabeçalhos antigos numero/om/ordem também são aceitos e caem nela): preenchida, o valor fica como número externo da ordem e reimportar o mesmo número atualiza sem duplicar (número externo repetido no arquivo é erro de linha); vazia, a ordem vive só pelo número interno OM-ano-0001, sempre gerado pelo app. A planilha exportada traz as duas colunas (externo e interno) para a revisão em lote atualizar sem duplicar. Célula vazia na planilha não apaga o que já está cadastrado.
 - Linha de exemplo esquecida na planilha (começa com EXEMPLO) é ignorada e avisada na prévia. Linha com erro (tag repetida no arquivo, FT vazio, data ou equipe inválida) não entra; as demais importam normalmente.
 - Estoque de peça que muda na importação gera movimentação de ajuste no histórico da peça; peça nova com estoque gera a entrada inicial.
 - Depois de importar, o aviso de dados novos chama o backup de novo: confira os cadastros e faça o backup com os dados já importados.

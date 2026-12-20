@@ -316,6 +316,7 @@ if (pageId === 'ordens') renderizarOrdens();
 if (pageId === 'equipamentos') renderizarEquipamentos();
 if (pageId === 'planos') renderizarPlanos();
 if (pageId === 'programacao') renderizarProgramacao();
+if (pageId === 'tecnicos') renderizarTecnicos();
 if (pageId === 'sobressalentes') renderizarSobressalentes();
 if (pageId === 'itens-sistema') renderizarItensSistema();
 if (pageId === 'analises') renderizarAnalises();
@@ -1533,6 +1534,184 @@ function exportarEquipamentosCSV(){
 }
 
 
+// ==================== TÉCNICOS (CADASTRO DA EQUIPE) ====================
+// Base da equipe: alimenta as sugestões de responsável/executante na ordem
+// (texto livre antigo continua valendo) e a sugestão de quantidade de
+// técnicos por equipe na Programação Semanal, sem sobrescrever o ajuste
+// manual de um dia (férias/afastamento).
+function chaveTecnicos(){ return `pcm_tecnicos_${usuarioAtual}`; }
+function lerTecnicos(){ return lerListaLocalStorage(chaveTecnicos()); }
+function salvarTecnicos(lista){ const ok=salvarLocalStorage(chaveTecnicos(), lista); if(ok)marcarDadosAlterados('tecnicos'); return ok; }
+function tecnicoAtivo(t){ return t && t.ativo!==false; }
+function tecnicosAtivos(){ return lerTecnicos().filter(tecnicoAtivo); }
+function tecnicosAtivosPorEquipe(equipe){
+  return tecnicosAtivos().filter(t=>equipeValidaPlano(t.equipe)===equipe).length;
+}
+function rotuloTecnico(t){
+  return [t.nome,t.chapa?'chapa '+t.chapa:'',equipeValidaPlano(t.equipe)].filter(Boolean).join(' · ');
+}
+function acharTecnicoPorTexto(texto,chapa){
+  const nomeN=normalizarTextoEq(texto), chapaN=normalizarTextoEq(chapa);
+  const lista=lerTecnicos();
+  if(chapaN){ const porChapa=lista.find(t=>normalizarTextoEq(t.chapa)===chapaN); if(porChapa)return porChapa; }
+  if(!nomeN) return null;
+  return lista.find(t=>normalizarTextoEq(t.nome)===nomeN||normalizarTextoEq(rotuloTecnico(t))===nomeN)||null;
+}
+function ordensDoTecnico(t){
+  const nomeN=normalizarTextoEq(t.nome), chapaN=normalizarTextoEq(t.chapa);
+  return lerOrdens().filter(o=>
+    (t.id&&(o.tecnicoId===t.id||o.responsavelTecnicoId===t.id))||
+    (chapaN&&normalizarTextoEq(o.tecnicoChapa)===chapaN)||
+    (nomeN&&(normalizarTextoEq(o.tecnicoNome)===nomeN||normalizarTextoEq(o.responsavel)===nomeN)));
+}
+function renderizarTecnicos(){
+  const lista=lerTecnicos();
+  const busca=normalizarTextoEq(document.getElementById('tec-busca')?.value||'');
+  const equipeFiltro=document.getElementById('tec-filtro-equipe')?.value||'';
+  const ativoFiltro=document.getElementById('tec-filtro-ativo')?.value||'';
+  const setTxt=(id,v)=>{const el=document.getElementById(id);if(el)el.textContent=v;};
+  setTxt('tec-total',lista.length);
+  setTxt('tec-ativos-mecanica',tecnicosAtivosPorEquipe('Mecânica'));
+  setTxt('tec-ativos-eletrica',tecnicosAtivosPorEquipe('Elétrica'));
+  setTxt('tec-inativos',lista.filter(t=>!tecnicoAtivo(t)).length);
+  const filtrados=lista
+    .filter(t=>(!equipeFiltro||equipeValidaPlano(t.equipe)===equipeFiltro)
+      &&(!ativoFiltro||(ativoFiltro==='ativos'?tecnicoAtivo(t):!tecnicoAtivo(t)))
+      &&(!busca||[t.nome,t.chapa,t.equipe,t.funcao,t.turno,t.telefone].some(x=>normalizarTextoEq(x).includes(busca))))
+    .sort((a,b)=>(equipeValidaPlano(a.equipe).localeCompare(equipeValidaPlano(b.equipe),'pt-BR'))||String(a.nome||'').localeCompare(String(b.nome||''),'pt-BR'));
+  const tbody=document.getElementById('tec-tabela');
+  if(!tbody)return;
+  if(!filtrados.length){
+    tbody.innerHTML=`<tr><td colspan="8" class="om-empty">${lista.length?'Nenhum técnico encontrado para os filtros selecionados.':'Nenhum técnico cadastrado. Clique em “Novo técnico” ou importe pela planilha em Configurações e Importação.'}</td></tr>`;
+    return;
+  }
+  tbody.innerHTML=filtrados.map(t=>`<tr>
+    <td><strong>${escapeHtml(t.nome||'—')}</strong></td>
+    <td>${escapeHtml(t.chapa||'—')}</td>
+    <td><span class="pl-equipe ${escapeHtml(equipeValidaPlano(t.equipe))}">${escapeHtml(equipeValidaPlano(t.equipe))}</span></td>
+    <td>${escapeHtml(t.funcao||'—')}</td>
+    <td>${escapeHtml(t.turno||'—')}</td>
+    <td>${escapeHtml(t.telefone||'—')}</td>
+    <td><span class="tec-status ${tecnicoAtivo(t)?'ativo':'inativo'}">${tecnicoAtivo(t)?'Ativo':'Inativo'}</span></td>
+    <td><button class="om-icon-btn" title="Visualização rápida" onclick="verTecnicoRapido('${t.id}')"><i class="fas fa-eye"></i></button><button class="om-icon-btn" title="Editar" onclick="novoTecnico('${t.id}')"><i class="fas fa-edit"></i></button><button class="om-icon-btn" title="Excluir" onclick="excluirTecnico('${t.id}')"><i class="fas fa-trash"></i></button></td>
+  </tr>`).join('');
+}
+function novoTecnico(id=null){
+  const area=document.getElementById('tec-form-area');
+  if(!area)return;
+  const atual=id?lerTecnicos().find(t=>t.id===id):null;
+  const v=(k)=>escapeHtml(atual?.[k]??'');
+  area.innerHTML=`<section class="om-form" id="tec-editor"><div class="d-flex justify-content-between align-items-center flex-wrap gap-2"><h3><i class="fas fa-users"></i> ${atual?'Editar técnico':'Novo técnico'}</h3><button class="btn btn-sm btn-outline-light" onclick="fecharFormTecnico()">Fechar</button></div>
+  <form id="form-tec" onsubmit="salvarTecnico(event, ${atual?`'${atual.id}'`:'null'})"><div class="om-form-grid">
+  <div class="om-span-2"><label>Nome *</label><input class="form-control" name="nome" value="${v('nome')}" required maxlength="120" placeholder="Ex.: João da Silva"></div>
+  <div><label>Chapa / matrícula</label><input class="form-control" name="chapa" value="${v('chapa')}" maxlength="40" placeholder="Ex.: 12345"></div>
+  <div><label>Equipe</label><select class="form-control" name="equipe">${['Mecânica','Elétrica'].map(x=>`<option ${equipeValidaPlano(atual?.equipe)===x?'selected':''}>${x}</option>`).join('')}</select></div>
+  <div><label>Função</label><input class="form-control" name="funcao" value="${v('funcao')}" maxlength="100" placeholder="Ex.: Mecânico de manutenção"></div>
+  <div><label>Turno</label><input class="form-control" name="turno" value="${v('turno')}" maxlength="60" placeholder="Ex.: Administrativo, Turno A..."></div>
+  <div><label>Telefone</label><input class="form-control" name="telefone" value="${v('telefone')}" maxlength="40" placeholder="Opcional"></div>
+  <div><label>Situação</label><label class="om-assinatura-check"><input type="checkbox" name="ativo" ${(!atual||tecnicoAtivo(atual))?'checked':''}> Ativo (entra nas sugestões da ordem e na contagem da Programação)</label></div>
+  <div class="om-span-2"><label>Observações</label><textarea class="form-control" name="observacoes" maxlength="1000" placeholder="Especialidade, NR, restrições...">${v('observacoes')}</textarea></div>
+  </div><div class="om-actions"><button class="btn btn-primary" type="submit"><i class="fas fa-save"></i> Salvar técnico</button><button class="btn btn-outline-light" type="button" onclick="fecharFormTecnico()">Cancelar</button></div></form></section>`;
+  area.scrollIntoView({behavior:'smooth',block:'start'});
+  area.querySelector('input[name="nome"]')?.focus();
+}
+function salvarTecnico(event,id){
+  event.preventDefault();
+  const dados=Object.fromEntries(new FormData(event.target).entries());
+  dados.nome=String(dados.nome||'').trim();
+  if(!dados.nome){alert('Informe o nome do técnico.');return;}
+  ['chapa','funcao','turno','telefone','observacoes'].forEach(k=>{dados[k]=String(dados[k]||'').trim();});
+  dados.equipe=equipeValidaPlano(dados.equipe);
+  dados.ativo=dados.ativo==='on';
+  const lista=lerTecnicos();
+  if(dados.chapa){
+    const duplicado=lista.find(t=>normalizarTextoEq(t.chapa)===normalizarTextoEq(dados.chapa)&&t.id!==id);
+    if(duplicado){alert(`Já existe o técnico ${duplicado.nome} com a chapa “${duplicado.chapa}”. A chapa precisa ser única.`);return;}
+  }
+  const agora=new Date().toISOString();
+  if(id){
+    const i=lista.findIndex(t=>t.id===id);
+    if(i<0){alert('Técnico não encontrado.');return;}
+    lista[i]={...lista[i],...dados,atualizadaEm:agora};
+  }else{
+    lista.unshift({id:`tec_${Date.now()}_${Math.random().toString(36).slice(2,8)}`,...dados,criadaEm:agora,atualizadaEm:agora});
+  }
+  if(salvarTecnicos(lista)){fecharFormTecnico();renderizarTecnicos();alert(id?'Técnico atualizado com sucesso.':'Técnico cadastrado com sucesso.');}
+}
+function fecharFormTecnico(){const el=document.getElementById('tec-form-area');if(el)el.innerHTML='';}
+function excluirTecnico(id){
+  const t=lerTecnicos().find(x=>x.id===id);
+  if(!t)return;
+  const n=ordensDoTecnico(t).length;
+  const aviso=n?`\n\nEle aparece em ${n} ordem(ns) — as ordens NÃO serão alteradas, só o cadastro.`:'';
+  if(!confirm(`Excluir o técnico ${t.nome}${t.chapa?' (chapa '+t.chapa+')':''}?${aviso}`))return;
+  if(salvarTecnicos(lerTecnicos().filter(x=>x.id!==id))){fecharFormTecnico();renderizarTecnicos();}
+}
+function verTecnicoRapido(id){
+  const t=lerTecnicos().find(x=>x.id===id);
+  if(!t)return;
+  const ordens=ordensDoTecnico(t);
+  const abertas=ordens.filter(o=>!['Concluída','Encerrada','Cancelada'].includes(o.status)).length;
+  const corpo=`
+    ${vrGrade([
+      ['Nome',vrTexto(t.nome)],
+      ['Chapa / matrícula',vrTexto(t.chapa)],
+      ['Equipe',`<span class="pl-equipe ${escapeHtml(equipeValidaPlano(t.equipe))}">${escapeHtml(equipeValidaPlano(t.equipe))}</span>`],
+      ['Função',vrTexto(t.funcao)],
+      ['Turno',vrTexto(t.turno)],
+      ['Telefone',vrTexto(t.telefone)],
+      ['Situação',`<span class="tec-status ${tecnicoAtivo(t)?'ativo':'inativo'}">${tecnicoAtivo(t)?'Ativo':'Inativo'}</span>`],
+      ['Ordens ligadas',escapeHtml(ordens.length)],
+      ['Ordens abertas',escapeHtml(abertas)]
+    ])}
+    ${vrSecao('Observações',t.observacoes?`<p class="vr-texto">${escapeHtml(t.observacoes)}</p>`:'')}
+    ${ordens.length?vrSecao('Ordens recentes',`<ul class="vr-lista">${ordens.slice().sort((a,b)=>String(b.dataAbertura||'').localeCompare(String(a.dataAbertura||''))).slice(0,5).map(o=>`<li><strong>${escapeHtml(o.numero||'—')}</strong>${o.numeroExterno?' · Nº externo: '+escapeHtml(o.numeroExterno):''} — ${escapeHtml(o.descricao||o.tipo||'')} · ${escapeHtml(o.status||'')}</li>`).join('')}</ul>`):''}`;
+  abrirVisualizacaoRapida(`${escapeHtml(t.nome||'Técnico')}${t.chapa?' · chapa '+escapeHtml(t.chapa):''}`,'fa-users',corpo,vrBotaoEditar('tecnico',t.id));
+}
+function exportarTecnicosCSV(){
+  const lista=lerTecnicos().slice().sort((a,b)=>String(a.nome||'').localeCompare(String(b.nome||''),'pt-BR'));
+  if(!lista.length){alert('Não existem técnicos para exportar.');return;}
+  const cols=['nome','chapa','equipe','funcao','turno','telefone','ativo','observacoes'];
+  const csv='﻿'+[cols.join(';'),...lista.map(t=>cols.map(k=>'"'+String(k==='ativo'?(tecnicoAtivo(t)?'sim':'nao'):(t[k]??'')).replace(/"/g,'""')+'"').join(';'))].join('\r\n');
+  const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');
+  a.href=url;a.download='Tecnicos_PCM.csv';a.click();
+  URL.revokeObjectURL(url);
+}
+// Sugestões do cadastro no formulário da ordem (datalist; texto livre vale).
+function datalistTecnicosOrdem(){
+  const ativos=tecnicosAtivos().slice().sort((a,b)=>String(a.nome||'').localeCompare(String(b.nome||''),'pt-BR'));
+  return `<datalist id="om-tecnicos-sugestoes">${ativos.map(t=>`<option value="${escapeHtml(t.nome)}" label="${escapeHtml(rotuloTecnico(t))}"></option>`).join('')}</datalist>`;
+}
+function preencherTecnicoOrdem(valor){
+  const t=acharTecnicoPorTexto(valor,'');
+  const form=document.getElementById('form-om');
+  if(!form)return;
+  const idEl=form.querySelector('[name="tecnicoId"]');
+  if(idEl)idEl.value=t?t.id:'';
+  if(t){
+    const nomeEl=form.querySelector('[name="tecnicoNome"]');
+    const chapaEl=form.querySelector('[name="tecnicoChapa"]');
+    if(nomeEl)nomeEl.value=t.nome;
+    if(chapaEl&&t.chapa)chapaEl.value=t.chapa;
+  }
+}
+function preencherResponsavelOrdem(valor){
+  const t=acharTecnicoPorTexto(valor,'');
+  const form=document.getElementById('form-om');
+  if(!form)return;
+  const idEl=form.querySelector('[name="responsavelTecnicoId"]');
+  if(idEl)idEl.value=t?t.id:'';
+  if(t){const el=form.querySelector('[name="responsavel"]');if(el)el.value=t.nome;}
+}
+function responsavelOrdemTexto(o){
+  const resp=String(o?.responsavel||'').trim();
+  const t=o?.responsavelTecnicoId?lerTecnicos().find(x=>x.id===o.responsavelTecnicoId):acharTecnicoPorTexto(resp,'');
+  if(t&&t.chapa&&normalizarTextoEq(resp)===normalizarTextoEq(t.nome))return `${t.nome} (chapa ${t.chapa})`;
+  return resp;
+}
+
 // ==================== PLANOS DE MANUTENÇÃO ====================
 // Plano preventivo com FT em dias: próxima = última manutenção + FT.
 // O plano gera a ordem preventiva; ao concluir a ordem gerada, a data da
@@ -2070,6 +2249,7 @@ function editarDaVisualizacaoRapida(tipo,id){
   else if(tipo==='plano')novoPlano(id);
   else if(tipo==='equipamento')novoEquipamento(id);
   else if(tipo==='analise'){const a=lerAnalises().find(x=>x.id===id);if(a)novaAnalise(a.tipo,a.id);}
+  else if(tipo==='tecnico')novoTecnico(id);
 }
 function vrGrade(campos){
   // campos: [[rotulo, valorHTML], ...] — valor ja escapado/formatado.
@@ -2103,7 +2283,7 @@ function verOrdemRapido(id){
       ['Equipamento / TAG',vrTexto(o.equipamento)],
       ['Setor / área',vrTexto(o.setor)],
       ['Equipe',`<span class="pl-equipe ${escapeHtml(eq)}">${escapeHtml(eq)}</span>`],
-      ['Responsável',vrTexto(o.responsavel)],
+      ['Responsável',vrTexto(responsavelOrdemTexto(o))],
       ['Tipo',vrTexto(o.tipo)],
       ['Prioridade',vrTexto(o.prioridade)],
       ['Status',`<span class="om-status" data-status="${escapeHtml(o.status||'')}">${vrTexto(o.status)}</span>`],
@@ -3032,7 +3212,7 @@ function novaOrdemManutencao(id=null){
  <div><label>Tipo de manutenção *</label><select class="form-control" name="tipo" required>${['Corretiva','Preventiva','Preditiva','Inspeção','Melhoria','Lubrificação'].map(x=>`<option ${atual?.tipo===x?'selected':''}>${x}</option>`).join('')}</select></div>
  <div><label>Prioridade *</label><select class="form-control" name="prioridade" required>${['Baixa','Média','Alta','Crítica'].map(x=>`<option ${atual?.prioridade===x?'selected':''}>${x}</option>`).join('')}</select></div>
  <div><label>Solicitante / origem</label><input class="form-control" name="solicitante" value="${v('solicitante')}" maxlength="100"></div>
- <div><label>Responsável / equipe</label><input class="form-control" name="responsavel" value="${v('responsavel')}" maxlength="100"></div>
+ <div><label>Responsável / equipe</label><input class="form-control" name="responsavel" value="${v('responsavel')}" maxlength="100" list="om-tecnicos-sugestoes" placeholder="Equipe ou técnico do cadastro" onchange="preencherResponsavelOrdem(this.value)"><input type="hidden" name="responsavelTecnicoId" value="${v('responsavelTecnicoId')}"></div>
  <div><label>Status</label><select class="form-control" name="status">${['Aberta','Planejada','Programada','Em execução','Concluída','Encerrada','Cancelada'].map(x=>`<option ${((atual?.status||'Aberta')===x)?'selected':''}>${x}</option>`).join('')}</select></div>
  <div><label>Data prevista</label><input class="form-control" name="dataPrevista" type="date" value="${v('dataPrevista')}"></div>
  <div><label>HH prevista — tempo do serviço (h)</label><input class="form-control" name="hhPrevista" type="number" min="0" step="0.01" value="${v('hhPrevista')}" placeholder="0,00" oninput="atualizarHHTotalFormOM()"></div>
@@ -3044,7 +3224,7 @@ function novaOrdemManutencao(id=null){
  <div class="om-span-2"><label>Materiais / recursos necessários</label><textarea class="form-control" name="materiais" maxlength="1500">${v('materiais')}</textarea><small class="text-muted">Texto livre ou código;quantidade de sobressalente (baixa ao concluir). Item com narrativa vai na seção de itens vinculados abaixo.</small></div>
  ${secaoItensFormOM()}
  <div class="om-span-2"><label>Apontamento do técnico — atividade / observação</label><textarea class="form-control" name="observacaoAtividade" maxlength="2000" placeholder="Transcrever o apontamento registrado à mão pelo técnico">${v('observacaoAtividade')}</textarea></div>
- <div><label>Nome do técnico</label><input class="form-control" name="tecnicoNome" value="${v('tecnicoNome')}" maxlength="120"></div>
+ <div><label>Nome do técnico</label><input class="form-control" name="tecnicoNome" value="${v('tecnicoNome')}" maxlength="120" list="om-tecnicos-sugestoes" placeholder="Escolha do cadastro ou digite" onchange="preencherTecnicoOrdem(this.value)"><input type="hidden" name="tecnicoId" value="${v('tecnicoId')}">${datalistTecnicosOrdem()}</div>
  <div><label>Chapa / matrícula</label><input class="form-control" name="tecnicoChapa" value="${v('tecnicoChapa')}" maxlength="40"></div>
  <div><label>Data e hora de início</label><input class="form-control" name="dataHoraInicio" type="datetime-local" value="${v('dataHoraInicio')}"></div>
  <div><label>Data e hora de término</label><input class="form-control" name="dataHoraFim" type="datetime-local" value="${v('dataHoraFim')}"></div>
@@ -3095,6 +3275,12 @@ function salvarOrdemManutencao(event,id){
      dados.execucao=[String(dados.execucao||'').trim(),nota].filter(Boolean).join('\n');
    }
  }
+ const tecVinculado=acharTecnicoPorTexto(dados.tecnicoNome,dados.tecnicoChapa);
+ dados.tecnicoId=tecVinculado?tecVinculado.id:'';
+ if(tecVinculado){dados.tecnicoNome=tecVinculado.nome;if(!String(dados.tecnicoChapa||'').trim()&&tecVinculado.chapa)dados.tecnicoChapa=tecVinculado.chapa;}
+ const respVinculado=acharTecnicoPorTexto(dados.responsavel,'');
+ dados.responsavelTecnicoId=respVinculado?respVinculado.id:'';
+ if(respVinculado)dados.responsavel=respVinculado.nome;
  const lista=lerOrdens(); const agora=new Date().toISOString();
  if(id){const i=lista.findIndex(o=>o.id===id);if(i<0){alert('Ordem não encontrada.');return;}lista[i]={...lista[i],...dados,checklist,anexos:anexosFormOM,itensVinculados:itensFormOM,hhPrevista,qtdTecnicos,hhRealizada,atualizadaEm:agora};}
  else{lista.unshift({id:`om_${Date.now()}_${Math.random().toString(36).slice(2,8)}`,numero:proximoNumeroOM(),...dados,checklist,anexos:anexosFormOM,itensVinculados:itensFormOM,hhPrevista,qtdTecnicos,hhRealizada,criadaEm:agora,atualizadaEm:agora});}
@@ -3249,7 +3435,7 @@ function folhaOrdemHTML(o){
  <section class="section"><h2>01 · IDENTIFICAÇÃO DA ORDEM</h2><div class="grid">
  <div class="field"><span class="label">EQUIPAMENTO / TAG</span><span class="value">${val(o.equipamento)}</span></div><div class="field"><span class="label">SETOR / ÁREA</span><span class="value">${val(o.setor)}</span></div><div class="field"><span class="label">TIPO DE MANUTENÇÃO</span><span class="value">${val(o.tipo)}</span></div>
  <div class="field"><span class="label">DATA DE ABERTURA</span><span class="value">${dataBR(o.dataAbertura)}</span></div><div class="field"><span class="label">DATA PROGRAMADA</span><span class="value">${dataBR(o.dataPrevista)}</span></div><div class="field"><span class="label">PRIORIDADE</span><span class="value">${val(o.prioridade)}</span></div>
- <div class="field"><span class="label">SOLICITANTE</span><span class="value">${val(o.solicitante)}</span></div><div class="field"><span class="label">RESPONSÁVEL / EQUIPE</span><span class="value">${val(o.responsavel,'A DEFINIR')}</span></div><div class="field"><span class="label">EQUIPE</span><span class="value">${val(equipeOM)}</span></div>
+ <div class="field"><span class="label">SOLICITANTE</span><span class="value">${val(o.solicitante)}</span></div><div class="field"><span class="label">RESPONSÁVEL / EQUIPE</span><span class="value">${val(responsavelOrdemTexto(o),'A DEFINIR')}</span></div><div class="field"><span class="label">EQUIPE</span><span class="value">${val(equipeOM)}</span></div>
  ${numeroExterno?`<div class="field"><span class="label">NÚMERO EXTERNO (TOTVS/OUTRO SISTEMA)</span><span class="value">${numeroExterno}</span></div>`:''}<div class="field"><span class="label">QUANTIDADE DE TÉCNICOS</span><span class="value">${qtdTec}</span></div><div class="field"><span class="label">HH PREVISTA PELO PCM (TEMPO DO SERVIÇO)</span><span class="value">${hhPrev}</span></div><div class="field"><span class="label">HH TOTAL (TEMPO X TÉCNICOS)</span><span class="value">${hhTotal}</span></div>
  </div></section>
  <section class="section"><h2>02 · ESCOPO DO SERVIÇO</h2><div class="textgrid">
@@ -3355,7 +3541,7 @@ async function baixarOrdem(id){
  const ident=[
   ['EQUIPAMENTO / TAG',o.equipamento],['SETOR / ÁREA',o.setor],['TIPO DE MANUTENÇÃO',o.tipo],
   ['DATA DE ABERTURA',dataBR(o.dataAbertura)],['DATA PROGRAMADA',dataBR(o.dataPrevista)],['PRIORIDADE',o.prioridade],
-  ['SOLICITANTE',o.solicitante],['RESPONSÁVEL / EQUIPE',o.responsavel||'A DEFINIR'],['EQUIPE',progEquipeOrdem(o)]];
+  ['SOLICITANTE',o.solicitante],['RESPONSÁVEL / EQUIPE',responsavelOrdemTexto(o)||'A DEFINIR'],['EQUIPE',progEquipeOrdem(o)]];
  if(externo)ident.push(['NÚMERO EXTERNO (TOTVS/OUTRO SISTEMA)',externo]);
  ident.push(['QUANTIDADE DE TÉCNICOS',qtdTec],['HH PREVISTA PELO PCM (TEMPO DO SERVIÇO)',hhFmt(o.hhPrevista)+' H'],['HH TOTAL (TEMPO X TÉCNICOS)',hhFmt(hhTotalOrdem(o))+' HH']);
  grade3(ident);
@@ -3548,6 +3734,13 @@ function progVoltarPadrao(equipe,dataISO){
 }
 // Compatibilidade com chamadas antigas (se restarem): valor solto = 1 técnico x valor.
 function progSalvarHHDia(equipe,valor){progSalvarPadrao(equipe,'horas',valor);}
+function progUsarCadastroTecnicos(equipe){
+  // Joga os ativos do cadastro no PADRAO da equipe; ajuste de um dia
+  // (ferias/afastamento em porData) nao e tocado.
+  const n=tecnicosAtivosPorEquipe(equipe);
+  if(!n){alert(`Nenhum técnico ativo da ${equipe} no cadastro. Cadastre em Técnicos primeiro.`);return;}
+  progSalvarPadrao(equipe,'tecnicos',String(n));
+}
 function progSalvarHHData(equipe,dataISO,valor){progSalvarDia(equipe,dataISO,'horas',valor);}
 function progEquipeOrdem(o){
   const resp=normalizarTextoEq(o.responsavel);
@@ -3618,6 +3811,10 @@ function renderizarProgramacao(){
     if(elHor&&document.activeElement!==elHor)elHor.value=pad.horas??'';
     const tot=progNum(pad.tecnicos)*progNum(pad.horas);
     setTxt('pg-padrao-total-'+suf,tot>0?'= '+progFmtHH(tot)+'/dia':'');
+    const nAtivos=tecnicosAtivosPorEquipe(eq);
+    setTxt('pg-sugestao-'+suf,nAtivos?`Cadastro ${eq}: ${nAtivos} técnico${nAtivos===1?'':'s'} ativo${nAtivos===1?'':'s'}.`:`Cadastro ${eq}: nenhum técnico ativo.`);
+    const btnUsar=document.getElementById('pg-usar-cadastro-'+suf);
+    if(btnUsar)btnUsar.disabled=!nAtivos||String(pad.tecnicos??'')===String(nAtivos);
   });
   const faixaEl=document.getElementById('pg-faixa');
   if(faixaEl){
@@ -3831,7 +4028,7 @@ function marcarDadosAlterados(origem, silencioso){
 function detectarDadosNovos(m){
   const limite=m.ultimoBackup?new Date(m.ultimoBackup).getTime():0;
   let maisNovo=0;
-  [...lerEquipamentos(),...lerPlanos(),...lerOrdens(),...lerSobressalentes(),...lerMovEstoque(),...(typeof lerAnalises==='function'?lerAnalises():[]),lerProgramacaoConfig()].forEach(x=>{
+  [...lerEquipamentos(),...lerPlanos(),...lerOrdens(),...lerTecnicos(),...lerSobressalentes(),...lerMovEstoque(),...(typeof lerAnalises==='function'?lerAnalises():[]),lerProgramacaoConfig()].forEach(x=>{
     [x&&x.atualizadaEm,x&&x.criadaEm].forEach(v=>{
       const t=v?new Date(v).getTime():0;
       if(Number.isFinite(t)&&t>maisNovo)maisNovo=t;
@@ -3849,6 +4046,7 @@ function fazerBackupCompleto(){
     equipamentos:lerEquipamentos(),
     planos:lerPlanos(),
     ordens:lerOrdens(),
+    tecnicos:lerTecnicos(),
     sobressalentes:lerSobressalentes(),
     movimentacoesEstoque:lerMovEstoque(),
     programacao:lerProgramacaoConfig(),
@@ -3861,7 +4059,7 @@ function fazerBackupCompleto(){
   a.href=url;a.download=`backup-pcm-${dataLocalISO()}.json`;a.click();URL.revokeObjectURL(url);
   const m=lerBackupMeta();m.ultimoBackup=new Date().toISOString();delete m.adiarAte;delete m.dadosAlteradosEm;delete m.dadosAlteradosOrigem;salvarBackupMeta(m);
   atualizarBackupUI();
-  alert(`Backup gerado com ${dados.equipamentos.length} equipamentos, ${dados.planos.length} planos, ${dados.ordens.length} ordens (com ${dados.ordens.reduce((t,o)=>t+anexosOrdem(o).length,0)} anexos de foto/desenho), ${dados.sobressalentes.length} itens do sistema (${dados.sobressalentes.filter(ehSobressalente).length} sobressalentes, com narrativa), ${dados.ordens.reduce((t,o)=>t+itensVinculadosOrdem(o).length,0)} itens vinculados nas ordens, a HH disponível da programação semanal, ${dados.anotacoes.length} anotações, ${dados.historico.length} registros de histórico, ${dados.analises.length} análises PCM${dados.mapa52?' e as colunas do Mapa 52 Semanas':''}.`);
+  alert(`Backup gerado com ${dados.equipamentos.length} equipamentos, ${dados.planos.length} planos, ${dados.ordens.length} ordens (com ${dados.ordens.reduce((t,o)=>t+anexosOrdem(o).length,0)} anexos de foto/desenho), ${dados.sobressalentes.length} itens do sistema (${dados.sobressalentes.filter(ehSobressalente).length} sobressalentes, com narrativa), ${dados.ordens.reduce((t,o)=>t+itensVinculadosOrdem(o).length,0)} itens vinculados nas ordens, ${dados.tecnicos.length} técnicos (${dados.tecnicos.filter(tecnicoAtivo).length} ativos), a HH disponível da programação semanal, ${dados.anotacoes.length} anotações, ${dados.historico.length} registros de histórico, ${dados.analises.length} análises PCM${dados.mapa52?' e as colunas do Mapa 52 Semanas':''}.`);
 }
 function restaurarBackupCompleto(event){
   const file=event.target.files&&event.target.files[0];event.target.value='';
@@ -3927,6 +4125,21 @@ function restaurarBackupCompleto(event){
         }
       });
     }
+    const tecBackup=Array.isArray(dados.tecnicos)?dados.tecnicos:[];
+    let tecnicos;
+    if(modo==='substituir'){ tecnicos=tecBackup; }
+    else{
+      tecnicos=lerTecnicos();
+      const idsTec=new Set(tecnicos.map(t=>t.id));
+      const chapasTec=new Set(tecnicos.filter(t=>impTexto(t.chapa)).map(t=>normalizarTextoEq(t.chapa)));
+      tecBackup.forEach(t=>{
+        if(!t||!t.nome)return;
+        const chaveChapa=impTexto(t.chapa)?normalizarTextoEq(t.chapa):'';
+        if(!idsTec.has(t.id)&&!(chaveChapa&&chapasTec.has(chaveChapa))){
+          tecnicos.push(t); idsTec.add(t.id); if(chaveChapa)chapasTec.add(chaveChapa);
+        }
+      });
+    }
     const analisesBackup=Array.isArray(dados.analises)?dados.analises:[];
     const analises=modo==='substituir'?analisesBackup:mesclar(lerAnalises(),analisesBackup);
     const movBackup=Array.isArray(dados.movimentacoesEstoque)?dados.movimentacoesEstoque:[];
@@ -3937,6 +4150,7 @@ function restaurarBackupCompleto(event){
     salvarEquipamentos(equip);
     salvarPlanos(planos);
     salvarOrdens(ordens);
+    salvarTecnicos(tecnicos);
     salvarAnalises(analises);
     backupSujoSuprimido=false;
     salvarLocalStorage(`pcm_anotacoes_${usuarioAtual}`,anot);
@@ -3951,12 +4165,13 @@ function restaurarBackupCompleto(event){
     if(typeof renderizarPlanos==='function')renderizarPlanos();
     if(typeof renderizarOrdens==='function')renderizarOrdens();
     if(typeof renderizarProgramacao==='function')renderizarProgramacao();
+    if(typeof renderizarTecnicos==='function')renderizarTecnicos();
     if(typeof renderizarSobressalentes==='function')renderizarSobressalentes();
     if(typeof renderizarItensSistema==='function')renderizarItensSistema();
     if(typeof carregarAnotacoes==='function')carregarAnotacoes();
     if(typeof renderizarAnalises==='function')renderizarAnalises();
     if(typeof atualizarDashboard==='function')atualizarDashboard();
-    alert(`Backup restaurado (${modo}): agora são ${equip.length} equipamentos, ${planos.length} planos, ${ordens.length} ordens, ${sob.length} itens do sistema (${sob.filter(ehSobressalente).length} sobressalentes), ${anot.length} anotações, ${hist.length} registros e ${analises.length} análises PCM${dados.mapa52?', com as colunas do Mapa 52 Semanas':''}.`);
+    alert(`Backup restaurado (${modo}): agora são ${equip.length} equipamentos, ${planos.length} planos, ${ordens.length} ordens, ${sob.length} itens do sistema (${sob.filter(ehSobressalente).length} sobressalentes), ${tecnicos.length} técnicos, ${anot.length} anotações, ${hist.length} registros e ${analises.length} análises PCM${dados.mapa52?', com as colunas do Mapa 52 Semanas':''}.`);
   };
   reader.readAsText(file);
 }
@@ -3977,8 +4192,8 @@ function atualizarBackupUI(){
   const dias=m.ultimoBackup?Math.floor((agora-new Date(m.ultimoBackup).getTime())/86400000):null;
   let texto=null;
   if(dadosNovos){
-    const nEq=lerEquipamentos().length, nPl=lerPlanos().length, nOm=lerOrdens().length, nSb=lerSobressalentes().length;
-    const base=`Hoje são ${nEq} equipamento${nEq===1?'':'s'}, ${nPl} plano${nPl===1?'':'s'}, ${nOm} orde${nOm===1?'m':'ns'} e ${nSb} sobressalente${nSb===1?'':'s'} salvos só neste navegador/aparelho.`;
+    const nEq=lerEquipamentos().length, nPl=lerPlanos().length, nOm=lerOrdens().length, nSb=lerSobressalentes().length, nTec=lerTecnicos().length;
+    const base=`Hoje são ${nEq} equipamento${nEq===1?'':'s'}, ${nPl} plano${nPl===1?'':'s'}, ${nOm} orde${nOm===1?'m':'ns'} e ${nSb} sobressalente${nSb===1?'':'s'} e ${nTec} técnico${nTec===1?'':'s'} salvos só neste navegador/aparelho.`;
     texto=m.ultimoBackup?`Há dados novos desde o último backup. ${base}`:`Você ainda não fez backup. ${base}`;
   }else if(intervalo&&(dias===null||dias>=intervalo)){
     texto=dias===null?'Você ainda não fez backup. Seus equipamentos, planos, ordens e sobressalentes estão só neste navegador.':`Faz ${dias} dia${dias===1?'':'s'} do seu último backup. Seus equipamentos, planos, ordens e sobressalentes estão só neste navegador.`;
@@ -4350,6 +4565,19 @@ const IMP_ABAS = {
     ['EXEMPLO-PREV-001','EXEMPLO-PR-01','Mecânica','Preventiva mensal da prensa',30,2.5,'01/12/2026','Inspecionar vazamentos\nLubrificar guias\nTestar segurança','EXEMPLO-ROL-001;1'],
     ['EXEMPLO-PREV-002','EXEMPLO-COMP-01','Elétrica','Inspeção elétrica do compressor',90,1.5,'15/11/2026','Medir corrente\nReapertar conexões','']
   ]},
+  tecnicos: { rotulo: 'Técnicos', colunas: [
+    ['nome','Nome *',['nome do tecnico','nome','tecnico']],
+    ['chapa','Chapa/Matrícula',['chapa matricula','chapa','matricula']],
+    ['equipe','Equipe',['equipe']],
+    ['funcao','Função',['funcao','cargo']],
+    ['turno','Turno',['turno']],
+    ['telefone','Telefone',['telefone','celular','contato']],
+    ['ativo','Ativo (sim/não)',['ativo sim nao','ativo']],
+    ['observacoes','Observações',['observacoes','obs']]
+  ], exemplos: [
+    ['EXEMPLO-João da Silva','9001','Mecânica','Mecânico de manutenção','Administrativo','','sim','Apagar esta linha de exemplo'],
+    ['EXEMPLO-Maria Souza','9002','Elétrica','Eletricista','Turno A','','sim','Apagar esta linha de exemplo']
+  ]},
   ordens: { rotulo: 'Ordens', colunas: [
     // Número externo (TOTVS/outro sistema) é opcional: quem não tem sistema
     // deixa vazio e a ordem vive só pelo número interno OM-AAAA-NNNN, que o
@@ -4630,8 +4858,35 @@ function impValidarOrdens(regs){
   });
   return {validos,erros,exemplos};
 }
+function impValidarTecnicos(regs){
+  const existentes=lerTecnicos();
+  const porChapa=new Map(existentes.filter(t=>impTexto(t.chapa)).map(t=>[normalizarTextoEq(t.chapa),t]));
+  const porNomeEquipe=new Map(existentes.map(t=>[normalizarTextoEq(t.nome)+'|'+normalizarTextoEq(equipeValidaPlano(t.equipe)),t]));
+  const vistos=new Set(); const validos=[]; const erros=[]; let exemplos=0;
+  regs.forEach(r=>{
+    if(impEhExemplo(r._valores)){exemplos++;return;}
+    const nome=impTexto(r.nome), chapa=impTexto(r.chapa);
+    if(!nome){erros.push(`Linha ${r._linha}: nome do técnico é obrigatório.`);return;}
+    const equipe=impEquipe(r.equipe);
+    if(equipe===undefined){erros.push(`Linha ${r._linha}: equipe inválida (“${impTexto(r.equipe)}”) — use Mecânica ou Elétrica.`);return;}
+    let ativo=null;
+    const ativoBruto=impNorm(r.ativo);
+    if(ativoBruto){
+      if(['sim','s','true','1','yes','ativo'].includes(ativoBruto))ativo=true;
+      else if(['nao','n','false','0','no','inativo'].includes(ativoBruto))ativo=false;
+      else{erros.push(`Linha ${r._linha}: Ativo inválido (“${impTexto(r.ativo)}”) — use sim ou não.`);return;}
+    }
+    const chave=chapa?'chapa|'+normalizarTextoEq(chapa):'nome|'+normalizarTextoEq(nome)+'|'+normalizarTextoEq(equipe||'Mecânica');
+    if(vistos.has(chave)){erros.push(`Linha ${r._linha}: técnico “${nome}”${chapa?' (chapa '+chapa+')':''} repetido no arquivo.`);return;}
+    vistos.add(chave);
+    const existente=(chapa&&porChapa.get(normalizarTextoEq(chapa)))||porNomeEquipe.get(normalizarTextoEq(nome)+'|'+normalizarTextoEq(equipe||'Mecânica'))||null;
+    validos.push({existente,dados:{nome,chapa,equipe:equipe||'',funcao:impTexto(r.funcao),
+      turno:impTexto(r.turno),telefone:impTexto(r.telefone),ativo,observacoes:impTexto(r.observacoes)}});
+  });
+  return {validos,erros,exemplos};
+}
 const IMP_VALIDADORES={equipamentos:impValidarEquipamentos,planos:impValidarPlanos,
-  sobressalentes:impValidarSobressalentes,ordens:impValidarOrdens};
+  sobressalentes:impValidarSobressalentes,tecnicos:impValidarTecnicos,ordens:impValidarOrdens};
 
 function impAnalisarPlanilha(abas){
   // abas: {equipamentos: matriz, planos: matriz, ...} -> prévia (sem gravar)
@@ -4704,6 +4959,17 @@ function impAplicarPrevia(previa){
     movs.forEach(m=>registrarMovEstoque(m.peca,m.tipo,m.qtd,m.motivo,''));
     resumo.sobressalentes={novos,atualizados};
   }
+  // Técnicos
+  if(previa.abas.tecnicos?.validos.length){
+    const lista=lerTecnicos(); let novos=0,atualizados=0;
+    previa.abas.tecnicos.validos.forEach(({dados,existente})=>{
+      const i=existente?lista.findIndex(t=>t.id===existente.id):-1;
+      if(i>=0){lista[i]={...impMesclar(lista[i],dados),atualizadaEm:agora};atualizados++;}
+      else{lista.unshift({id:idNovo('tec'),chapa:'',equipe:'Mecânica',funcao:'',turno:'',telefone:'',ativo:true,observacoes:'',...impMesclar({},dados),criadaEm:agora,atualizadaEm:agora});novos++;}
+    });
+    if(!salvarTecnicos(lista)) return null;
+    resumo.tecnicos={novos,atualizados};
+  }
   // Ordens
   if(previa.abas.ordens?.validos.length){
     const lista=lerOrdens(); let novos=0,atualizados=0;
@@ -4757,12 +5023,13 @@ function impModeloAbas(){
     ['PCM Pro — Planilha modelo de importação'],
     [''],
     ['Como usar: preencha uma aba de cada vez. Colunas com * são obrigatórias. Apague as linhas de EXEMPLO antes de importar (se esquecer, o app ignora essas linhas e avisa na prévia).'],
-    ['Ordem recomendada: 1) Equipamentos  2) Sobressalentes/Itens (aba única)  3) Planos  4) Ordens (opcional).'],
+    ['Ordem recomendada: 1) Equipamentos  2) Sobressalentes/Itens (aba única)  3) Planos  4) Técnicos  5) Ordens (opcional).'],
     ['Na importação, o app mostra prévia com novos, atualizações e erros antes de gravar; importar não apaga o que já existe — atualiza pela TAG/código; e baixa o backup completo antes de gravar.'],
     [''],
     ['Equipamentos: só a TAG é obrigatória. Criticidade: Alta, Média ou Baixa.'],
     ['Planos: código + equipamento + FT (dias) são a chave. Quem manda na periodicidade é o FT. Tarefas/checklist: uma tarefa por linha dentro da célula (Alt+Enter). Peças necessárias: uma por linha no formato CODIGO;QUANTIDADE.'],
     ['Sobressalentes (aba única de itens): código e descrição obrigatórios. Narrativa completa = modelo, fator de redução, código do fabricante, marca e especificação, para comprar sem erro. Sobressalente sim = fica em estoque (preencha estoque/mínimo/local); não = só catálogo em Itens do sistema, para pedido de compra (estoque pode ficar vazio). Equipamentos ligados: TAGs separadas por vírgula.'],
+    ['Técnicos: nome obrigatório; chapa é a chave de atualização (sem chapa, nome + equipe). Ativo sim = entra nas sugestões da ordem e na contagem da Programação Semanal; não = inativo, cadastro fica.'],
     ['Ordens: aba opcional, pensada para ordens abertas/planejadas na implantação. Número da ordem (externo/TOTVS): preencha só se a ordem já tem número em outro sistema (ex.: TOTVS); o app guarda esse número e, ao importar de novo a mesma planilha, atualiza a ordem em vez de duplicar. Sem sistema nenhum, deixe vazio: o número interno OM-ano-0001 é sempre gerado pelo app. HH prevista em horas decimais (2,5 = 2h30).'],
     ['Datas no formato dd/mm/aaaa. Não mude o nome das abas nem das colunas. Guarde esta planilha preenchida: ela serve para implantar em outro cliente.']
   ];
@@ -4812,7 +5079,7 @@ function impExportarAbas(){
     ['Esta planilha saiu do app com os cadastros de agora, no mesmo formato do modelo de importação.'],
     ['Ciclo de revisão: 1) revise no Excel o que precisar; 2) salve; 3) volte em Configurações e Importação e clique em Subir planilha preenchida; 4) confira a prévia (só atualizações, se nada novo foi criado) e confirme.'],
     ['Atenção: esta planilha NÃO se atualiza sozinha. Se você alterar algo no app depois de exportar, exporte de novo antes de revisar, para não subir uma versão velha por cima.'],
-    ['Importar nunca apaga: equipamento atualiza pela TAG, plano por código + equipamento, peça pelo código e ordem pelo número externo (TOTVS) ou pelo número interno (PCM Pro). Célula vazia não apaga o cadastro. Linha apagada da planilha NÃO exclui o cadastro no app.'],
+    ['Importar nunca apaga: equipamento atualiza pela TAG, plano por código + equipamento, peça pelo código, técnico pela chapa (ou nome + equipe) e ordem pelo número externo (TOTVS) ou pelo número interno (PCM Pro). Célula vazia não apaga o cadastro. Linha apagada da planilha NÃO exclui o cadastro no app.'],
     ['A aba Ordens traz só as ordens abertas/planejadas (concluídas, encerradas e canceladas ficam fora), com o número externo (TOTVS, quando houver) e o número interno (PCM Pro) para a reimportação atualizar sem duplicar. Não apague essas duas colunas.'],
     ['O backup completo (JSON) continua sendo a cópia de segurança de tudo, incluindo histórico e movimentações. Esta planilha é para revisar cadastro, não substitui o backup.'],
     ['Datas em dd/mm/aaaa. Tarefas/checklist: uma por linha dentro da célula (Alt+Enter). Peças necessárias: uma por linha no formato CODIGO;QUANTIDADE. Não mude o nome das abas nem das colunas.']
@@ -4821,6 +5088,7 @@ function impExportarAbas(){
   const equipamentos=lerEquipamentos().map(e=>[e.tag||'',e.nome||'',e.area||'',e.criticidade||'',e.fabricanteModelo||'',impNumExport(e.ano),e.observacoes||'']);
   const sobressalentes=lerSobressalentes().map(p=>[p.codigo||'',p.descricao||'',p.narrativa||'',ehSobressalente(p)?'sim':'nao',p.marca||'',p.unidade||'un',impNumExport(p.estoque),impNumExport(p.minimo),p.local||'',p.equipamentos||'',p.fornecedor||'',impNumExport(p.preco),p.observacoes||'']);
   const planos=lerPlanos().map(p=>[p.codigo||'',p.equipamento||'',p.equipe||'',p.descricao||'',impNumExport(p.ft),impNumExport(p.hhPrevista),impDataBR(p.ultimaData),String(p.tarefas||''),String(p.pecasNecessarias||'')]);
+  const tecnicos=lerTecnicos().map(t=>[t.nome||'',t.chapa||'',equipeValidaPlano(t.equipe),t.funcao||'',t.turno||'',t.telefone||'',tecnicoAtivo(t)?'sim':'nao',t.observacoes||'']);
   const fechadas=['Concluída','Encerrada','Cancelada'];
   const ordens=lerOrdens().filter(o=>!fechadas.includes(o.status)).map(o=>[
     o.numeroExterno||'',impDataBR(o.dataAbertura),o.equipamento||'',o.setor||'',o.tipo||'',o.prioridade||'',o.solicitante||'',
@@ -4833,6 +5101,7 @@ function impExportarAbas(){
     {nome:'Equipamentos',linhas:[cab('equipamentos'),...equipamentos]},
     {nome:'Sobressalentes',linhas:[cab('sobressalentes'),...sobressalentes]},
     {nome:'Planos',linhas:[cab('planos'),...planos]},
+    {nome:'Técnicos',linhas:[cab('tecnicos'),...tecnicos]},
     {nome:'Ordens',linhas:[cab('ordens'),...ordens]}
   ];
 }
