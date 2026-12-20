@@ -2812,59 +2812,167 @@ function visualizarOrdem(id){
  if(!w){alert('O navegador bloqueou a janela de visualização. Permita pop-ups para este site e tente novamente.');return;}
  w.document.open();w.document.write(folhaOrdemHTML(o));w.document.close();w.focus();
 }
-function baixarOrdem(id){
+async function prepararImagemAnexoPDF(a){
+  // Converte qualquer imagem anexada (JPEG/PNG/WebP etc.) para JPEG via
+  // canvas antes de embutir: o jsPDF recusa/falha em silêncio quando o
+  // formato declarado não bate com o dataURL (ex.: desenho em PNG forçado
+  // como 'JPEG'), e era assim que o anexo sumia do PDF baixado.
+  const img=await new Promise((resolve,reject)=>{
+    const i=new Image();
+    i.onload=()=>resolve(i);
+    i.onerror=()=>reject(new Error('imagem inválida'));
+    i.src=a.dataUrl;
+  });
+  const origemW=img.naturalWidth||img.width, origemH=img.naturalHeight||img.height;
+  if(!origemW||!origemH)throw new Error('imagem sem dimensões');
+  const {largura,altura}=dimensoesReduzidas(origemW,origemH);
+  const canvas=document.createElement('canvas');canvas.width=largura;canvas.height=altura;
+  const ctx=canvas.getContext('2d');
+  ctx.fillStyle='#ffffff';ctx.fillRect(0,0,largura,altura);
+  ctx.drawImage(img,0,0,largura,altura);
+  return {dataUrl:canvas.toDataURL('image/jpeg',0.85),largura,altura};
+}
+async function baixarOrdem(id){
  const o=lerOrdens().find(x=>x.id===id);if(!o)return;
  if(!window.jspdf?.jsPDF){alert('Biblioteca de PDF ainda carregando. Tente de novo em instantes.');return;}
+ const anexos=anexosOrdem(o);
+ // Prepara as imagens antes de montar o PDF; falha vira aviso visível
+ // (alert + quadro vermelho na página de anexos), nunca some em silêncio.
+ const imagensAnexos=new Map();const errosAnexos=[];
+ for(const a of anexos){
+   if(!anexoEhImagem(a))continue;
+   try{imagensAnexos.set(a.id,await prepararImagemAnexoPDF(a));}
+   catch(e){errosAnexos.push(a.legenda||a.nome);}
+ }
  const {jsPDF}=window.jspdf;
  const doc=new jsPDF({orientation:'portrait',unit:'mm',format:'a4'});
- const W=210,H=297,M=10;let y=12;
+ // Folha compacta, no mesmo desenho da folha de visualização/impressão
+ // anterior: margem 7mm, seções e campos enxutos, tudo em 1 página A4.
+ const W=210,H=297,M=7,CW=W-2*M;let y=M;
  const up=v=>String(v??'').trim().toUpperCase()||'—';
  const dataBR=v=>{if(!v)return '—';const p=String(v).slice(0,10).split('-');return p.length===3?`${p[2]}/${p[1]}/${p[0]}`:String(v)};
+ const dataHoraBR=v=>{if(!v)return '—';const d=new Date(v);return Number.isNaN(d.getTime())?String(v):d.toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'});};
  const numero=up(o.numero),externo=String(o.numeroExterno||'').trim().toUpperCase();
- const novaPagina=()=>{doc.addPage();y=12;};
- const garante=alt=>{if(y+alt>H-12)novaPagina();};
- const secao=t=>{garante(10);doc.setFillColor(23,54,93);doc.rect(M,y,W-2*M,7,'F');doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.setFontSize(9);doc.text(t,M+2,y+5);y+=9;doc.setTextColor(17,17,17);};
- const campo=(rot,val,x,w)=>{doc.setDrawColor(154,165,177);doc.rect(x,y,w,13);doc.setFont('helvetica','bold');doc.setFontSize(6);doc.text(rot,x+2,y+4);doc.setFontSize(8);doc.text(doc.splitTextToSize(up(val),w-4).slice(0,2),x+2,y+8.5);};
- const linha3=(a,b,c)=>{garante(15);const w=(W-2*M-4)/3;campo(a[0],a[1],M,w);campo(b[0],b[1],M+w+2,w);campo(c[0],c[1],M+2*(w+2),w);y+=15;};
- const bloco=(rot,val)=>{const linhas=doc.splitTextToSize(up(val),W-2*M-4);const alt=Math.max(14,8+linhas.length*4);garante(alt+2);doc.setDrawColor(154,165,177);doc.rect(M,y,W-2*M,alt);doc.setFont('helvetica','bold');doc.setFontSize(6);doc.text(rot,M+2,y+4);doc.setFont('helvetica','normal');doc.setFontSize(8);doc.text(linhas,M+2,y+9);y+=alt+2;};
- // cabeçalho
- doc.setFillColor(23,54,93);doc.rect(M,y,16,12,'F');doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.setFontSize(13);doc.text('PCM',M+2,y+8.5);
- doc.setTextColor(23,43,77);doc.setFontSize(13);doc.text('PCM 4.0',M+19,y+6);doc.setFontSize(6);doc.text('PLANEJAMENTO E CONTROLE DA MANUTENÇÃO',M+19,y+10);
- doc.setFontSize(7);doc.text('ORDEM DE MANUTENÇÃO',W-M,y+4,{align:'right'});doc.setFontSize(15);doc.text(numero,W-M,y+11,{align:'right'});y+=15;
- doc.setFillColor(232,238,245);doc.rect(M,y,W-2*M,7,'F');doc.setTextColor(17,17,17);doc.setFontSize(7);doc.setFont('helvetica','bold');
- doc.text('DOCUMENTO DE CONTROLE DE SERVIÇO',M+2,y+5);
- doc.text(`EMISSÃO: ${dataBR(o.dataAbertura)} · STATUS: ${up(o.status)}${externo?` · Nº EXTERNO (TOTVS): ${externo}`:''}`,W-M-2,y+5,{align:'right'});y+=10;
+ const qtdTec=qtdTecnicosOrdem(o);
+ const hhFmt=v=>Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+ const novaPagina=()=>{doc.addPage();y=M;};
+ const garante=alt=>{if(y+alt>H-M)novaPagina();};
+ const secao=t=>{garante(8);doc.setFillColor(23,54,93);doc.rect(M,y,CW,5.4,'F');doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.setFontSize(7);doc.text(t,M+1.6,y+3.9);y+=6.6;doc.setTextColor(17,17,17);};
+ const campo=(rot,val,x,w,h=8.2)=>{doc.setDrawColor(154,165,177);doc.setLineWidth(.2);doc.rect(x,y,w,h);doc.setFont('helvetica','bold');doc.setFontSize(5.4);doc.setTextColor(34,34,34);doc.text(doc.splitTextToSize(rot,w-3).slice(0,1),x+1.5,y+3);doc.setFontSize(7.2);doc.setTextColor(0,0,0);doc.text(doc.splitTextToSize(up(val),w-3).slice(0,2),x+1.5,y+6.1);};
+ const grade3=linhas=>{const w=(CW-2.4)/3;linhas.forEach((linha,i)=>{if(i%3===0){garante(9.4);if(i>0)y+=9.4;}campo(linha[0],linha[1],M+(i%3)*(w+1.2),w);});y+=9.4;};
+ const bloco=(rot,val,x,w,h=10)=>{doc.setDrawColor(154,165,177);doc.setLineWidth(.2);doc.rect(x,y,w,h);doc.setFont('helvetica','bold');doc.setFontSize(5.4);doc.setTextColor(34,34,34);doc.text(rot,x+1.5,y+3);doc.setFont('helvetica','bold');doc.setFontSize(6.8);doc.setTextColor(0,0,0);doc.text(doc.splitTextToSize(up(val),w-3).slice(0,3),x+1.5,y+6.6);};
+ // cabeçalho igual ao da folha anterior
+ doc.setFillColor(23,54,93);doc.rect(M,y,15,10,'F');doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.setFontSize(12);doc.text('PCM',M+1.8,y+7);
+ doc.setTextColor(23,43,77);doc.setFontSize(11);doc.text('PCM 4.0',M+17.5,y+4.6);doc.setFontSize(5.4);doc.setTextColor(51,65,85);doc.text('PLANEJAMENTO E CONTROLE DA MANUTENÇÃO',M+17.5,y+8.2);
+ doc.setFontSize(6.4);doc.setTextColor(38,52,69);doc.text('ORDEM DE MANUTENÇÃO',W-M,y+3.4,{align:'right'});doc.setFontSize(14);doc.setTextColor(23,54,93);doc.text(numero,W-M,y+9.6,{align:'right'});
+ y+=11.6;doc.setDrawColor(23,54,93);doc.setLineWidth(.7);doc.line(M,y,W-M,y);y+=1.6;
+ doc.setFillColor(232,238,245);doc.rect(M,y,CW,5.6,'F');doc.setFillColor(209,138,33);doc.rect(M,y,.9,5.6,'F');
+ doc.setTextColor(17,17,17);doc.setFontSize(6.4);doc.setFont('helvetica','bold');
+ doc.text('DOCUMENTO DE CONTROLE DE SERVIÇO',M+2.2,y+3.9);
+ doc.text(`EMISSÃO: ${dataBR(o.dataAbertura)} · STATUS: ${up(o.status)}${externo?` · Nº EXTERNO (TOTVS): ${externo}`:''}`,W-M-1.6,y+3.9,{align:'right'});y+=7.4;
  secao('01 · IDENTIFICAÇÃO DA ORDEM');
- linha3(['EQUIPAMENTO / TAG',o.equipamento],['SETOR / ÁREA',o.setor],['TIPO DE MANUTENÇÃO',o.tipo]);
- linha3(['DATA DE ABERTURA',dataBR(o.dataAbertura)],['DATA PROGRAMADA',dataBR(o.dataPrevista)],['PRIORIDADE',o.prioridade]);
- linha3(['SOLICITANTE',o.solicitante],['RESPONSÁVEL / EQUIPE',o.responsavel||'A DEFINIR'],['EQUIPE',progEquipeOrdem(o)]);
- linha3(['NÚMERO EXTERNO (TOTVS)',externo||'—'],['QUANTIDADE DE TÉCNICOS',qtdTecnicosOrdem(o)],['HH TOTAL (TEMPO X TÉCNICOS)',hhTotalOrdem(o).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+' HH']);
+ const ident=[
+  ['EQUIPAMENTO / TAG',o.equipamento],['SETOR / ÁREA',o.setor],['TIPO DE MANUTENÇÃO',o.tipo],
+  ['DATA DE ABERTURA',dataBR(o.dataAbertura)],['DATA PROGRAMADA',dataBR(o.dataPrevista)],['PRIORIDADE',o.prioridade],
+  ['SOLICITANTE',o.solicitante],['RESPONSÁVEL / EQUIPE',o.responsavel||'A DEFINIR'],['EQUIPE',progEquipeOrdem(o)]];
+ if(externo)ident.push(['NÚMERO EXTERNO (TOTVS/OUTRO SISTEMA)',externo]);
+ ident.push(['QUANTIDADE DE TÉCNICOS',qtdTec],['HH PREVISTA PELO PCM (TEMPO DO SERVIÇO)',hhFmt(o.hhPrevista)+' H'],['HH TOTAL (TEMPO X TÉCNICOS)',hhFmt(hhTotalOrdem(o))+' HH']);
+ grade3(ident);
  secao('02 · ESCOPO DO SERVIÇO');
- bloco('DESCRIÇÃO DO SERVIÇO',descricaoSemChecklist(o.descricao));
- bloco('FALHA / NECESSIDADE IDENTIFICADA',o.falha||'NÃO INFORMADO');
- bloco('MATERIAIS / RECURSOS NECESSÁRIOS',o.materiais||'NÃO INFORMADO');
+ garante(22.4);const meia=(CW-1.2)/2;
+ bloco('DESCRIÇÃO DO SERVIÇO',descricaoSemChecklist(o.descricao),M,meia);
+ bloco('FALHA / NECESSIDADE IDENTIFICADA',o.falha||'NÃO INFORMADO',M+meia+1.2,meia);
+ y+=11.2;bloco('MATERIAIS / RECURSOS NECESSÁRIOS',o.materiais||'NÃO INFORMADO',M,CW);y+=11.2;
  const ck=checklistOrdem(o),prog=checklistProgresso(o);
  if(ck.length){secao(`02B · CHECKLIST DA ORDEM — ${prog.feitas} DE ${prog.total} TAREFAS MARCADAS`);
-  ck.forEach(i=>{garante(8);doc.setFont('helvetica','normal');doc.setFontSize(9);doc.text(`${i.feito?'[X]':'[ ]'} ${up(i.texto)}${checklistMetaTexto(i)?' — '+up(checklistMetaTexto(i)):''}`,M+2,y+4);y+=7;});y+=2;}
+  ck.forEach(i=>{garante(5.6);doc.setDrawColor(154,165,177);doc.setLineWidth(.2);doc.rect(M,y,CW,4.8);doc.setFont('helvetica','bold');doc.setFontSize(6.8);doc.setTextColor(0,0,0);
+   const meta=checklistMetaTexto(i)?' — '+up(checklistMetaTexto(i)):'';
+   doc.text(doc.splitTextToSize(`${i.feito?'[X]':'[ ]'} ${up(i.texto)}${meta}`,CW-3).slice(0,1),M+1.5,y+3.4);y+=5.6;});}
  secao('03 · APONTAMENTO DA EXECUÇÃO — PREENCHIMENTO MANUAL PELO TÉCNICO');
- doc.setFont('helvetica','bold');doc.setFontSize(7);doc.text('PREENCHER À CANETA: ATIVIDADE, NOME/CHAPA, INÍCIO, TÉRMINO, OBSERVAÇÃO E ASSINATURA.',M+2,y+4);y+=7;
- for(let i=0;i<5;i++){garante(16);doc.setDrawColor(125,135,146);doc.rect(M,y,W-2*M,14);y+=16;}
+ doc.setFillColor(245,247,250);doc.setDrawColor(154,165,177);doc.setLineWidth(.2);doc.rect(M,y,CW,4.8);
+ doc.setFont('helvetica','bold');doc.setFontSize(5.8);doc.setTextColor(34,34,34);
+ doc.text('PREENCHER À CANETA: ATIVIDADE EXECUTADA, NOME / CHAPA, DATA E HORA DE INÍCIO E TÉRMINO E OBSERVAÇÕES.',M+1.5,y+3.3);y+=5.6;
+ // tabela manual compacta: cabeçalho + 5 linhas, como na folha anterior
+ const cols=[['ATIVIDADE / ETAPA EXECUTADA',.20],['NOME / CHAPA',.17],['INÍCIO DATA/HORA',.13],['TÉRMINO DATA/HORA',.13],['OBSERVAÇÃO DA ATIVIDADE',.23],['ASSINATURA',.14]];
+ garante(7+5*11.2);let cx=M;
+ doc.setFillColor(232,238,245);doc.rect(M,y,CW,6.4,'F');
+ cols.forEach(([t,f])=>{const w=CW*f;doc.setDrawColor(125,135,146);doc.rect(cx,y,w,6.4);doc.setFontSize(5.4);doc.setTextColor(23,43,77);doc.text(doc.splitTextToSize(t,w-2).slice(0,2),cx+1,y+2.8);cx+=w;});
+ y+=6.4;
+ const tecnico=up(o.tecnicoNome)==='—'?'':up(o.tecnicoNome),chapa=up(o.tecnicoChapa)==='—'?'':up(o.tecnicoChapa);
+ const obsAp=up(o.observacaoAtividade)==='—'?'':up(o.observacaoAtividade);
+ const temApontamento=!!(tecnico||chapa||o.dataHoraInicio||o.dataHoraFim||obsAp||Number(o.hhRealizada)>0);
+ for(let r=0;r<5;r++){cx=M;const vals=(temApontamento&&r===0)
+   ?[up(o.descricao)==='—'?'ATIVIDADE NÃO INFORMADA':up(o.descricao),[tecnico,chapa].filter(Boolean).join(' / ')||'—',dataHoraBR(o.dataHoraInicio),dataHoraBR(o.dataHoraFim),obsAp||'—','']
+   :['','','','','',''];
+  cols.forEach(([,f],ci)=>{const w=CW*f;doc.setDrawColor(125,135,146);doc.setLineWidth(.2);doc.rect(cx,y,w,11.2);
+   if(vals[ci]){doc.setFont('helvetica','bold');doc.setFontSize(6.4);doc.setTextColor(0,0,0);doc.text(doc.splitTextToSize(vals[ci],w-2).slice(0,3),cx+1,y+3.6);}
+   if(ci===5){doc.setDrawColor(100,116,139);doc.line(cx+1.5,y+9.4,cx+w-1.5,y+9.4);}
+   cx+=w;});
+  y+=11.2;}
+ y+=1.2;
  secao('04 · DEVOLUÇÃO E ENCERRAMENTO — APONTAMENTO TRANSCRITO PELO PCM');
- linha3(['NOME DO TÉCNICO',o.tecnicoNome],['CHAPA / MATRÍCULA',o.tecnicoChapa],['HH REALIZADA',Number(o.hhRealizada||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+' H']);
- bloco('OBSERVAÇÃO DA ATIVIDADE / TRANSCRIÇÃO',o.observacaoAtividade);
- bloco('SERVIÇO EXECUTADO / PENDÊNCIAS',o.execucao);
- bloco('ASSINATURA DO EXECUTANTE (CONFIRMAÇÃO NO APP)',o.assinaturaExecutante?(up(o.assinaturaExecutante)+(o.assinaturaConfirmada?' — CONFIRMADO NO APP':'')):'—');
- const anexos=anexosOrdem(o);
- if(anexos.length){secao(`05 · ANEXOS DESTA ORDEM: ${anexos.length}`);bloco('ANEXOS',anexos.map(a=>a.legenda||a.nome).join(' · ')+' — NA PÁGINA SEGUINTE');}
- garante(24);y+=8;doc.setFontSize(7);doc.setFont('helvetica','bold');
- ['RESPONSÁVEL PELA EXECUÇÃO','PCM — CONFERÊNCIA','LIBERAÇÃO DA ÁREA'].forEach((t,i)=>{const x=M+i*((W-2*M)/3);doc.line(x+2,y,x+(W-2*M)/3-4,y);doc.text(t,x+2,y+4);});
- if(anexos.length){novaPagina();secao(`ANEXOS DA ORDEM ${numero}`);
-  anexos.forEach(a=>{if(anexoEhImagem(a)){garante(95);try{doc.addImage(a.dataUrl,'JPEG',M,y,W-2*M,85,undefined,'FAST');}catch(e){doc.setFontSize(9);doc.text('IMAGEM DO ANEXO NÃO PÔDE SER EMBUTIDA.',M+2,y+6);}y+=88;}
-   else{garante(18);doc.setDrawColor(23,54,93);doc.rect(M,y,W-2*M,15);doc.setFont('helvetica','bold');doc.setFontSize(9);doc.text(up(a.legenda||a.nome),M+3,y+6);doc.setFontSize(7);doc.text(`${anexoEhPDF(a)?'DESENHO/ARQUIVO EM PDF':'ARQUIVO'}: ${up(a.nome)} (${fmtTamanhoArquivo(a.tamanho)}) — ABRA NO APP PARA VER O CONTEÚDO.`,M+3,y+11);y+=18;}
-   garante(8);doc.setFont('helvetica','bold');doc.setFontSize(8);doc.text(`${up(a.legenda||a.nome)} · ${rotuloTipoAnexo(a.tipo).toUpperCase()} · ${up(a.nome)}`,M+2,y+4);y+=9;});}
+ const fech=[
+  ['NOME DO TÉCNICO',o.tecnicoNome],['CHAPA / MATRÍCULA',o.tecnicoChapa],['DATA E HORA DE INÍCIO',dataHoraBR(o.dataHoraInicio)],['DATA E HORA DE TÉRMINO',dataHoraBR(o.dataHoraFim)],
+  ['HH PREVISTA (TEMPO)',hhFmt(o.hhPrevista)+' H'],['TÉCNICOS / HH TOTAL PREVISTA',`${qtdTec} TÉC. · ${hhFmt(hhTotalOrdem(o))} HH`],['HH REALIZADA / APONTADA',hhFmt(o.hhRealizada)+' H']];
+ const w4=(CW-3.6)/4;
+ fech.forEach((linha,i)=>{if(i%4===0){garante(9.4);if(i>0)y+=9.4;}campo(linha[0],linha[1],M+(i%4)*(w4+1.2),w4);});
+ y+=9.4;
+ garante(9.4);campo('OBSERVAÇÃO DA ATIVIDADE / TRANSCRIÇÃO',o.observacaoAtividade,M,2*w4+1.2);campo('SERVIÇO EXECUTADO / PENDÊNCIAS',o.execucao,M+2*(w4+1.2),2*w4+1.2);y+=9.4;
+ garante(9.4);campo('ASSINATURA DO EXECUTANTE (CONFIRMAÇÃO NO APP)',o.assinaturaExecutante?(up(o.assinaturaExecutante)+(o.assinaturaConfirmada?' — CONFIRMADO NO APP':'')):'',M,2*w4+1.2);y+=9.4;
+ if(anexos.length){secao(`05 · ANEXOS DESTA ORDEM: ${anexos.length}`);
+  garante(6);doc.setFillColor(245,247,250);doc.setDrawColor(154,165,177);doc.rect(M,y,CW,5);
+  doc.setFont('helvetica','bold');doc.setFontSize(6);doc.setTextColor(34,34,34);
+  doc.text(doc.splitTextToSize(anexos.map(a=>up(a.legenda||a.nome)).join(' · ')+' — NA PÁGINA SEGUINTE →',CW-3).slice(0,1),M+1.5,y+3.5);y+=6.4;}
+ garante(15);y+=7.5;doc.setFontSize(5.6);doc.setFont('helvetica','bold');doc.setTextColor(17,17,17);
+ [['RESPONSÁVEL PELA EXECUÇÃO','NOME / ASSINATURA / DATA'],['PCM — CONFERÊNCIA E ENCERRAMENTO','NOME / ASSINATURA / DATA'],['LIBERAÇÃO DA ÁREA / PRODUÇÃO','NOME / ASSINATURA / DATA']]
+  .forEach(([t,s],i)=>{const w=(CW-8)/3,x=M+i*(w+4);doc.setDrawColor(51,65,85);doc.line(x,y,x+w,y);doc.text(t,x+w/2,y+3.4,{align:'center'});doc.setFontSize(5);doc.setTextColor(51,51,51);doc.text(s,x+w/2,y+6.4,{align:'center'});doc.setFontSize(5.6);doc.setTextColor(17,17,17);});
+ y+=8.4;doc.setDrawColor(174,184,196);doc.line(M,y,W-M,y);
+ doc.setFontSize(5.2);doc.setTextColor(51,51,51);doc.setFont('helvetica','normal');
+ doc.text('PCM 4.0 · CONTROLE DE MANUTENÇÃO',M,y+3.4);doc.text(`OM ${numero} · DOCUMENTO DE CONTROLE`,W-M,y+3.4,{align:'right'});
+ // página de anexos somente se houver anexos
+ if(anexos.length){novaPagina();
+  doc.setFillColor(23,54,93);doc.rect(M,y,15,10,'F');doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.setFontSize(12);doc.text('PCM',M+1.8,y+7);
+  doc.setTextColor(23,43,77);doc.setFontSize(11);doc.text('PCM 4.0',M+17.5,y+4.6);doc.setFontSize(5.4);doc.setTextColor(51,65,85);doc.text('PLANEJAMENTO E CONTROLE DA MANUTENÇÃO',M+17.5,y+8.2);
+  doc.setFontSize(6.4);doc.setTextColor(38,52,69);doc.text('ANEXOS DA ORDEM',W-M,y+3.4,{align:'right'});doc.setFontSize(14);doc.setTextColor(23,54,93);doc.text(numero,W-M,y+9.6,{align:'right'});
+  y+=11.6;doc.setDrawColor(23,54,93);doc.setLineWidth(.7);doc.line(M,y,W-M,y);y+=3;
+  for(const a of anexos){
+   const legenda=`${up(a.legenda||a.nome)} · ${rotuloTipoAnexo(a.tipo).toUpperCase()} · ${up(a.nome)}`;
+   if(anexoEhImagem(a)){
+     const prep=imagensAnexos.get(a.id);
+     if(prep){
+       const escala=Math.min(CW/prep.largura,118/prep.altura);
+       const iw=prep.largura*escala,ih=prep.altura*escala;
+       garante(ih+9);
+       try{doc.addImage(prep.dataUrl,'JPEG',M+(CW-iw)/2,y,iw,ih,undefined,'FAST');
+         doc.setDrawColor(154,165,177);doc.setLineWidth(.2);doc.rect(M+(CW-iw)/2,y,iw,ih);}
+       catch(e){if(!errosAnexos.includes(a.legenda||a.nome))errosAnexos.push(a.legenda||a.nome);
+         doc.setFillColor(254,226,226);doc.setDrawColor(185,28,28);doc.rect(M,y,CW,14);
+         doc.setTextColor(185,28,28);doc.setFont('helvetica','bold');doc.setFontSize(8);
+         doc.text(doc.splitTextToSize(`NÃO FOI POSSÍVEL EMBUTIR A IMAGEM “${up(a.legenda||a.nome)}” NESTE PDF. ABRA O ANEXO NO APP.`,CW-4).slice(0,2),M+2,y+6);}
+       y+=ih+2;
+     }else{
+       garante(23);doc.setFillColor(254,226,226);doc.setDrawColor(185,28,28);doc.rect(M,y,CW,14);
+       doc.setTextColor(185,28,28);doc.setFont('helvetica','bold');doc.setFontSize(8);
+       doc.text(doc.splitTextToSize(`NÃO FOI POSSÍVEL EMBUTIR A IMAGEM “${up(a.legenda||a.nome)}” NESTE PDF. ABRA O ANEXO NO APP.`,CW-4).slice(0,2),M+2,y+6);
+       y+=16;
+     }
+   }else{
+     garante(20);doc.setFillColor(232,238,245);doc.setDrawColor(23,54,93);doc.rect(M,y,CW,13);
+     doc.setTextColor(23,43,77);doc.setFont('helvetica','bold');doc.setFontSize(8.4);doc.text(doc.splitTextToSize(up(a.legenda||a.nome),CW-4).slice(0,1),M+2.4,y+5.2);
+     doc.setFontSize(6.6);doc.setTextColor(51,65,85);
+     doc.text(doc.splitTextToSize(`${anexoEhPDF(a)?'DESENHO/ARQUIVO EM PDF':'ARQUIVO'}: ${up(a.nome)} (${fmtTamanhoArquivo(a.tamanho)}) — ABRA NO APP PARA VER O CONTEÚDO; AS PÁGINAS DO PDF NÃO SÃO EMBUTIDAS NESTA FOLHA.`,CW-4).slice(0,2),M+2.4,y+9.6);
+     y+=15;
+   }
+   garante(7);doc.setFont('helvetica','bold');doc.setFontSize(7);doc.setTextColor(23,43,77);
+   doc.text(doc.splitTextToSize(legenda,CW).slice(0,1),W/2,y+3.6,{align:'center'});y+=7.4;
+  }
+  garante(6);doc.setDrawColor(174,184,196);doc.line(M,y,W-M,y);
+  doc.setFontSize(5.2);doc.setTextColor(51,51,51);doc.setFont('helvetica','normal');
+  doc.text('PCM 4.0 · ANEXOS DA ORDEM',M,y+3.4);doc.text(`OM ${numero}`,W-M,y+3.4,{align:'right'});
+ }
  doc.save(`ordem-${String(o.numero||'om').toLowerCase()}.pdf`);
+ if(errosAnexos.length)alert(`A ordem foi baixada, mas ${errosAnexos.length} anexo(s) de imagem não puderam ser embutidos no PDF: ${errosAnexos.join(', ')}. Eles continuam salvos na ordem — abra pelo app.`);
 }
-
 function exportarOrdensCSV(){const lista=lerOrdens();if(!lista.length){alert('Não existem ordens para exportar.');return;}const cols=['numero','numeroExterno','dataAbertura','equipamento','setor','tipo','prioridade','solicitante','responsavel','equipe','status','dataPrevista','hhPrevista','qtdTecnicos','hhTotal','hhRealizada','checklistProgresso','checklist','assinaturaExecutante','descricao','falha','materiais','execucao'];const csv='\uFEFF'+[cols.join(';'),...lista.map(o=>{const ck=checklistProgresso(o);const linha={...o,equipe:progEquipeOrdem(o),qtdTecnicos:qtdTecnicosOrdem(o),hhTotal:hhTotalOrdem(o),checklistProgresso:ck.total?`${ck.feitas} de ${ck.total}`:'',checklist:checklistOrdem(o).map(i=>(i.feito?'☑ ':'☐ ')+i.texto).join(' | ')};return cols.map(k=>'"'+String(linha[k]??'').replace(/"/g,'""')+'"').join(';');})].join('\r\n');const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='Ordens_Manutencao_PCM.csv';a.click();URL.revokeObjectURL(url);}
 
 
