@@ -1913,7 +1913,7 @@ function renderizarSobressalentes(){
     <td>${escapeHtml(p.local||'—')}</td>
     <td>${numEstoque(p.preco)>0?escapeHtml(fmtPrecoEstoque(p.preco)):'—'}</td>
     <td><span class="sb-status ${st.classe}">${escapeHtml(st.rotulo)}</span>${sugerida>0?`<br><small class="sb-comprar">Comprar ${escapeHtml(fmtQtdEstoque(sugerida))} ${escapeHtml(p.unidade||'un')}</small>`:''}</td>
-    <td><button class="om-icon-btn" title="Ver narrativa completa" onclick="verNarrativaItem('${p.id}','sb-detalhe-area')"><i class="fas fa-eye"></i></button><button class="om-icon-btn" title="Entrada / saída de estoque" onclick="abrirMovimentacaoPeca('${p.id}')"><i class="fas fa-exchange-alt"></i></button><button class="om-icon-btn" title="Histórico de movimentações" onclick="abrirHistoricoPeca('${p.id}')"><i class="fas fa-history"></i></button><button class="om-icon-btn" title="Editar" onclick="novaPeca('${p.id}')"><i class="fas fa-edit"></i></button><button class="om-icon-btn" title="Excluir" onclick="excluirPeca('${p.id}')"><i class="fas fa-trash"></i></button></td>
+    <td><button class="om-icon-btn" title="Ver narrativa completa" onclick="verNarrativaItem('${p.id}','sobressalentes')"><i class="fas fa-eye"></i></button><button class="om-icon-btn" title="Entrada / saída de estoque" onclick="abrirMovimentacaoPeca('${p.id}')"><i class="fas fa-exchange-alt"></i></button><button class="om-icon-btn" title="Histórico de movimentações" onclick="abrirHistoricoPeca('${p.id}')"><i class="fas fa-history"></i></button><button class="om-icon-btn" title="Editar" onclick="novaPeca('${p.id}')"><i class="fas fa-edit"></i></button><button class="om-icon-btn" title="Excluir" onclick="excluirPeca('${p.id}')"><i class="fas fa-trash"></i></button></td>
   </tr>`;}).join('');
 }
 
@@ -1947,26 +1947,68 @@ function renderizarItensSistema(){
     <td>${escapeHtml(p.equipamentos||'—')}</td>
     <td>${sob?`<span class="sb-status ${st.classe}">Sobressalente</span><br><small class="text-muted">estoque ${escapeHtml(fmtQtdEstoque(p.estoque))} ${escapeHtml(p.unidade||'un')} · mín. ${escapeHtml(fmtQtdEstoque(p.minimo))}${p.local?' · '+escapeHtml(p.local):''}</small>`:'<span class="sb-mov ajuste">Só catálogo</span><br><small class="text-muted">para pedido de compra</small>'}</td>
     <td>${numEstoque(p.preco)>0?escapeHtml(fmtPrecoEstoque(p.preco)):'—'}</td>
-    <td><button class="om-icon-btn" title="Ver narrativa completa" onclick="verNarrativaItem('${p.id}')"><i class="fas fa-eye"></i></button>${sob?`<button class="om-icon-btn" title="Entrada / saída de estoque" onclick="abrirMovimentacaoPeca('${p.id}')"><i class="fas fa-exchange-alt"></i></button><button class="om-icon-btn" title="Histórico de movimentações" onclick="abrirHistoricoPeca('${p.id}')"><i class="fas fa-history"></i></button>`:''}<button class="om-icon-btn" title="Editar (marcar/desmarcar sobressalente)" onclick="novaPeca('${p.id}','itens')"><i class="fas fa-edit"></i></button><button class="om-icon-btn" title="Excluir" onclick="excluirPeca('${p.id}')"><i class="fas fa-trash"></i></button></td>
+    <td><button class="om-icon-btn" title="Ver narrativa completa" onclick="verNarrativaItem('${p.id}','itens')"><i class="fas fa-eye"></i></button>${sob?`<button class="om-icon-btn" title="Entrada / saída de estoque" onclick="abrirMovimentacaoPeca('${p.id}')"><i class="fas fa-exchange-alt"></i></button><button class="om-icon-btn" title="Histórico de movimentações" onclick="abrirHistoricoPeca('${p.id}')"><i class="fas fa-history"></i></button>`:''}<button class="om-icon-btn" title="Editar (marcar/desmarcar sobressalente)" onclick="novaPeca('${p.id}','itens')"><i class="fas fa-edit"></i></button><button class="om-icon-btn" title="Excluir" onclick="excluirPeca('${p.id}')"><i class="fas fa-trash"></i></button></td>
   </tr>`;}).join('');
 }
-function verNarrativaItem(id,areaId='is-detalhe-area'){
+let itemDetalheModalEstado=null;
+function fecharDetalheItem(){
+  const modal=document.getElementById('item-detalhe-modal');
+  if(modal)modal.remove();
+  document.removeEventListener('keydown',teclaDetalheItem);
+  if(itemDetalheModalEstado){
+    document.body.style.overflow=itemDetalheModalEstado.overflowAnterior||'';
+    const {scrollX,scrollY,elementoAnterior}=itemDetalheModalEstado;
+    itemDetalheModalEstado=null;
+    // O modal nao rola a pagina; restaurar mesmo assim garante a posicao
+    // exata da lista ao fechar, mesmo com milhares de itens.
+    window.scrollTo(scrollX,scrollY);
+    if(elementoAnterior&&document.contains(elementoAnterior)&&typeof elementoAnterior.focus==='function')elementoAnterior.focus({preventScroll:true});
+  }
+}
+function teclaDetalheItem(event){
+  if(event.key==='Escape')fecharDetalheItem();
+}
+function editarItemDoDetalhe(id,origem){
+  fecharDetalheItem();
+  novaPeca(id,origem==='sobressalentes'?'sobressalentes':'itens');
+}
+function verNarrativaItem(id,origem='itens'){
   const p=lerItensSistema().find(x=>x.id===id);
   if(!p)return;
-  const area=document.getElementById(areaId);
-  if(!area)return;
-  area.innerHTML=`<section class="eq-detalhe" id="is-detalhe">
-    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-      <h3><i class="fas fa-list"></i> ${escapeHtml(p.codigo)} — ${escapeHtml(p.descricao||'')}</h3>
-      <span><button class="btn btn-sm btn-outline-light" onclick="novaPeca('${p.id}','itens')"><i class="fas fa-edit"></i> Editar</button>
-      <button class="btn btn-sm btn-outline-light" onclick="document.getElementById('${areaId}').innerHTML=''">Fechar</button></span>
+  // Compatibilidade com chamadas antigas que passavam a area da pagina.
+  const origemNormalizada=origem==='sb-detalhe-area'?'sobressalentes':origem;
+  fecharDetalheItem();
+  itemDetalheModalEstado={
+    overflowAnterior:document.body.style.overflow||'',
+    scrollX:window.scrollX||0,
+    scrollY:window.scrollY||0,
+    elementoAnterior:document.activeElement||null
+  };
+  const sob=ehSobressalente(p);
+  const modal=document.createElement('div');
+  modal.id='item-detalhe-modal';
+  modal.className='item-detalhe-modal';
+  modal.setAttribute('role','dialog');
+  modal.setAttribute('aria-modal','true');
+  modal.setAttribute('aria-labelledby','item-detalhe-titulo');
+  modal.innerHTML=`<section class="item-detalhe-janela" id="is-detalhe">
+    <div class="item-detalhe-topo">
+      <h3 id="item-detalhe-titulo"><i class="fas fa-list"></i> ${escapeHtml(p.codigo)} — ${escapeHtml(p.descricao||'')}</h3>
+      <span class="item-detalhe-acoes"><button type="button" class="btn btn-sm btn-outline-light" onclick="editarItemDoDetalhe('${p.id}','${origemNormalizada}')"><i class="fas fa-edit"></i> Editar</button>
+      <button type="button" class="item-detalhe-fechar" aria-label="Fechar detalhe do item" title="Fechar" onclick="fecharDetalheItem()"><i class="fas fa-times"></i></button></span>
     </div>
-    <p class="mb-2">${ehSobressalente(p)?'Sobressalente (com estoque)':'Só catálogo (não sobressalente — para pedido de compra)'}${p.marca?' · Marca/fabricante: <strong>'+escapeHtml(p.marca)+'</strong>':''}${p.equipamentos?' · Equipamento: <strong>'+escapeHtml(p.equipamentos)+'</strong>':''}${p.fornecedor?' · Fornecedor: <strong>'+escapeHtml(p.fornecedor)+'</strong>':''}${numEstoque(p.preco)>0?' · Preço estimado: <strong>'+escapeHtml(fmtPrecoEstoque(p.preco))+'</strong>':''}</p>
-    <h4 class="mb-2">Narrativa completa</h4>
-    <p class="mb-3">${p.narrativa?escapeHtml(p.narrativa):'<span class="sb-comprar">Sem narrativa cadastrada. Edite o item e complete modelo, especificação, código do fabricante e marca.</span>'}</p>
-    ${p.observacoes?`<p class="mb-3"><strong>Observações:</strong> ${escapeHtml(p.observacoes)}</p>`:''}
+    <div class="item-detalhe-corpo">
+      <p class="mb-2">${sob?'Sobressalente (com estoque)':'Só catálogo (não sobressalente — para pedido de compra)'}${sob?` · Estoque: <strong>${escapeHtml(fmtQtdEstoque(p.estoque))} ${escapeHtml(p.unidade||'un')}</strong> · mínimo ${escapeHtml(fmtQtdEstoque(p.minimo))}${p.local?' · Local: <strong>'+escapeHtml(p.local)+'</strong>':''}`:''}${p.marca?' · Marca/fabricante: <strong>'+escapeHtml(p.marca)+'</strong>':''}${p.equipamentos?' · Equipamento: <strong>'+escapeHtml(p.equipamentos)+'</strong>':''}${p.fornecedor?' · Fornecedor: <strong>'+escapeHtml(p.fornecedor)+'</strong>':''}${numEstoque(p.preco)>0?' · Preço estimado: <strong>'+escapeHtml(fmtPrecoEstoque(p.preco))+'</strong>':''}</p>
+      <h4 class="mb-2">Narrativa completa</h4>
+      <p class="item-detalhe-narrativa mb-3">${p.narrativa?escapeHtml(p.narrativa):'<span class="sb-comprar">Sem narrativa cadastrada. Edite o item e complete modelo, especificação, código do fabricante e marca.</span>'}</p>
+      ${p.observacoes?`<p class="mb-3"><strong>Observações:</strong> ${escapeHtml(p.observacoes)}</p>`:''}
+    </div>
   </section>`;
-  area.scrollIntoView({behavior:'smooth',block:'start'});
+  modal.addEventListener('click',event=>{if(event.target===modal)fecharDetalheItem();});
+  document.body.appendChild(modal);
+  document.body.style.overflow='hidden';
+  document.addEventListener('keydown',teclaDetalheItem);
+  modal.querySelector('.item-detalhe-fechar')?.focus({preventScroll:true});
 }
 // Menu Sobressalentes (dropdown, mesmo padrao do menu Ferramentas)
 function definirMenuSobressalentes(aberto){
@@ -2086,7 +2128,8 @@ function excluirPeca(id){
   if(!confirm(`Excluir a peça ${peca.codigo} — ${peca.descricao}?\n\nO histórico de movimentações (${nMov}) também será excluído. As ordens não são afetadas.`)) return;
   if(salvarSobressalentes(lerSobressalentes().filter(p=>p.id!==id))){
     salvarMovEstoque(lerMovEstoque().filter(m=>m.pecaId!==id));
-    ['sb-detalhe-area','is-detalhe-area'].forEach(id=>{const el=document.getElementById(id);if(el)el.innerHTML='';});
+    fecharDetalheItem();
+    const detalheSb=document.getElementById('sb-detalhe-area');if(detalheSb)detalheSb.innerHTML='';
     renderizarSobressalentes();renderizarItensSistema();
   }
 }
