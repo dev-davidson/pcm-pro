@@ -2061,6 +2061,9 @@ function abrirVisualizacaoRapida(titulo,icone,corpoHTML,editarHTML){
 function vrBotaoEditar(tipo,id){
   return `<button type="button" class="btn btn-sm btn-outline-light" onclick="editarDaVisualizacaoRapida('${tipo}','${id}')"><i class="fas fa-edit"></i> Editar</button>`;
 }
+function vrAcoesOrdem(id){
+  return `<button type="button" class="btn btn-sm btn-outline-light" title="Visualizar folha da ordem" onclick="visualizarOrdem('${id}')"><i class="fas fa-file-alt"></i> Visualizar folha</button><button type="button" class="btn btn-sm btn-primary" title="Baixar ordem (PDF) para a programação" onclick="baixarOrdem('${id}')"><i class="fas fa-download"></i> Baixar ordem (PDF)</button>`+vrBotaoEditar('ordem',id);
+}
 function editarDaVisualizacaoRapida(tipo,id){
   fecharVisualizacaoRapida();
   if(tipo==='ordem')novaOrdemManutencao(id);
@@ -2124,7 +2127,7 @@ function verOrdemRapido(id){
     ${vrSecao('Anexos',anexos.length?vrLista(anexos.map(a=>`${a.legenda||a.nome} (${a.tipo})`)):'')}
     ${vrSecao('Apontamento / execução',[o.execucao,o.observacaoAtividade].filter(x=>String(x||'').trim()).map(x=>`<p class="vr-texto">${escapeHtml(x)}</p>`).join(''))}
     ${(o.tecnicoNome||o.assinaturaExecutante)?vrSecao('Executante',`<p class="vr-texto">${escapeHtml([o.tecnicoNome,o.tecnicoChapa?'chapa '+o.tecnicoChapa:'',o.assinaturaExecutante?'assinatura: '+o.assinaturaExecutante:'',o.assinaturaConfirmada?'execução confirmada':''].filter(Boolean).join(' · '))}</p>`):''}`;
-  abrirVisualizacaoRapida(`${escapeHtml(o.numero||'Ordem')}${o.numeroExterno?' · Nº externo: '+escapeHtml(o.numeroExterno):''}`,'fa-clipboard-list',corpo,vrBotaoEditar('ordem',o.id));
+  abrirVisualizacaoRapida(`${escapeHtml(o.numero||'Ordem')}${o.numeroExterno?' · Nº externo: '+escapeHtml(o.numeroExterno):''}`,'fa-clipboard-list',corpo,vrAcoesOrdem(o.id));
 }
 function verPlanoRapido(id){
   const p=lerPlanos().find(x=>x.id===id);
@@ -3163,7 +3166,7 @@ function atualizarAlertaVencidas(){
     const n=vencidas.filter(o=>o._equipe===eq).length;
     return n?`${eq}: ${n}`:null;
   }).filter(Boolean).join(' · ');
-  const antigas=vencidas.slice(0,5).map(o=>`<li><strong>${escapeHtml(o.numero||'')}</strong>${o.numeroExterno?`<span>Nº externo: ${escapeHtml(o.numeroExterno)}</span>`:''}<span>${escapeHtml(o.equipamento||'')}</span><span>${escapeHtml(o._equipe)}</span><span class="atraso">${o._diasAtraso} dia${o._diasAtraso===1?'':'s'} de atraso</span></li>`).join('');
+  const antigas=vencidas.slice(0,5).map(o=>`<li class="alerta-vencida-item" role="button" tabindex="0" title="Abrir visualização rápida da ordem" onclick="verOrdemRapido('${o.id}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();verOrdemRapido('${o.id}');}"><strong>${escapeHtml(o.numero||'')}</strong>${o.numeroExterno?`<span>Nº externo: ${escapeHtml(o.numeroExterno)}</span>`:''}<span>${escapeHtml(o.equipamento||'')}</span><span>${escapeHtml(o._equipe)}</span><span class="atraso">${o._diasAtraso} dia${o._diasAtraso===1?'':'s'} de atraso</span><span class="alerta-vencida-acoes"><button type="button" class="om-icon-btn" title="Visualizar folha da ordem" aria-label="Visualizar folha da ordem ${escapeHtml(o.numero||'')}" onclick="event.stopPropagation();visualizarOrdem('${o.id}')"><i class="fas fa-file-alt"></i></button><button type="button" class="om-icon-btn" title="Baixar ordem (PDF) para a programação" aria-label="Baixar ordem ${escapeHtml(o.numero||'')} em PDF" onclick="event.stopPropagation();baixarOrdem('${o.id}')"><i class="fas fa-download"></i></button></span></li>`).join('');
   banner.innerHTML=`<div class="alerta-vencidas-topo"><div><h3><i class="fas fa-exclamation-triangle"></i> ${vencidas.length} ${vencidas.length===1?'ordem vencida':'ordens vencidas'}</h3><p>${escapeHtml(porEquipe)}</p></div><div class="alerta-vencidas-acoes"><button type="button" class="btn" onclick="verOrdensVencidas()">Ver vencidas</button><button type="button" class="btn btn-ocultar-vencidas" onclick="ocultarAlertaVencidas()"><i class="fas fa-eye-slash"></i> Ocultar vencidas</button></div></div><ul class="alerta-vencidas-lista">${antigas}</ul>${vencidas.length>5?`<p style="margin-top:10px">E mais ${vencidas.length-5} — clique em Ver vencidas para a lista completa.</p>`:''}`;
   banner.style.display='';
 }
