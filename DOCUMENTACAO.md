@@ -18,7 +18,7 @@ Atualizada em 17/12/2026, a pedido de Davidson: para não perder nem esquecer co
 - [Planos de Manutenção](#planos)
 - [Ordens de Manutenção](#ordens)
 - [Programação Semanal](#programacao)
-- [Sobressalentes](#sobressalentes)
+- [Sobressalentes e Itens do sistema](#sobressalentes)
 - [Análises PCM](#analises)
 - [Mapa de 52 Semanas](#mapa52)
 - [Indicadores](#indicadores)
@@ -144,9 +144,10 @@ Atualizada em 17/12/2026, a pedido de Davidson: para não perder nem esquecer co
 3. Salve. No topo desta página fica fixo o alerta de ordens vencidas: total por equipe (Mecânica/Elétrica) e as mais antigas, com número interno, externo TOTVS e dias de atraso; **Ver vencidas** filtra a lista. Se o PCM preferir, **Ocultar vencidas** esconde o alerta neste aparelho (fica só o botão discreto **Mostrar vencidas** para trazer de volta); por padrão ele fica sempre visível. Sem vencidas, nada aparece. Busque por OM, número externo (TOTVS), equipamento ou descrição e filtre por status, tipo, equipe e vencimento (só vencidas/sem vencidas). Ordem vencida mostra os dias de atraso em vermelho na data prevista. A lista mostra a equipe de cada ordem (Mecânica azul, Elétrica laranja) e a HH total; os cards de ordens abertas e HH em aberto trazem a quebra por equipe.
 4. No ícone de editar, atualize a ordem; no olho, visualize a folha da OM na tela; no download, baixe a ordem em PDF com anexos; no de excluir, apague a ordem.
 5. Marque o checklist da ordem tarefa por tarefa, conforme for executando: a barra mostra o progresso (ex.: 3 de 7). Marcar numa ordem já salva grava na hora e chama o aviso de backup. Ordem gerada de plano já nasce com as tarefas do plano como checklist marcável; em ordem manual, adicione/remova tarefas no formulário (campo Nova tarefa + Adicionar tarefa).
-6. Anexos da ordem — fotos e desenhos: no formulário da ordem, use Foto (câmera ou galeria), Desenho (imagem ou PDF do desenho técnico) ou Arquivo. Imagem é reduzida automaticamente ao anexar (lado maior de 1280px) para não estourar o espaço do aparelho; PDF/arquivo tem limite de 2 MB por anexo, com aviso claro se passar. Cada anexo tem legenda editável (ex.: Foto — rolamento travado, antes do reparo), miniatura, botão Abrir em tela cheia/nova aba e Excluir anexo. Em ordem já salva, anexar/excluir/legenda grava na hora e chama o aviso de backup; em ordem nova, entra ao salvar. A lista de Ordens mostra 📎 quantos anexos cada ordem tem.
-7. Na conclusão, transcreva o apontamento do técnico: atividade/observação, nome, chapa/matrícula, data e hora de início e término, HH realizada e serviço executado/pendências. Mude o status para Concluída ou Encerrada e salve.
-8. Exportar CSV baixa as ordens, com número interno, número externo, progresso e itens do checklist. Anexos não vão no CSV nem na planilha de importação/exportação: eles vivem na ordem e no backup completo.
+6. Itens do sistema vinculados: digite/busque o código do item, informe a quantidade e escolha **Requisição de estoque** (baixa o sobressalente ao concluir) ou **Pedido de compra** (não baixa; item sem estoque, ex.: redutor R2). O item entra com código, descrição, marca e narrativa completos e sai assim ao visualizar/baixar a ordem (seção 02C da folha). Em ordem já salva, vincular/remover grava na hora e chama o aviso de backup. Código não cadastrado é recusado com aviso para cadastrar em Itens do sistema.
+7. Anexos da ordem — fotos e desenhos: no formulário da ordem, use Foto (câmera ou galeria), Desenho (imagem ou PDF do desenho técnico) ou Arquivo. Imagem é reduzida automaticamente ao anexar (lado maior de 1280px) para não estourar o espaço do aparelho; PDF/arquivo tem limite de 2 MB por anexo, com aviso claro se passar. Cada anexo tem legenda editável (ex.: Foto — rolamento travado, antes do reparo), miniatura, botão Abrir em tela cheia/nova aba e Excluir anexo. Em ordem já salva, anexar/excluir/legenda grava na hora e chama o aviso de backup; em ordem nova, entra ao salvar. A lista de Ordens mostra 📎 quantos anexos cada ordem tem.
+8. Na conclusão, transcreva o apontamento do técnico: atividade/observação, nome, chapa/matrícula, data e hora de início e término, HH realizada e serviço executado/pendências. Mude o status para Concluída ou Encerrada e salve.
+9. Exportar CSV baixa as ordens, com número interno, número externo, progresso e itens do checklist. Anexos não vão no CSV nem na planilha de importação/exportação: eles vivem na ordem e no backup completo.
 
 ### Regras importantes
 
@@ -190,28 +191,29 @@ Atualizada em 17/12/2026, a pedido de Davidson: para não perder nem esquecer co
 - Sem informar técnicos e horas, não há percentual de ocupação. Valor antigo de HH disponível foi convertido para 1 técnico × aquele valor, sem mudar o total.
 - Ordem sem data prevista não entra em nenhum dia: ela fica na faixa do topo até ser remarcada.
 
-## Sobressalentes {#sobressalentes}
+## Sobressalentes e Itens do sistema {#sobressalentes}
 
-**Para que serve:** Controlar as peças críticas e o estoque mínimo, para comprar antes de faltar na preventiva.
+**Para que serve:** Uma base só de peças da empresa. **Itens do sistema** é a lista completa, com narrativa (modelo, fator de redução, código do fabricante, marca e especificação) para comprar sem erro — inclusive item que não fica em estoque, como um redutor. **Sobressalentes** são os itens marcados como sobressalente, com estoque, mínimo, local e alerta para comprar antes de faltar na preventiva. No menu lateral, **Sobressalentes** é um dropdown com as duas páginas; não há cadastro duplicado.
 
 ### Como usar
 
-1. Clique em Nova peça e preencha código, descrição, unidade, estoque atual, estoque mínimo, local onde está guardada, equipamento(s) ligado(s) por tag, fornecedor e preço estimado. Código e descrição são obrigatórios.
-2. Confira os cards: total de peças, abaixo/no mínimo, zeradas e valor estimado em estoque. Peça abaixo do mínimo fica em âmbar, zerada em vermelho, e as piores aparecem primeiro.
-3. No ícone de movimentar da linha, registre entrada (chegou compra) ou saída (usou na manutenção), com quantidade, motivo e, se quiser, o número da OM. No ícone de histórico, veja todas as movimentações da peça.
-4. Lista de compra imprime/salva em PDF as peças abaixo do mínimo, com a quantidade sugerida para voltar ao dobro do mínimo. Compras CSV baixa a mesma lista; Exportar CSV baixa todas as peças.
-5. Para cadastrar muitas, clique em Importar e cole uma linha por peça: código;descrição;unidade;estoque;mínimo;local. Aceita colar do Excel e colunas extras ;equipamentos;fornecedor;preço;observações.
-6. No plano de manutenção, o campo Peças necessárias (uma por linha, código;quantidade) vai para Materiais/recursos da ordem gerada e para a folha impressa. Ao concluir a ordem, o app pergunta e dá baixa nessas peças no estoque, ligando a saída ao número da OM.
+1. Clique em Nova peça/Novo item e preencha código, descrição, **narrativa completa**, marca/fabricante, **se é sobressalente**, unidade, estoque atual, estoque mínimo, local onde está guardada, equipamento(s) ligado(s) por tag, fornecedor e preço estimado. Código e descrição são obrigatórios. Desmarcando “É sobressalente”, o item fica só no catálogo (Itens do sistema), para pedido de compra; marcando, ele aparece também em Sobressalentes. Item cadastrado antes desta mudança continua sobressalente.
+2. Em **Itens do sistema**, busque por código, descrição, narrativa, marca, equipamento ou fornecedor, filtre sobressalentes/só catálogo, veja os cards (total, sobressalentes, só catálogo, com narrativa) e use o olho para ver a narrativa completa; editar marca/desmarca sobressalente.
+3. Confira os cards: total de peças, abaixo/no mínimo, zeradas e valor estimado em estoque. Peça abaixo do mínimo fica em âmbar, zerada em vermelho, e as piores aparecem primeiro.
+4. No ícone de movimentar da linha, registre entrada (chegou compra) ou saída (usou na manutenção), com quantidade, motivo e, se quiser, o número da OM. No ícone de histórico, veja todas as movimentações da peça.
+5. Lista de compra imprime/salva em PDF as peças abaixo do mínimo, com a quantidade sugerida para voltar ao dobro do mínimo. Compras CSV baixa a mesma lista; Exportar CSV baixa todas as peças.
+6. Para cadastrar muitas, clique em Importar e cole uma linha por peça: código;descrição;unidade;estoque;mínimo;local. Aceita colar do Excel e colunas extras ;equipamentos;fornecedor;preço;observações.
+7. No plano de manutenção, o campo Peças necessárias (uma por linha, código;quantidade) vai para Materiais/recursos da ordem gerada e para a folha impressa. Ao concluir a ordem, o app pergunta e dá baixa nessas peças no estoque, ligando a saída ao número da OM.
 
 ### Regras importantes
 
 - O código da peça é único: repetir um código já cadastrado é bloqueado. Na importação, código que já existe é atualizado, não duplica; linha sem código é ignorada.
 - Status: zerada (estoque zero, vermelho), abaixo do mínimo (âmbar), no mínimo e OK. A quantidade sugerida de compra volta ao dobro do estoque mínimo: ex.: mínimo 2 e estoque 1, comprar 3.
 - Saída maior que o estoque pede confirmação e baixa até zerar, nunca fica negativo. Editar o estoque no cadastro registra ajuste no histórico da peça.
-- A baixa automática na conclusão acontece uma vez por peça em cada ordem e só para linha de Materiais no formato código;quantidade de peça cadastrada. Salvar ou concluir a mesma ordem várias vezes, ou reabrir e concluir de novo, não baixa de novo: a ordem guarda as peças já baixadas e o app confere as saídas já ligadas à OM no histórico, inclusive saída manual. Se a quantidade necessária mudar depois da baixa, só a diferença é baixada ou devolvida, nunca o total outra vez. Se recusar, faça a baixa manual em Sobressalentes, no ícone de movimentar. Texto livre em Materiais não baixa nada.
+- A baixa automática na conclusão acontece uma vez por peça em cada ordem: vale para item vinculado como **Requisição de estoque** e para linha de Materiais no formato código;quantidade de sobressalente cadastrado. **Pedido de compra nunca baixa estoque**, item só de catálogo não baixa, e código já vinculado na ordem não entra de novo pelo texto de Materiais (sem baixa duplicada). Salvar ou concluir a mesma ordem várias vezes, ou reabrir e concluir de novo, não baixa de novo: a ordem guarda as peças já baixadas e o app confere as saídas já ligadas à OM no histórico, inclusive saída manual. Se a quantidade necessária mudar depois da baixa, só a diferença é baixada ou devolvida, nunca o total outra vez. Se recusar, faça a baixa manual em Sobressalentes, no ícone de movimentar. Texto livre em Materiais não baixa nada.
 - Saída manual ligada a uma OM que já baixou a peça pede confirmação antes de registrar outra, para não duplicar.
 - Errou uma movimentação (ex.: saída duplicada)? No histórico da peça, clique no botão de estornar da linha: o estoque é devolvido, a movimentação original continua no histórico marcada como estornada e entra uma linha de estorno. Não apague a peça nem edite o estoque na mão para corrigir.
-- Sobressalentes e movimentações entram no backup completo e chamam o aviso de dados novos.
+- Itens do sistema (com narrativa e marca), sobressalentes, movimentações e itens vinculados nas ordens entram no backup completo/restauração e chamam o aviso de dados novos. Na planilha de importação/exportação continua **uma aba só** (Sobressalentes), ganhando as colunas **Narrativa completa**, **Sobressalente (sim/não)** e **Marca/Fabricante**; quem não é sobressalente deixa estoque/mínimo/local vazios. Planilha antiga, sem essas colunas, continua importando (item entra como sobressalente). A exportação traz todos os itens com narrativa e sim/não.
 
 ### Cuidados
 

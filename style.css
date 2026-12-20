@@ -1780,7 +1780,7 @@ select.form-control option{background:#0b1220;color:#f8fafc}
 @media(max-width:800px){.om-check-meta{display:none}}
 
 /* ===== Sobressalentes / estoque: layout preto, alerta âmbar/vermelho ===== */
-#page-sobressalentes{background:#000;color:#f1f5f9;border-radius:16px;padding:20px}
+#page-sobressalentes,#page-itens-sistema{background:#000;color:#f1f5f9;border-radius:16px;padding:20px}
 #page-sobressalentes .om-stat,#page-sobressalentes .om-form{background:#111827;border-color:#334155}
 #page-sobressalentes .form-section{background:#000!important;border:1px solid #263449;color:#e5e7eb}
 #page-sobressalentes .table{--bs-table-bg:#000;--bs-table-color:#e5e7eb;--bs-table-border-color:#263449;--bs-table-hover-bg:#1e293b;--bs-table-hover-color:#f8fafc;background:#000;color:#e5e7eb;margin:0}
@@ -1794,6 +1794,19 @@ select.form-control option{background:#0b1220;color:#f8fafc}
 #page-sobressalentes .form-control{background:#0b1220!important;border:1px solid #334155;color:#f8fafc!important}
 #page-sobressalentes .form-control::placeholder{color:#64748b}
 #page-sobressalentes .om-filtros{display:grid;grid-template-columns:2fr 1fr;gap:12px;margin-bottom:18px}
+#page-itens-sistema{background:#000;color:#f1f5f9;border-radius:16px;padding:20px}
+#page-itens-sistema .om-stat,#page-itens-sistema .om-form{background:#111827;border-color:#334155}
+#page-itens-sistema .form-section{background:#000!important;border:1px solid #263449;color:#e5e7eb}
+#page-itens-sistema .table{--bs-table-bg:#000;--bs-table-color:#e5e7eb;--bs-table-border-color:#263449;--bs-table-hover-bg:#1e293b;--bs-table-hover-color:#f8fafc;background:#000;color:#e5e7eb;margin:0}
+#page-itens-sistema .table>:not(caption)>*>*{background-color:#000;color:#e5e7eb;border-color:#263449;box-shadow:none}
+#page-itens-sistema .table thead th{background:#0b1220;color:#93c5fd;border-color:#334155;white-space:nowrap}
+#page-itens-sistema .table tbody tr:hover>*{background-color:#1e293b;color:#f8fafc}
+#page-itens-sistema .table td{border-color:#263449;vertical-align:middle}
+#page-itens-sistema .text-muted,#page-itens-sistema .om-empty{color:#94a3b8!important}
+#page-itens-sistema .form-control{background:#0b1220!important;border:1px solid #334155;color:#f8fafc!important}
+#page-itens-sistema .form-control::placeholder{color:#64748b}
+#page-itens-sistema .om-filtros{display:grid;grid-template-columns:2fr 1fr;gap:12px;margin-bottom:18px}
+
 .sb-status{font-weight:700;padding:2px 9px;border-radius:999px;font-size:.8rem;white-space:nowrap}
 .sb-status.ok{background:rgba(34,197,94,.13);color:#86efac;border:1px solid rgba(34,197,94,.4)}
 .sb-status.abaixo,.sb-status.nomínimo{background:rgba(245,158,11,.14);color:#fcd34d;border:1px solid rgba(245,158,11,.45)}
@@ -1805,7 +1818,7 @@ select.form-control option{background:#0b1220;color:#f8fafc}
 .sb-mov.entrada{background:rgba(34,197,94,.13);color:#86efac;border:1px solid rgba(34,197,94,.4)}
 .sb-mov.saida{background:rgba(239,68,68,.16);color:#fca5a5;border:1px solid rgba(239,68,68,.45)}
 .sb-mov.ajuste{background:#1e293b;color:#94a3b8;border:1px solid #475569}
-@media(max-width:800px){#page-sobressalentes{padding:14px}#page-sobressalentes .om-filtros{grid-template-columns:1fr}}
+@media(max-width:800px){#page-sobressalentes,#page-itens-sistema{padding:14px}#page-sobressalentes .om-filtros,#page-itens-sistema .om-filtros{grid-template-columns:1fr}}
 .sb-mov.estorno{background:rgba(59,130,246,.15);color:#93c5fd;border:1px solid rgba(59,130,246,.45)}
 .sb-estornada{color:#f59e0b;font-weight:700}
 
@@ -1929,3 +1942,19 @@ select.form-control option{background:#0b1220;color:#f8fafc}
 .om-anexo-meta{color:#94a3b8;font-size:.78rem;overflow-wrap:anywhere}
 .om-anexo-acoes{display:flex;gap:8px;flex-wrap:wrap;margin-top:auto}
 .om-anexos-lista-cont{color:#93c5fd;font-weight:700;font-size:.8rem}
+
+/* Itens vinculados na ordem (requisicao de estoque / pedido de compra) */
+.om-itens{background:#0b1220;border:1px solid #263449;border-radius:12px;padding:14px;margin-bottom:13px}
+.om-itens-hint{color:#94a3b8;font-size:.88rem;margin:2px 0 12px}
+.om-itens-add{display:flex;gap:8px;flex-wrap:wrap}
+.om-itens-add .form-control{margin-bottom:0!important;background:#111827;color:#e5e7eb;border-color:#334155}
+.om-itens-add .om-item-codigo{flex:2 1 220px}
+.om-itens-add .om-item-qtd{flex:0 1 110px}
+.om-itens-add .om-item-tipo{flex:1 1 210px}
+.om-itens-lista{margin-top:12px;display:grid;gap:8px}
+.om-item-vinculado{display:flex;gap:10px;align-items:flex-start;background:#111827;border:1px solid #263449;border-radius:10px;padding:10px 12px}
+.om-item-vinculado .om-item-info{flex:1;min-width:0}
+.om-item-vinculado .om-item-narrativa{color:#cbd5e1;font-size:.88rem;margin-top:3px;white-space:pre-wrap}
+.om-item-tipo-badge{font-weight:700;padding:2px 9px;border-radius:999px;font-size:.78rem;white-space:nowrap}
+.om-item-tipo-badge.estoque{background:rgba(34,197,94,.13);color:#86efac;border:1px solid rgba(34,197,94,.4)}
+.om-item-tipo-badge.compra{background:rgba(245,158,11,.14);color:#fcd34d;border:1px solid rgba(245,158,11,.45)}
