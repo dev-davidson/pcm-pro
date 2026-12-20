@@ -1725,7 +1725,7 @@ select.form-control option{background:#0b1220;color:#f8fafc}
 .pg-ordem-meta{display:flex;flex-wrap:wrap;gap:4px 10px;color:#94a3b8;font-size:.8rem;margin-top:6px}
 .pg-vencida-txt{color:#fca5a5!important;font-weight:800}
 .pg-ordem-acoes{display:flex;gap:6px;align-items:center;margin-top:8px}
-.pg-ordem-acoes .pg-data{flex:1;min-width:0;padding:4px 6px;font-size:.85rem}
+.pg-ordem-acoes .pg-data,.pg-ordem-acoes .mascara-data-programacao{flex:1;min-width:0;padding:4px 6px;font-size:.85rem}
 @media(max-width:1100px){.pg-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:800px){#page-programacao{padding:14px}.pg-filtros .form-control{width:100%}}
 
@@ -2014,3 +2014,7 @@ select.form-control option{background:#0b1220;color:#f8fafc}
 .tec-status.inativo{background:#1e293b;color:#94a3b8;border:1px solid #475569}
 .pg-sugestao-tecnicos{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;color:#94a3b8;font-size:.88rem}
 @media(max-width:800px){#page-tecnicos{padding:14px}#page-tecnicos .om-filtros{grid-template-columns:1fr}}
+
+/* Máscara de data DD/MM/AAAA: campo visível digitável (o original ISO fica oculto) */
+.mascara-data{font-variant-numeric:tabular-nums;letter-spacing:.02em}
+.pg-ordem-acoes .mascara-data-programacao{flex:1;min-width:0;padding:4px 6px;font-size:.85rem}
