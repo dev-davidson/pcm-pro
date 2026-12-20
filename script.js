@@ -1388,7 +1388,7 @@ function renderizarEquipamentos(){
     <td>${escapeHtml(e.area || '—')}</td>
     <td><span class="eq-criticidade ${escapeHtml(e.criticidade || 'Média')}">${escapeHtml(e.criticidade || 'Média')}</span></td>
     <td>${ordensPorEq.get(e.id) || 0}</td>
-    <td><button class="om-icon-btn" title="Histórico de ordens" onclick="abrirEquipamento('${e.id}')"><i class="fas fa-history"></i></button><button class="om-icon-btn" title="Editar" onclick="novoEquipamento('${e.id}')"><i class="fas fa-edit"></i></button><button class="om-icon-btn" title="Excluir" onclick="excluirEquipamento('${e.id}')"><i class="fas fa-trash"></i></button></td>
+    <td><button class="om-icon-btn" title="Visualização rápida" onclick="verEquipamentoRapido('${e.id}')"><i class="fas fa-eye"></i></button><button class="om-icon-btn" title="Histórico de ordens" onclick="abrirEquipamento('${e.id}')"><i class="fas fa-history"></i></button><button class="om-icon-btn" title="Editar" onclick="novoEquipamento('${e.id}')"><i class="fas fa-edit"></i></button><button class="om-icon-btn" title="Excluir" onclick="excluirEquipamento('${e.id}')"><i class="fas fa-trash"></i></button></td>
   </tr>`).join('');
 }
 function novoEquipamento(id=null){
@@ -1608,7 +1608,7 @@ function renderizarPlanos(){
     <td><strong>${escapeHtml(dataBRPlano(st.proxima))}</strong>${aberta?`<br><small class="text-muted">Ordem ${escapeHtml(aberta.numero||'')} aberta</small>`:''}</td>
     <td><span class="pl-status ${st.classe}">${escapeHtml(st.rotulo)}</span></td>
     <td>${Number(p.hhPrevista||0)?escapeHtml(formatarHorasMinutos(Number(p.hhPrevista)*60)):'—'}</td>
-    <td><button class="om-icon-btn" title="Gerar ordem preventiva" onclick="gerarOrdemDoPlano('${p.id}')"><i class="fas fa-clipboard-list"></i></button><button class="om-icon-btn" title="Editar" onclick="novoPlano('${p.id}')"><i class="fas fa-edit"></i></button><button class="om-icon-btn" title="Excluir" onclick="excluirPlano('${p.id}')"><i class="fas fa-trash"></i></button></td>
+    <td><button class="om-icon-btn" title="Visualização rápida" onclick="verPlanoRapido('${p.id}')"><i class="fas fa-eye"></i></button><button class="om-icon-btn" title="Gerar ordem preventiva" onclick="gerarOrdemDoPlano('${p.id}')"><i class="fas fa-clipboard-list"></i></button><button class="om-icon-btn" title="Editar" onclick="novoPlano('${p.id}')"><i class="fas fa-edit"></i></button><button class="om-icon-btn" title="Excluir" onclick="excluirPlano('${p.id}')"><i class="fas fa-trash"></i></button></td>
   </tr>`;}).join('');
 }
 function novoPlano(id=null){
@@ -2009,6 +2009,217 @@ function verNarrativaItem(id,origem='itens'){
   document.body.style.overflow='hidden';
   document.addEventListener('keydown',teclaDetalheItem);
   modal.querySelector('.item-detalhe-fechar')?.focus({preventScroll:true});
+}
+// ===== Visualizacao rapida em janela suspensa (ordens, planos, analises,
+// equipamentos) — mesmo padrao aprovado em Itens do sistema/Sobressalentes:
+// modal sobre a lista, X / clique fora / Esc fecham, rolagem interna e a
+// posicao/foco da lista sao restaurados ao fechar.
+let visualizacaoRapidaEstado=null;
+function fecharVisualizacaoRapida(){
+  const modal=document.getElementById('visualizacao-rapida-modal');
+  if(modal)modal.remove();
+  document.removeEventListener('keydown',teclaVisualizacaoRapida);
+  if(visualizacaoRapidaEstado){
+    document.body.style.overflow=visualizacaoRapidaEstado.overflowAnterior||'';
+    const {scrollX,scrollY,elementoAnterior}=visualizacaoRapidaEstado;
+    visualizacaoRapidaEstado=null;
+    window.scrollTo(scrollX,scrollY);
+    if(elementoAnterior&&document.contains(elementoAnterior)&&typeof elementoAnterior.focus==='function')elementoAnterior.focus({preventScroll:true});
+  }
+}
+function teclaVisualizacaoRapida(event){
+  if(event.key==='Escape')fecharVisualizacaoRapida();
+}
+function abrirVisualizacaoRapida(titulo,icone,corpoHTML,editarHTML){
+  fecharVisualizacaoRapida();
+  visualizacaoRapidaEstado={
+    overflowAnterior:document.body.style.overflow||'',
+    scrollX:window.scrollX||0,
+    scrollY:window.scrollY||0,
+    elementoAnterior:document.activeElement||null
+  };
+  const modal=document.createElement('div');
+  modal.id='visualizacao-rapida-modal';
+  modal.className='item-detalhe-modal';
+  modal.setAttribute('role','dialog');
+  modal.setAttribute('aria-modal','true');
+  modal.setAttribute('aria-labelledby','visualizacao-rapida-titulo');
+  modal.innerHTML=`<section class="item-detalhe-janela">
+    <div class="item-detalhe-topo">
+      <h3 id="visualizacao-rapida-titulo"><i class="fas ${icone}"></i> ${titulo}</h3>
+      <span class="item-detalhe-acoes">${editarHTML||''}
+      <button type="button" class="item-detalhe-fechar" aria-label="Fechar visualização rápida" title="Fechar" onclick="fecharVisualizacaoRapida()"><i class="fas fa-times"></i></button></span>
+    </div>
+    <div class="item-detalhe-corpo">${corpoHTML}</div>
+  </section>`;
+  modal.addEventListener('click',event=>{if(event.target===modal)fecharVisualizacaoRapida();});
+  document.body.appendChild(modal);
+  document.body.style.overflow='hidden';
+  document.addEventListener('keydown',teclaVisualizacaoRapida);
+  modal.querySelector('.item-detalhe-fechar')?.focus({preventScroll:true});
+}
+function vrBotaoEditar(tipo,id){
+  return `<button type="button" class="btn btn-sm btn-outline-light" onclick="editarDaVisualizacaoRapida('${tipo}','${id}')"><i class="fas fa-edit"></i> Editar</button>`;
+}
+function editarDaVisualizacaoRapida(tipo,id){
+  fecharVisualizacaoRapida();
+  if(tipo==='ordem')novaOrdemManutencao(id);
+  else if(tipo==='plano')novoPlano(id);
+  else if(tipo==='equipamento')novoEquipamento(id);
+  else if(tipo==='analise'){const a=lerAnalises().find(x=>x.id===id);if(a)novaAnalise(a.tipo,a.id);}
+}
+function vrGrade(campos){
+  // campos: [[rotulo, valorHTML], ...] — valor ja escapado/formatado.
+  return `<div class="vr-grade">${campos.map(([rotulo,valor])=>`<div class="vr-campo"><span>${escapeHtml(rotulo)}</span><strong>${valor}</strong></div>`).join('')}</div>`;
+}
+function vrTexto(v){ const t=String(v??'').trim(); return t?escapeHtml(t):'—'; }
+function vrSecao(titulo,conteudoHTML){
+  return conteudoHTML?`<h4 class="vr-secao-titulo">${escapeHtml(titulo)}</h4><div class="vr-secao">${conteudoHTML}</div>`:'';
+}
+function vrLista(linhas){
+  const itens=(linhas||[]).map(x=>String(x??'').trim()).filter(Boolean);
+  return itens.length?`<ul class="vr-lista">${itens.map(x=>`<li>${escapeHtml(x)}</li>`).join('')}</ul>`:'';
+}
+function vrData(v){
+  if(!v)return '—';
+  const texto=String(v);
+  if(texto.includes('T')){const d=new Date(texto);return Number.isNaN(d.getTime())?escapeHtml(texto):escapeHtml(d.toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'}));}
+  return escapeHtml(dataBRPlano(texto));
+}
+function verOrdemRapido(id){
+  const o=lerOrdens().find(x=>x.id===id);
+  if(!o)return;
+  const eq=progEquipeOrdem(o);
+  const ck=checklistProgresso(o);
+  const itens=itensVinculadosOrdem(o);
+  const anexos=anexosOrdem(o);
+  const corpo=`
+    ${vrGrade([
+      ['Número interno',vrTexto(o.numero)],
+      ['Número externo (TOTVS)',vrTexto(o.numeroExterno)],
+      ['Equipamento / TAG',vrTexto(o.equipamento)],
+      ['Setor / área',vrTexto(o.setor)],
+      ['Equipe',`<span class="pl-equipe ${escapeHtml(eq)}">${escapeHtml(eq)}</span>`],
+      ['Responsável',vrTexto(o.responsavel)],
+      ['Tipo',vrTexto(o.tipo)],
+      ['Prioridade',vrTexto(o.prioridade)],
+      ['Status',`<span class="om-status" data-status="${escapeHtml(o.status||'')}">${vrTexto(o.status)}</span>`],
+      ['Solicitante',vrTexto(o.solicitante)],
+      ['Abertura',vrData(o.dataAbertura)],
+      ['Data prevista',vrData(o.dataPrevista)+(ordemVencida(o,dataLocalISO())?` <span class="om-atraso">(${diasAtrasoOrdem(o,dataLocalISO())} dia${diasAtrasoOrdem(o,dataLocalISO())===1?'':'s'} de atraso)</span>`:'')],
+      ['Início',vrData(o.dataHoraInicio)],
+      ['Término',vrData(o.dataHoraFim)],
+      ['HH prevista (serviço)',escapeHtml(formatarHorasMinutos((Number(o.hhPrevista)||0)*60))],
+      ['Técnicos',escapeHtml(qtdTecnicosOrdem(o))],
+      ['HH total prevista',escapeHtml(formatarHorasMinutos(hhTotalOrdem(o)*60))],
+      ['HH realizada',Number(o.hhRealizada)>0?escapeHtml(formatarHorasMinutos(Number(o.hhRealizada)*60)):'—'],
+      ['Checklist',ck.total?`${ck.feitas} de ${ck.total} tarefas (${ck.pct}%)`:'Sem tarefas'],
+      ['Anexos',anexos.length?`${anexos.length} anexo${anexos.length>1?'s':''}`:'Nenhum']
+    ])}
+    ${vrSecao('Descrição do serviço',o.descricao?`<p class="vr-texto">${escapeHtml(descricaoSemChecklist(o.descricao)||o.descricao)}</p>`:'')}
+    ${vrSecao('Falha / necessidade',o.falha?`<p class="vr-texto">${escapeHtml(o.falha)}</p>`:'')}
+    ${vrSecao('Checklist',vrLista(checklistOrdem(o).map(i=>`${i.feito?'☑':'☐'} ${i.texto}${checklistMetaTexto(i)?' — '+checklistMetaTexto(i):''}`)))}
+    ${vrSecao('Itens do sistema vinculados',itens.length?`<ul class="vr-lista">${itens.map(i=>`<li><strong>${escapeHtml(i.codigo)}</strong> — ${escapeHtml(i.descricao||'')} · ${escapeHtml(rotuloTipoVinculo(i.tipo))} · ${escapeHtml(fmtQtdEstoque(i.quantidade))} ${escapeHtml(i.unidade||'un')}</li>`).join('')}</ul>`:'')}
+    ${vrSecao('Materiais / recursos',o.materiais?`<p class="vr-texto">${escapeHtml(o.materiais)}</p>`:'')}
+    ${vrSecao('Anexos',anexos.length?vrLista(anexos.map(a=>`${a.legenda||a.nome} (${a.tipo})`)):'')}
+    ${vrSecao('Apontamento / execução',[o.execucao,o.observacaoAtividade].filter(x=>String(x||'').trim()).map(x=>`<p class="vr-texto">${escapeHtml(x)}</p>`).join(''))}
+    ${(o.tecnicoNome||o.assinaturaExecutante)?vrSecao('Executante',`<p class="vr-texto">${escapeHtml([o.tecnicoNome,o.tecnicoChapa?'chapa '+o.tecnicoChapa:'',o.assinaturaExecutante?'assinatura: '+o.assinaturaExecutante:'',o.assinaturaConfirmada?'execução confirmada':''].filter(Boolean).join(' · '))}</p>`):''}`;
+  abrirVisualizacaoRapida(`${escapeHtml(o.numero||'Ordem')}${o.numeroExterno?' · Nº externo: '+escapeHtml(o.numeroExterno):''}`,'fa-clipboard-list',corpo,vrBotaoEditar('ordem',o.id));
+}
+function verPlanoRapido(id){
+  const p=lerPlanos().find(x=>x.id===id);
+  if(!p)return;
+  const st=planoStatus(p);
+  const aberta=st.proxima?ordemAbertaDoPlano(p,dataLocalISO(st.proxima)):null;
+  const tarefas=String(p.tarefas||'').split(/\r?\n/).map(t=>t.trim()).filter(Boolean);
+  const pecas=String(p.pecasNecessarias||'').split(/\r?\n/).map(t=>t.trim()).filter(Boolean);
+  const corpo=`
+    ${vrGrade([
+      ['Código do plano',vrTexto(p.codigo)],
+      ['Equipamento / TAG',vrTexto(p.equipamento)],
+      ['Equipe',`<span class="pl-equipe ${escapeHtml(equipeValidaPlano(p.equipe))}">${escapeHtml(equipeValidaPlano(p.equipe))}</span>`],
+      ['Status',`<span class="pl-status ${st.classe}">${escapeHtml(st.rotulo)}</span>`],
+      ['FT (faixa de tempo)',p.ft?`${escapeHtml(p.ft)} dias`:'—'],
+      ['Última manutenção',vrData(p.ultimaData)],
+      ['Próxima manutenção',escapeHtml(dataBRPlano(st.proxima))],
+      ['HH prevista',Number(p.hhPrevista)>0?escapeHtml(formatarHorasMinutos(Number(p.hhPrevista)*60)):'—'],
+      ['Ordem aberta',aberta?escapeHtml(aberta.numero||'Sim'):'Nenhuma para a próxima data']
+    ])}
+    ${vrSecao('Descrição do serviço',p.descricao?`<p class="vr-texto">${escapeHtml(p.descricao)}</p>`:'')}
+    ${vrSecao('Tarefas / checklist',vrLista(tarefas))}
+    ${vrSecao('Peças necessárias',vrLista(pecas))}`;
+  abrirVisualizacaoRapida(`${escapeHtml(p.codigo||'Plano')}${p.descricao?' — '+escapeHtml(p.descricao):''}`,'fa-calendar-check',corpo,vrBotaoEditar('plano',p.id));
+}
+function vrResumoAnalise(a){
+  const d=a.dados||{};
+  if(a.tipo==='5porques'){
+    const corr=(d.corretivas||[]).map(anNormalizarCorretiva).filter(c=>c.acao.trim());
+    const prev=(d.preventivas||[]).filter(x=>String(x?.acao||'').trim());
+    return [
+      vrSecao('Fato',d.fato?`<p class="vr-texto">${escapeHtml(d.fato)}</p>`:''),
+      vrSecao('Descrição da ocorrência',d.descricao?`<p class="vr-texto">${escapeHtml(d.descricao)}</p>`:''),
+      vrGrade([['Componente que falhou',vrTexto(d.componente)],['Causa (ranking)',vrTexto(d.causa)],['Causa raiz',vrTexto(d.causaRaiz)]]),
+      vrSecao('Porquês',vrLista((d.porques||[]).map((q,i)=>String(q||'').trim()?`${i+1}. ${q}`:''))),
+      vrSecao(`Corretivas (${corr.length})`,vrLista(corr.map(c=>`${c.acao}${c.responsavel?' — '+c.responsavel:''}${c.data?' · '+dataBRPlano(c.data):''}`))),
+      vrSecao(`Preventivas (${prev.length})`,vrLista(prev.map(x=>`${x.acao}${x.responsavel?' — '+x.responsavel:''}${x.prazo?' · prazo '+dataBRPlano(x.prazo):''}`)))
+    ].join('');
+  }
+  if(a.tipo==='ishikawa'){
+    return [
+      vrSecao('Problema',d.problema?`<p class="vr-texto">${escapeHtml(d.problema)}</p>`:''),
+      ...AN_6M.map(([chave,rotulo])=>vrSecao(rotulo,vrLista(d[chave]||[]))),
+      vrSecao('Conclusão / causa mais provável',d.conclusao?`<p class="vr-texto">${escapeHtml(d.conclusao)}</p>`:'')
+    ].join('');
+  }
+  if(a.tipo==='5w2h'){
+    const acoes=(d.acoes||[]).filter(x=>String(x?.oque||'').trim());
+    return vrSecao(`Ações 5W2H (${acoes.length})`,acoes.length?`<ul class="vr-lista">${acoes.map(x=>`<li><strong>${escapeHtml(x.oque)}</strong>${[x.quem?'quem: '+x.quem:'',x.quando?'quando: '+dataBRPlano(x.quando):'',x.onde?'onde: '+x.onde:'',x.quanto?'quanto: '+x.quanto:''].filter(Boolean).length?' — '+escapeHtml([x.quem?'quem: '+x.quem:'',x.quando?'quando: '+dataBRPlano(x.quando):'',x.onde?'onde: '+x.onde:'',x.quanto?'quanto: '+x.quanto:''].filter(Boolean).join(' · ')):''}${x.porque?`<br><small>Por quê: ${escapeHtml(x.porque)}</small>`:''}${x.como?`<br><small>Como: ${escapeHtml(x.como)}</small>`:''}</li>`).join('')}</ul>`:'<p class="vr-texto">Sem ações preenchidas.</p>');
+  }
+  return [
+    vrSecao('Problema / objetivo',d.problema?`<p class="vr-texto">${escapeHtml(d.problema)}</p>`:''),
+    vrSecao('P — Planejar',d.planejar?`<p class="vr-texto">${escapeHtml(d.planejar)}</p>`:''),
+    vrSecao('D — Executar',d.executar?`<p class="vr-texto">${escapeHtml(d.executar)}</p>`:''),
+    vrSecao('C — Verificar',d.verificar?`<p class="vr-texto">${escapeHtml(d.verificar)}</p>`:''),
+    vrSecao('A — Agir',d.agir?`<p class="vr-texto">${escapeHtml(d.agir)}</p>`:''),
+    vrSecao('Resultado / conclusão',d.resultado?`<p class="vr-texto">${escapeHtml(d.resultado)}</p>`:'')
+  ].join('');
+}
+function verAnaliseRapido(id){
+  const a=lerAnalises().find(x=>x.id===id);
+  if(!a)return;
+  const ordem=[a.ordemNumero,a.ordemExterno?'Nº externo: '+a.ordemExterno:''].filter(Boolean).join(' · ');
+  const corpo=`
+    ${vrGrade([
+      ['Tipo',escapeHtml(AN_TIPOS[a.tipo]||a.tipo||'—')],
+      ['Status',`<span class="an-status ${anStatusClasse(a.status)}">${vrTexto(a.status||'Aberta')}</span>`],
+      ['Equipamento / TAG',vrTexto(a.equipamento)],
+      ['Ordem ligada',vrTexto(ordem)],
+      ['Data',vrData(a.data)],
+      ['Responsável',vrTexto(a.responsavel)]
+    ])}
+    ${vrResumoAnalise(a)}
+    ${vrSecao('Observações',a.observacoes?`<p class="vr-texto">${escapeHtml(a.observacoes)}</p>`:'')}`;
+  abrirVisualizacaoRapida(escapeHtml(a.titulo||'(sem título)'),'fa-search-plus',corpo,vrBotaoEditar('analise',a.id));
+}
+function verEquipamentoRapido(id){
+  const e=lerEquipamentos().find(x=>x.id===id);
+  if(!e)return;
+  const ordens=ordensDoEquipamento(e);
+  const abertas=ordens.filter(o=>!['Concluída','Encerrada','Cancelada'].includes(o.status)).length;
+  const corpo=`
+    ${vrGrade([
+      ['Tag / código',vrTexto(e.tag)],
+      ['Nome / descrição',vrTexto(e.nome)],
+      ['Área / local',vrTexto(e.area)],
+      ['Criticidade',`<span class="eq-criticidade ${escapeHtml(e.criticidade||'Média')}">${escapeHtml(e.criticidade||'Média')}</span>`],
+      ['Fabricante / modelo',vrTexto(e.fabricanteModelo)],
+      ['Ano',vrTexto(e.ano)],
+      ['Ordens no histórico',escapeHtml(ordens.length)],
+      ['Ordens abertas',escapeHtml(abertas)]
+    ])}
+    ${vrSecao('Observações',e.observacoes?`<p class="vr-texto">${escapeHtml(e.observacoes)}</p>`:'')}
+    ${ordens.length?vrSecao('Ordens recentes',`<ul class="vr-lista">${ordens.slice().sort((a,b)=>String(b.dataAbertura||'').localeCompare(String(a.dataAbertura||''))).slice(0,5).map(o=>`<li><strong>${escapeHtml(o.numero||'—')}</strong>${o.numeroExterno?' · Nº externo: '+escapeHtml(o.numeroExterno):''} — ${escapeHtml(o.descricao||o.tipo||'')} · ${escapeHtml(o.status||'')}</li>`).join('')}</ul>`):''}`;
+  abrirVisualizacaoRapida(`${escapeHtml(e.tag||'Equipamento')}${e.nome?' — '+escapeHtml(e.nome):''}`,'fa-industry',corpo,vrBotaoEditar('equipamento',e.id));
 }
 // Menu Sobressalentes (dropdown, mesmo padrao do menu Ferramentas)
 function definirMenuSobressalentes(aberto){
@@ -2978,7 +3189,7 @@ function renderizarOrdens(){
  if(vencimento==='vencidas')filtradas=filtradas.slice().sort((a,b)=>String(a.dataPrevista).localeCompare(String(b.dataPrevista)));
  atualizarAlertaVencidas();
  const tbody=document.getElementById('om-tabela'); if(!filtradas.length){tbody.innerHTML='<tr><td colspan="8" class="om-empty">Nenhuma ordem encontrada para os filtros selecionados.</td></tr>';return;}
- tbody.innerHTML=filtradas.map(o=>{const eq=progEquipeOrdem(o);const q=qtdTecnicosOrdem(o);return `<tr><td><strong>${escapeHtml(o.numero)}</strong>${o.numeroExterno?`<br><small class="text-muted">Nº externo: ${escapeHtml(o.numeroExterno)}</small>`:''}<br><small class="text-muted">${escapeHtml(o.dataAbertura||'')}</small></td><td>${escapeHtml(o.equipamento)}<br><small class="text-muted">${escapeHtml(o.setor||'')}</small></td><td><span class="pl-equipe ${escapeHtml(eq)}">${escapeHtml(eq)}</span>${o.responsavel&&normalizarTextoEq(o.responsavel)!==normalizarTextoEq(eq)?`<br><small class="text-muted">${escapeHtml(o.responsavel)}</small>`:''}</td><td>${escapeHtml(o.tipo)}<br><span class="om-prioridade ${escapeHtml(o.prioridade)}">${escapeHtml(o.prioridade)}</span></td><td>${escapeHtml(o.dataPrevista||'—')}</td><td><span class="om-status" data-status="${escapeHtml(o.status)}">${escapeHtml(o.status)}</span>${anexosOrdem(o).length?`<br><span class="om-anexos-lista-cont" title="Anexos da ordem (fotos/desenhos)">📎 ${anexosOrdem(o).length} anexo${anexosOrdem(o).length>1?'s':''}</span>`:''}${(()=>{const ck=checklistProgresso(o);return ck.total?`<br><span class="om-check-progresso-lista" title="Checklist: ${ck.feitas} de ${ck.total} tarefas feitas">☑ ${ck.feitas}/${ck.total}</span><span class="om-check-mini"><span style="width:${ck.pct}%"></span></span>`:'';})()}</td><td><strong>${fmtHHDecimal(hhTotalOrdem(o))} HH</strong><br><small class="text-muted">${fmtHHDecimal(o.hhPrevista)}h x ${q} téc.</small></td><td><button class="om-icon-btn" title="Editar" onclick="novaOrdemManutencao('${o.id}')"><i class="fas fa-edit"></i></button><button class="om-icon-btn" title="Visualizar ordem" onclick="visualizarOrdem('${o.id}')"><i class="fas fa-eye"></i></button><button class="om-icon-btn" title="Baixar ordem (PDF)" onclick="baixarOrdem('${o.id}')"><i class="fas fa-download"></i></button><button class="om-icon-btn" title="Excluir" onclick="excluirOrdem('${o.id}')"><i class="fas fa-trash"></i></button></td></tr>`;}).join('');
+ tbody.innerHTML=filtradas.map(o=>{const eq=progEquipeOrdem(o);const q=qtdTecnicosOrdem(o);return `<tr><td><strong>${escapeHtml(o.numero)}</strong>${o.numeroExterno?`<br><small class="text-muted">Nº externo: ${escapeHtml(o.numeroExterno)}</small>`:''}<br><small class="text-muted">${escapeHtml(o.dataAbertura||'')}</small></td><td>${escapeHtml(o.equipamento)}<br><small class="text-muted">${escapeHtml(o.setor||'')}</small></td><td><span class="pl-equipe ${escapeHtml(eq)}">${escapeHtml(eq)}</span>${o.responsavel&&normalizarTextoEq(o.responsavel)!==normalizarTextoEq(eq)?`<br><small class="text-muted">${escapeHtml(o.responsavel)}</small>`:''}</td><td>${escapeHtml(o.tipo)}<br><span class="om-prioridade ${escapeHtml(o.prioridade)}">${escapeHtml(o.prioridade)}</span></td><td>${escapeHtml(o.dataPrevista||'—')}</td><td><span class="om-status" data-status="${escapeHtml(o.status)}">${escapeHtml(o.status)}</span>${anexosOrdem(o).length?`<br><span class="om-anexos-lista-cont" title="Anexos da ordem (fotos/desenhos)">📎 ${anexosOrdem(o).length} anexo${anexosOrdem(o).length>1?'s':''}</span>`:''}${(()=>{const ck=checklistProgresso(o);return ck.total?`<br><span class="om-check-progresso-lista" title="Checklist: ${ck.feitas} de ${ck.total} tarefas feitas">☑ ${ck.feitas}/${ck.total}</span><span class="om-check-mini"><span style="width:${ck.pct}%"></span></span>`:'';})()}</td><td><strong>${fmtHHDecimal(hhTotalOrdem(o))} HH</strong><br><small class="text-muted">${fmtHHDecimal(o.hhPrevista)}h x ${q} téc.</small></td><td><button class="om-icon-btn" title="Visualização rápida" onclick="verOrdemRapido('${o.id}')"><i class="fas fa-bolt"></i></button><button class="om-icon-btn" title="Editar" onclick="novaOrdemManutencao('${o.id}')"><i class="fas fa-edit"></i></button><button class="om-icon-btn" title="Visualizar ordem" onclick="visualizarOrdem('${o.id}')"><i class="fas fa-eye"></i></button><button class="om-icon-btn" title="Baixar ordem (PDF)" onclick="baixarOrdem('${o.id}')"><i class="fas fa-download"></i></button><button class="om-icon-btn" title="Excluir" onclick="excluirOrdem('${o.id}')"><i class="fas fa-trash"></i></button></td></tr>`;}).join('');
 }
 function excluirOrdem(id){if(!confirm('Excluir esta ordem de manutenção?'))return;const nova=lerOrdens().filter(o=>o.id!==id);if(salvarOrdens(nova))renderizarOrdens();}
 function folhaOrdemHTML(o){
@@ -4791,7 +5002,7 @@ function renderizarAnalises(){
     <td>${escapeHtml(a.equipamento||'—')}${a.ordemNumero||a.ordemExterno?`<br><small class="text-muted">${escapeHtml([a.ordemNumero,a.ordemExterno?'Nº externo: '+a.ordemExterno:''].filter(Boolean).join(' · '))}</small>`:''}</td>
     <td>${escapeHtml(anDataBR(a.data))}</td>
     <td><span class="an-status ${anStatusClasse(a.status)}">${escapeHtml(a.status||'Aberta')}</span></td>
-    <td><button class="om-icon-btn" title="Baixar Word para o gestor" onclick="baixarAnaliseWord('${a.id}')"><i class="fas fa-file-word"></i></button><button class="om-icon-btn" title="Editar" onclick="novaAnalise('${a.tipo}','${a.id}')"><i class="fas fa-edit"></i></button><button class="om-icon-btn" title="Excluir" onclick="excluirAnalise('${a.id}')"><i class="fas fa-trash"></i></button></td></tr>`).join('');
+    <td><button class="om-icon-btn" title="Visualização rápida" onclick="verAnaliseRapido('${a.id}')"><i class="fas fa-eye"></i></button><button class="om-icon-btn" title="Baixar Word para o gestor" onclick="baixarAnaliseWord('${a.id}')"><i class="fas fa-file-word"></i></button><button class="om-icon-btn" title="Editar" onclick="novaAnalise('${a.tipo}','${a.id}')"><i class="fas fa-edit"></i></button><button class="om-icon-btn" title="Excluir" onclick="excluirAnalise('${a.id}')"><i class="fas fa-trash"></i></button></td></tr>`).join('');
 }
 function renderizarRankingAnalises(lista){
   const area=document.getElementById('an-ranking'); if(!area)return;

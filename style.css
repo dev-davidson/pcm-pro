@@ -1972,3 +1972,17 @@ select.form-control option{background:#0b1220;color:#f8fafc}
 .item-detalhe-corpo h4{color:#f8fafc}
 .item-detalhe-narrativa{white-space:pre-wrap;overflow-wrap:anywhere}
 @media(max-width:640px){.item-detalhe-modal{padding:10px;align-items:flex-end}.item-detalhe-janela{max-height:calc(100dvh - 20px);border-radius:16px 16px 12px 12px}.item-detalhe-topo{padding:16px}.item-detalhe-topo h3{font-size:1.12rem}.item-detalhe-corpo{padding:16px}}
+
+/* Visualizacao rapida (ordens, planos, analises, equipamentos) — reaproveita
+   a janela suspensa do detalhe do item; grade compacta de campos. */
+.vr-grade{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-bottom:6px}
+.vr-campo{background:#111827;border:1px solid #263449;border-radius:12px;padding:10px 12px;min-width:0}
+.vr-campo span{display:block;color:#94a3b8;font-size:.78rem;text-transform:uppercase;letter-spacing:.04em;margin-bottom:3px}
+.vr-campo strong{color:#f8fafc;font-weight:600;overflow-wrap:anywhere}
+.vr-secao-titulo{color:#f8fafc;margin:16px 0 8px;font-size:1.02rem}
+.vr-secao{background:#0b1220;border:1px solid #263449;border-radius:12px;padding:12px 14px}
+.vr-texto{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;color:#e5e7eb}
+.vr-lista{margin:0;padding-left:18px;color:#e5e7eb}
+.vr-lista li{margin:4px 0;overflow-wrap:anywhere}
+.vr-lista small{color:#94a3b8}
+@media(max-width:640px){.vr-grade{grid-template-columns:1fr 1fr;gap:8px}.vr-campo{padding:9px 10px}}
