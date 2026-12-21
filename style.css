@@ -2024,13 +2024,21 @@ select.form-control option{background:#0b1220;color:#f8fafc}
 .mascara-data{font-variant-numeric:tabular-nums;letter-spacing:.02em}
 .pg-ordem-acoes .mascara-data-programacao{flex:1;min-width:0;padding:4px 6px;font-size:.85rem}
 
-/* CONFIGURAÇÕES EM GRADE DE CARDS */
-.config-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
-.config-item{max-width:none;padding:16px;border-radius:14px;min-width:0}
-.config-item h3{font-size:1.05rem;margin-bottom:10px}
-.config-item p{font-size:.92rem;margin-bottom:8px}
-.config-destaque{font-size:1.15rem;color:#fff!important}
+/* CONFIGURAÇÕES EM GRADE DE CARDS — alturas equilibradas por linha */
+.config-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:stretch}
+.config-item{max-width:none;height:100%;padding:18px;border-radius:14px;min-width:0;display:flex;flex-direction:column}
+.config-item h3{font-size:1.05rem;margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid rgba(148,163,184,.18)}
+.config-item p{font-size:.92rem;line-height:1.45;margin-bottom:8px}
+.config-item .btn{padding-top:9px;padding-bottom:9px}
+.config-destaque{font-size:1.2rem;color:#fff!important;margin-bottom:4px}
+.config-rodape{margin-top:auto}
+.config-stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding-top:14px}
+.config-stats>div{background:rgba(15,23,42,.55);border:1px solid rgba(148,163,184,.16);border-radius:10px;padding:12px;text-align:center}
+.config-stats strong{display:block;font-size:1.35rem;color:#fff;line-height:1.1}
+.config-stats span{display:block;margin-top:4px;font-size:.78rem;color:#94a3b8;line-height:1.25}
+.config-nota{margin-bottom:0!important}
 .config-botoes{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px}
-.config-item .imp-passos{font-size:.9rem;margin-bottom:12px}
-@media(min-width:1200px){.config-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.config-item-largo{grid-column:span 2}}
-@media(max-width:760px){.config-grid{grid-template-columns:1fr}.config-item-largo{grid-column:auto}}
+.config-item .imp-passos{font-size:.9rem;line-height:1.45;margin-bottom:14px}
+.config-item .atualizar-app-status{margin-top:8px;min-height:1.2em}
+@media(min-width:1200px){.config-grid{grid-template-columns:.9fr 1.05fr 1.05fr}.config-item-largo{grid-column:span 2}}
+@media(max-width:760px){.config-grid{grid-template-columns:1fr}.config-item-largo{grid-column:auto}.config-item{height:auto}}

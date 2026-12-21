@@ -19,7 +19,7 @@
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
-<link rel="stylesheet" href="style.css?v=20261220n">
+<link rel="stylesheet" href="style.css?v=20261220o">
 </head>
 <body>
 
@@ -2877,13 +2877,15 @@ print(&#x27;CONTEM: Dashboard gerencial com KPIs de manutenção, gráficos anal
 <section class="config-card config-item">
 <h3><i class="fas fa-user-circle"></i> Usuário Atual</h3>
 <p class="config-destaque"><strong id="config-nome-usuario"></strong></p>
-<p>Registros no histórico: <strong id="total-registros">0</strong></p>
-<p>Anotações: <strong id="total-anotacoes">0</strong></p>
+<div class="config-stats config-rodape">
+<div><strong id="total-registros">0</strong><span>Registros no histórico</span></div>
+<div><strong id="total-anotacoes">0</strong><span>Anotações</span></div>
+</div>
 </section>
 <section class="config-card config-item">
 <h3><i class="fas fa-sync-alt"></i> Atualização do app</h3>
 <p>Se o aviso de nova versão não aparecer, busque aqui a versão mais recente. Seus dados não são apagados.</p>
-<button type="button" class="btn btn-outline-light w-100" data-atualizar-app title="Buscar e instalar a versão mais recente do PCM Pro"><i class="fas fa-sync-alt"></i> Atualizar app</button>
+<button type="button" class="btn btn-outline-light w-100 config-rodape" data-atualizar-app title="Buscar e instalar a versão mais recente do PCM Pro"><i class="fas fa-sync-alt"></i> Atualizar app</button>
 <div class="atualizar-app-status" data-atualizar-status aria-live="polite"></div>
 </section>
 <section class="config-card config-item">
@@ -2896,10 +2898,10 @@ print(&#x27;CONTEM: Dashboard gerencial com KPIs de manutenção, gráficos anal
 <option value="15">15 dias</option>
 <option value="0">Desligado</option>
 </select>
-<button onclick="fazerBackupCompleto()" class="btn btn-success w-100">Fazer backup agora</button>
+<p class="text-muted mt-2 config-nota"><small>Inclui equipamentos, planos, ordens, técnicos, sobressalentes/estoque, Programação, anotações, histórico, análises PCM e Mapa 52 Semanas.</small></p><div class="config-rodape" style="padding-top:12px"><button onclick="fazerBackupCompleto()" class="btn btn-success w-100">Fazer backup agora</button>
 <button onclick="document.getElementById('backup-arquivo').click()" class="btn btn-secondary w-100 mt-2">Restaurar backup</button>
 <input type="file" id="backup-arquivo" accept=".json,application/json" class="d-none" onchange="restaurarBackupCompleto(event)">
-<p class="text-muted mt-2"><small>Inclui equipamentos, planos, ordens, técnicos, sobressalentes/estoque, Programação, anotações, histórico, análises PCM e Mapa 52 Semanas.</small></p>
+</div>
 </section>
 <section class="config-card config-item config-item-largo">
 <h3><i class="fas fa-file-excel"></i> Importar e exportar planilha</h3>
@@ -2909,28 +2911,27 @@ print(&#x27;CONTEM: Dashboard gerencial com KPIs de manutenção, gráficos anal
 <li><strong>Subir planilha preenchida</strong> (.xlsx ou .csv), conferir a prévia e confirmar. Antes de gravar, o app baixa o backup completo.</li>
 <li>Revisar em lote: <strong>Exportar planilha com os dados atuais</strong>, revisar no Excel e subir de volta. A exportada não se atualiza sozinha.</li>
 </ol>
-<div class="config-botoes">
+<p class="text-muted mt-2"><small>Importar nunca apaga: atualiza por tag, código + equipamento, código da peça e número externo/interno da ordem. Célula vazia não apaga cadastro.</small></p><div class="config-botoes config-rodape" style="padding-top:12px">
 <button onclick="baixarPlanilhaModelo()" class="btn btn-primary"><i class="fas fa-download"></i> Baixar planilha modelo</button>
 <button onclick="document.getElementById('imp-arquivo').click()" class="btn btn-success"><i class="fas fa-file-import"></i> Subir planilha preenchida</button>
 <button onclick="exportarPlanilhaDadosAtuais()" class="btn btn-warning"><i class="fas fa-file-export"></i> Exportar dados atuais</button>
 </div>
 <input type="file" id="imp-arquivo" accept=".xlsx,.xls,.csv" class="d-none" onchange="impLerArquivo(event)">
-<p class="text-muted mt-2"><small>Importar nunca apaga: atualiza por tag, código + equipamento, código da peça e número externo/interno da ordem. Célula vazia não apaga cadastro.</small></p>
 <div id="imp-previa"></div>
 </section>
 <section class="config-card config-item">
 <h3><i class="fas fa-database"></i> Dados e limpeza</h3>
 <p>Exporte o histórico ou limpe dados quando necessário. Faça backup antes de limpar.</p>
-<button onclick="exportarHistorico()" class="btn btn-primary w-100">Exportar todos os dados</button>
+<div class="config-rodape"><button onclick="exportarHistorico()" class="btn btn-primary w-100">Exportar todos os dados</button>
 <button onclick="atualizarInformacoes()" class="btn btn-danger w-100 mt-2">Limpar todo o histórico</button>
-<button onclick="limparTodasAnotacoes()" class="btn btn-danger w-100 mt-2">Limpar todas as anotações</button>
+<button onclick="limparTodasAnotacoes()" class="btn btn-danger w-100 mt-2">Limpar todas as anotações</button></div>
 </section>
 </div>
 </div>
 </main>
 </div>
 
-<script src="script.js?v=20261220n"></script>
-<script src="pwa.js?v=20261220n"></script>
+<script src="script.js?v=20261220o"></script>
+<script src="pwa.js?v=20261220o"></script>
 </body>
 </html>
