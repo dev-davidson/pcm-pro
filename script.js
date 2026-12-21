@@ -5007,8 +5007,8 @@ function detectarDadosNovos(m){
   }
   return !!m.dadosAlteradosEm&&(!m.ultimoBackup||new Date(m.dadosAlteradosEm).getTime()>=limite);
 }
-function fazerBackupCompleto(){
-  if(!usuarioAtual){alert('Entre no sistema para fazer backup.');return;}
+function fazerBackupCompleto(opcoes){
+  if(!usuarioAtual){alert('Entre no sistema para fazer backup.');return false;}
   const dados={app:'pcm-4.0-dashboard',versao:1,usuario:usuarioAtual,geradoEm:new Date().toISOString(),
     equipamentos:lerEquipamentos(),
     planos:lerPlanos(),
@@ -5026,7 +5026,71 @@ function fazerBackupCompleto(){
   a.href=url;a.download=`backup-pcm-${dataLocalISO()}.json`;a.click();URL.revokeObjectURL(url);
   const m=lerBackupMeta();m.ultimoBackup=new Date().toISOString();delete m.adiarAte;delete m.dadosAlteradosEm;delete m.dadosAlteradosOrigem;salvarBackupMeta(m);
   atualizarBackupUI();
+  if(opcoes&&opcoes.silencioso)return dados;
   alert(`Backup gerado com ${dados.equipamentos.length} equipamentos, ${dados.planos.length} planos, ${dados.ordens.length} ordens (com ${dados.ordens.reduce((t,o)=>t+anexosOrdem(o).length,0)} anexos de foto/desenho), ${dados.sobressalentes.length} itens do sistema (${dados.sobressalentes.filter(ehSobressalente).length} sobressalentes, com narrativa), ${dados.ordens.reduce((t,o)=>t+itensVinculadosOrdem(o).length,0)} itens vinculados nas ordens, ${dados.tecnicos.length} técnicos (${dados.tecnicos.filter(tecnicoAtivo).length} ativos), a HH disponível da programação semanal, ${dados.anotacoes.length} anotações, ${dados.historico.length} registros de histórico, ${dados.analises.length} análises PCM${dados.mapa52?' e as colunas do Mapa 52 Semanas':''}.`);
+}
+
+// ==================== ZERAR APP PARA COMEÇAR ====================
+// Para iniciar a rotina real (2027) sem dados de teste: o clique baixa o
+// backup completo ANTES de qualquer confirmação; depois a janela suspensa
+// exige digitar ZERAR para liberar o botão final. Cancelar não apaga nada.
+// Zera tudo do usuário atual (cadastros inclusive, pois os dados novos
+// sobem pelo Excel), mantém login/sessão e volta o período ao mês atual.
+function abrirZerarApp(){
+  if(!usuarioAtual){alert('Entre no sistema para zerar o app.');return;}
+  const backup=fazerBackupCompleto({silencioso:true});
+  if(!backup)return;
+  const corpo=`
+    <div class="zerar-aviso">
+      <p><strong>Backup completo baixado agora</strong> (backup-pcm-${dataLocalISO()}.json). Guarde esse arquivo: é ele que permite voltar atrás.</p>
+      <p>Zerar apaga <strong>tudo</strong> deste usuário neste aparelho: ordens, planos, equipamentos, técnicos, itens/sobressalentes e movimentações de estoque, programação, análises PCM, indicadores/histórico, anotações e colunas do Mapa 52 Semanas.</p>
+      <p>O login continua aberto e o período volta ao mês atual. Depois é só importar os dados atualizados pelo Excel em <strong>Importar e exportar planilha</strong>.</p>
+      <label for="zerar-confirmacao"><strong>Para confirmar, digite ZERAR:</strong></label>
+      <input type="text" id="zerar-confirmacao" class="form-control mt-2" autocomplete="off" autocapitalize="characters" placeholder="ZERAR" aria-label="Digite ZERAR para confirmar">
+      <div class="zerar-acoes">
+        <button type="button" class="btn btn-outline-light" onclick="fecharVisualizacaoRapida()">Cancelar</button>
+        <button type="button" id="zerar-confirmar" class="btn btn-danger" disabled onclick="confirmarZerarApp()">Zerar tudo</button>
+      </div>
+    </div>`;
+  abrirVisualizacaoRapida('Zerar app para começar','fa-trash-alt',corpo,'');
+  const entrada=document.getElementById('zerar-confirmacao');
+  const botao=document.getElementById('zerar-confirmar');
+  if(entrada&&botao){
+    entrada.addEventListener('input',()=>{botao.disabled=entrada.value.trim()!=='ZERAR';});
+    entrada.addEventListener('keydown',e=>{if(e.key==='Enter'&&!botao.disabled)confirmarZerarApp();});
+    entrada.focus({preventScroll:true});
+  }
+}
+function confirmarZerarApp(){
+  const entrada=document.getElementById('zerar-confirmacao');
+  if(!usuarioAtual||!entrada||entrada.value.trim()!=='ZERAR')return false;
+  const chaves=[
+    chaveEquipamentos(),chavePlanos(),chaveOrdens(),chaveTecnicos(),
+    chaveSobressalentes(),chaveMovEstoque(),chaveProgramacao(),chaveAnalises(),
+    `pcm_anotacoes_${usuarioAtual}`,`historicoMetricas_${usuarioAtual}`
+  ];
+  backupSujoSuprimido=true;
+  chaves.forEach(chave=>localStorage.removeItem(chave));
+  localStorage.removeItem('pcmProMapa52');
+  localStorage.removeItem('pcm_alerta_vencidas_oculto');
+  // Período volta ao padrão: mês atual. Login/sessão não são tocados.
+  salvarPeriodoSelecionado({todos:false,meses:[periodoMesAtual()]});
+  // Mantém o registro do backup recém-baixado e o intervalo escolhido,
+  // sem aviso de dados novos sobre a base vazia.
+  const meta=lerBackupMeta();
+  delete meta.dadosAlteradosEm;delete meta.dadosAlteradosOrigem;delete meta.adiarAte;
+  salvarBackupMeta(meta);
+  backupSujoSuprimido=false;
+  fecharVisualizacaoRapida();
+  // Limpa campos do Mapa e redesenha todas as telas já vazias.
+  if(typeof MAPA52_CAMPOS!=='undefined')MAPA52_CAMPOS.forEach(c=>{const el=document.getElementById('mapa52-'+c);if(el)el.value='';});
+  if(typeof mapa52AtualizarContagens==='function')mapa52AtualizarContagens();
+  if(typeof inicializarPeriodo==='function')inicializarPeriodo();
+  ['renderizarEquipamentos','renderizarPlanos','renderizarOrdens','renderizarProgramacao','renderizarTecnicos','renderizarSobressalentes','renderizarItensSistema','renderizarAnalises','carregarAnotacoes','exibirHistorico','atualizarDashboard','atualizarBackupUI'].forEach(fn=>{
+    if(typeof window[fn]==='function')window[fn]();
+  });
+  alert('App zerado. Pronto para importar os dados atualizados pelo Excel em Configurações e Importação → Subir planilha preenchida.');
+  return true;
 }
 function restaurarBackupCompleto(event){
   const file=event.target.files&&event.target.files[0];event.target.value='';

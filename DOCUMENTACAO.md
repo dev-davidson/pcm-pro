@@ -378,7 +378,8 @@ Atualizada em 20/12/2026, a pedido de Davidson: para não perder nem esquecer co
 6. Preencha no Excel as abas que quiser (não precisa preencher todas), apague as linhas de exemplo e salve. Datas em dd/mm/aaaa, números com vírgula (2,5) e equipe Mecânica/Elétrica com ou sem acento são aceitos. Tarefas/checklist e peças separam os itens por |; peça vai como código x quantidade.
 7. Clique em Subir planilha preenchida (.xlsx ou .csv de uma aba do modelo) e confira a prévia: quantos registros são novos, quantos atualizam os existentes, quais linhas têm erro e **de quais meses são os registros** (ordens pela data prevista/abertura e planos pela próxima manutenção), com aviso se houver registros fora do período selecionado — eles entram normalmente, mas só aparecem nas telas ao selecionar aqueles meses. Nada é gravado na prévia.
 8. Confirmando, o app primeiro baixa o backup completo dos dados atuais e depois grava. Guarde esse backup: é ele que permite voltar atrás.
-9. Revisar em lote (exportar → revisar → subir): clique em Exportar planilha com os dados atuais para baixar pcm-pro-dados-AAAA-MM-DD.xlsx com os cadastros de agora — Equipamentos e Sobressalentes completos (cadastros-base), Planos e Ordens abertas/planejadas **só do período selecionado no topo** (com número externo e número interno, para atualizar sem duplicar), sem linhas de exemplo. Para exportar outro mês, troque o período e exporte de novo. Revise no Excel, salve e suba o arquivo de volta em Subir planilha preenchida: a prévia mostra só atualizações, zero novos e nada duplica; tarefa de checklist já marcada continua marcada. Poucos planos, altere direto no app; muitos, revise no Excel.
+9. Começar do zero (ex.: rotina real em 2027, sem dados de teste): em Dados e limpeza, **Zerar app para começar** baixa o backup completo automaticamente e abre a confirmação forte — digite **ZERAR** para liberar o botão final. Apaga tudo deste usuário neste aparelho (ordens, planos, equipamentos, técnicos, itens/sobressalentes e movimentações, programação, análises PCM, indicadores/histórico, anotações e Mapa 52 Semanas), mantém o login aberto e volta o período ao mês atual. Cancelar não apaga nada. Depois, suba os dados atualizados pelo Excel em Subir planilha preenchida.
+10. Revisar em lote (exportar → revisar → subir): clique em Exportar planilha com os dados atuais para baixar pcm-pro-dados-AAAA-MM-DD.xlsx com os cadastros de agora — Equipamentos e Sobressalentes completos (cadastros-base), Planos e Ordens abertas/planejadas **só do período selecionado no topo** (com número externo e número interno, para atualizar sem duplicar), sem linhas de exemplo. Para exportar outro mês, troque o período e exporte de novo. Revise no Excel, salve e suba o arquivo de volta em Subir planilha preenchida: a prévia mostra só atualizações, zero novos e nada duplica; tarefa de checklist já marcada continua marcada. Poucos planos, altere direto no app; muitos, revise no Excel.
 
 ### Regras importantes
 
@@ -397,6 +398,7 @@ Atualizada em 20/12/2026, a pedido de Davidson: para não perder nem esquecer co
 
 - Os dados ficam só neste navegador/aparelho: limpar dados do navegador, desinstalar apagando os dados ou trocar de aparelho sem backup apaga tudo.
 - Limpar todo o histórico e Limpar todas as anotações não têm volta pelo app. Faça backup antes.
+- Zerar app para começar apaga tudo (cadastros inclusive) e só volta restaurando o backup completo baixado automaticamente antes da confirmação — guarde esse arquivo fora do aparelho.
 
 ## Documentação {#documentacao}
 

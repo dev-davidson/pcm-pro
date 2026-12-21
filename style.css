@@ -2121,3 +2121,10 @@ select.form-control option{background:#0b1220;color:#f8fafc}
 #page-ordens .om-stats{grid-template-columns:repeat(5,minmax(0,1fr))}
 @media(max-width:1200px){#page-ordens .om-stats{grid-template-columns:repeat(3,minmax(0,1fr))}#page-ordens .om-stats .om-stat:last-child{grid-column:span 2}}
 @media(max-width:800px){#page-ordens .om-stats{grid-template-columns:repeat(2,minmax(0,1fr)) !important}#page-ordens .om-stats .om-stat:last-child{grid-column:span 2}}
+
+/* Zerar app para começar: confirmação forte em janela suspensa */
+.zerar-aviso p{margin-bottom:12px;line-height:1.5}
+.zerar-aviso .form-control{background:#0b1220;color:#f8fafc;border-color:#475569;text-transform:uppercase;letter-spacing:.08em}
+.zerar-acoes{display:flex;gap:10px;justify-content:flex-end;margin-top:18px;flex-wrap:wrap}
+.zerar-acoes .btn{min-width:140px}
+@media(max-width:640px){.zerar-acoes{flex-direction:column-reverse}.zerar-acoes .btn{width:100%}}
