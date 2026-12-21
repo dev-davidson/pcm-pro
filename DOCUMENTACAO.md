@@ -117,9 +117,9 @@ Atualizada em 20/12/2026, a pedido de Davidson: para não perder nem esquecer co
 
 ### Como usar
 
-1. Clique em Novo plano e preencha código/nome, equipamento (tag do cadastro ou texto livre), equipe, descrição, FT em dias, HH prevista, data da última manutenção, tarefas/checklist e peças necessárias (uma por linha, código;quantidade), que vão para Materiais da ordem gerada.
+1. Clique em Novo plano (abre em janela suspensa na frente da lista, com X para fechar; clique fora ou Esc também fecham, com rolagem interna e retorno à mesma posição da lista ao fechar/salvar) e preencha código/nome, equipamento (tag do cadastro ou texto livre), equipe, descrição, FT em dias, HH prevista, data da última manutenção, tarefas/checklist e peças necessárias (uma por linha, código;quantidade), que vão para Materiais da ordem gerada.
 2. Salve e confira a próxima data e o status: vencido, vence hoje, vence em até 7 dias, em dia ou sem data/FT. Os vencidos aparecem primeiro.
-3. No ícone de olho da linha, abra a visualização rápida em janela suspensa com X para fechar (também fecha clicando fora ou com Esc), sem perder a posição da lista; o botão Editar da janela abre o formulário (código, equipamento, equipe, FT, última/próxima manutenção, tarefas e peças). No ícone de gerar ordem, crie a ordem preventiva daquele plano.
+3. No ícone de olho da linha, abra a visualização rápida em janela suspensa com X para fechar (também fecha clicando fora ou com Esc), sem perder a posição da lista; o botão Editar da janela abre o formulário em janela suspensa na frente da lista (código, equipamento, equipe, FT, última/próxima manutenção, tarefas e peças), igual ao ícone de editar da linha. No ícone de gerar ordem, crie a ordem preventiva daquele plano.
 4. Ou clique em Gerar vencidos/próximos para gerar de uma vez os vencidos e os que vencem em até 7 dias.
 5. Para importar, clique em Importar e cole coluna por coluna, no padrão do Mapa: Manutenção/Plano, Equipamento, Descrição, FT, Equipe e Data da última manutenção.
 6. Enviar ao Mapa 52 preenche as colunas do Mapa com os planos cadastrados. Exportar CSV baixa os planos com próxima data e status.

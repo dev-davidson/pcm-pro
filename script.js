@@ -2265,12 +2265,38 @@ function renderizarPlanos(){
     <td><button class="om-icon-btn" title="Visualização rápida" onclick="verPlanoRapido('${p.id}')"><i class="fas fa-eye"></i></button><button class="om-icon-btn" title="Gerar ordem preventiva" onclick="gerarOrdemDoPlano('${p.id}')"><i class="fas fa-clipboard-list"></i></button><button class="om-icon-btn" title="Editar" onclick="novoPlano('${p.id}')"><i class="fas fa-edit"></i></button><button class="om-icon-btn" title="Excluir" onclick="excluirPlano('${p.id}')"><i class="fas fa-trash"></i></button></td>
   </tr>`;}).join('');
 }
+// Formulário do plano em janela suspensa na frente da lista (editar e
+// novo plano), mesmo padrão aprovado em Ordens: modal com X, clique
+// fora/Esc fecham, rolagem interna e, ao fechar/salvar, a posição e o
+// foco da lista são restaurados — sem abrir lá embaixo.
+let formPlanoEstado=null;
+function teclaFormPlano(event){ if(event.key==='Escape')fecharFormPlano(); }
+function fecharFormPlano(){
+  const modal=document.getElementById('pl-form-modal');
+  if(modal)modal.remove();
+  document.removeEventListener('keydown',teclaFormPlano);
+  const area=document.getElementById('pl-form-area'); if(area)area.innerHTML='';
+  if(formPlanoEstado){
+    document.body.style.overflow=formPlanoEstado.overflowAnterior||'';
+    const {scrollX,scrollY,elementoAnterior}=formPlanoEstado;
+    formPlanoEstado=null;
+    window.scrollTo(scrollX,scrollY);
+    if(elementoAnterior&&document.contains(elementoAnterior)&&typeof elementoAnterior.focus==='function')elementoAnterior.focus({preventScroll:true});
+  }
+}
 function novoPlano(id=null){
-  const area=document.getElementById('pl-form-area');
+  fecharFormPlano();
   const atual=id?lerPlanos().find(p=>p.id===id):null;
   const v=(k)=>escapeHtml(atual?.[k]??'');
   const opcoesEq=lerEquipamentos().map(e=>`<option value="${escapeHtml(e.tag)}">${escapeHtml(e.tag)}${e.nome?' — '+escapeHtml(e.nome):''}</option>`).join('');
-  area.innerHTML=`<section class="om-form" id="pl-editor"><div class="d-flex justify-content-between align-items-center flex-wrap gap-2"><h3><i class="fas fa-calendar-check"></i> ${atual?'Editar plano':'Novo plano de manutenção'}</h3><button class="btn btn-sm btn-outline-light" onclick="fecharFormPlano()">Fechar</button></div>
+  formPlanoEstado={overflowAnterior:document.body.style.overflow||'',scrollX:window.scrollX||0,scrollY:window.scrollY||0,elementoAnterior:document.activeElement||null};
+  const modal=document.createElement('div');
+  modal.id='pl-form-modal';
+  modal.className='item-detalhe-modal om-form-modal pl-form-modal';
+  modal.setAttribute('role','dialog');
+  modal.setAttribute('aria-modal','true');
+  modal.setAttribute('aria-labelledby','pl-form-titulo');
+  modal.innerHTML=`<section class="item-detalhe-janela om-form-janela pl-form-janela"><section class="om-form" id="pl-editor"><div class="om-form-topo"><h3 id="pl-form-titulo"><i class="fas fa-calendar-check"></i> ${atual?'Editar plano':'Novo plano de manutenção'}${atual&&atual.codigo?' · '+escapeHtml(atual.codigo):''}</h3><button type="button" class="item-detalhe-fechar" aria-label="Fechar formulário do plano" title="Fechar" onclick="fecharFormPlano()"><i class="fas fa-times"></i></button></div>
   <form id="form-pl" onsubmit="salvarPlano(event, ${atual?`'${atual.id}'`:'null'})"><div class="om-form-grid">
   <div><label>Código / Nome do plano *</label><input class="form-control" name="codigo" value="${v('codigo')}" required maxlength="80" placeholder="Ex.: PM-001"></div>
   <div><label>Equipamento (tag) *</label><input class="form-control" name="equipamento" value="${v('equipamento')}" required maxlength="120" list="pl-equipamentos" placeholder="Tag do cadastro ou texto livre"><datalist id="pl-equipamentos">${opcoesEq}</datalist></div>
@@ -2281,9 +2307,12 @@ function novoPlano(id=null){
   <div><label>Data da última manutenção</label><input class="form-control" name="ultimaData" type="date" value="${v('ultimaData')}"></div>
   <div class="om-span-2"><label>Tarefas / checklist (uma por linha)</label><textarea class="form-control" name="tarefas" maxlength="3000" placeholder="Verificar nível de óleo&#10;Inspecionar correias&#10;Limpar e lubrificar">${v('tarefas')}</textarea></div>
   <div class="om-span-2"><label>Peças necessárias / sobressalentes (uma por linha: código;quantidade)</label><textarea class="form-control" name="pecasNecessarias" maxlength="2000" placeholder="ROL-6205;2&#10;OLEO-68;5">${v('pecasNecessarias')}</textarea><small class="text-muted">Código de peça cadastrada em Sobressalentes vai para Materiais da ordem gerada e, ao concluir, o app pergunta e dá baixa no estoque. Texto livre também pode, mas não baixa automático.</small></div>
-  </div><div class="om-actions"><button class="btn btn-primary" type="submit"><i class="fas fa-save"></i> Salvar plano</button><button class="btn btn-outline-light" type="button" onclick="fecharFormPlano()">Cancelar</button></div></form></section>`;
-  area.scrollIntoView({behavior:'smooth',block:'start'});
-  area.querySelector('input[name="codigo"]')?.focus();
+  </div><div class="om-actions"><button class="btn btn-primary" type="submit"><i class="fas fa-save"></i> Salvar plano</button><button class="btn btn-outline-light" type="button" onclick="fecharFormPlano()">Cancelar</button></div></form></section></section>`;
+  modal.addEventListener('click',event=>{if(event.target===modal)fecharFormPlano();});
+  document.body.appendChild(modal);
+  document.body.style.overflow='hidden';
+  document.addEventListener('keydown',teclaFormPlano);
+  modal.querySelector('input[name="codigo"]')?.focus({preventScroll:true});
 }
 function salvarPlano(event,id){
   event.preventDefault();
@@ -2314,7 +2343,6 @@ function salvarPlano(event,id){
   }
   if(salvarPlanos(lista)){fecharFormPlano();renderizarPlanos();alert(id?'Plano atualizado com sucesso.':'Plano cadastrado com sucesso.');}
 }
-function fecharFormPlano(){document.getElementById('pl-form-area').innerHTML='';}
 function excluirPlano(id){
   const plano=lerPlanos().find(p=>p.id===id);
   if(!plano) return;
