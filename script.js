@@ -179,6 +179,217 @@ let chartBacklog = null;
 let usuarioAtual = '';
 let anotacaoEditandoId = null;
 
+// ==================== PERÍODO DE TRABALHO (mês selecionado) ====================
+// Seletor global no topo do app: Davidson escolhe o mês que quer trabalhar
+// e o app mostra só aquele mês; marcando vários meses, analisa os meses
+// juntos; "Todos os meses" mostra tudo. Padrão: mês atual. A escolha fica
+// lembrada neste aparelho (por usuário). Trocar o período NÃO apaga nada:
+// só filtra exibição e cálculos. Cadastros-base sem mês (Equipamentos,
+// Técnicos, Sobressalentes/Itens do sistema) continuam completos.
+const PERIODO_MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+const PERIODO_MESES_CURTOS=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+let periodoAnoPainel=null;
+function periodoMesAtual(){ return dataLocalISO().slice(0,7); }
+function periodoNormalizar(v){
+  if(v&&v.todos) return {todos:true,meses:[]};
+  const meses=[...new Set(((v&&v.meses)||[]).filter(m=>/^\d{4}-(0[1-9]|1[0-2])$/.test(String(m))))].sort();
+  return meses.length?{todos:false,meses}:{todos:false,meses:[periodoMesAtual()]};
+}
+function chavePeriodo(){ return `pcm_periodo_${usuarioAtual||'geral'}`; }
+function lerPeriodoSelecionado(){
+  try{
+    const bruto=localStorage.getItem(chavePeriodo());
+    if(bruto) return periodoNormalizar(JSON.parse(bruto));
+  }catch(e){}
+  return periodoNormalizar(null);
+}
+function salvarPeriodoSelecionado(periodo){
+  const p=periodoNormalizar(periodo);
+  try{ localStorage.setItem(chavePeriodo(),JSON.stringify(p)); }catch(e){}
+  return p;
+}
+function periodoMesDeData(v){
+  if(!v) return '';
+  const txt=String(v).trim();
+  let m=txt.match(/^(\d{4})-(\d{2})/);
+  if(m) return `${m[1]}-${m[2]}`;
+  m=txt.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+  if(m) return `${m[3]}-${m[2]}`;
+  const d=new Date(txt);
+  return Number.isNaN(d.getTime())?'':dataLocalISO(d).slice(0,7);
+}
+function periodoContemMes(mes,periodo){
+  const p=periodo?periodoNormalizar(periodo):lerPeriodoSelecionado();
+  return p.todos||p.meses.includes(mes);
+}
+function periodoContemData(v,periodo){
+  const mes=periodoMesDeData(v);
+  return !!mes&&periodoContemMes(mes,periodo);
+}
+function periodoRotuloMes(mes){
+  const [ano,m]=String(mes||'').split('-');
+  const nome=PERIODO_MESES[Number(m)-1];
+  return nome?`${nome} de ${ano}`:String(mes||'');
+}
+function periodoRotuloMesCurto(mes){
+  const [ano,m]=String(mes||'').split('-');
+  const nome=PERIODO_MESES_CURTOS[Number(m)-1];
+  return nome?`${nome}/${ano}`:String(mes||'');
+}
+function periodoRotulo(periodo){
+  const p=periodo?periodoNormalizar(periodo):lerPeriodoSelecionado();
+  if(p.todos) return 'Todos os meses';
+  return p.meses.map(periodoRotuloMes).join(' + ');
+}
+function periodoRotuloCurto(periodo){
+  const p=periodo?periodoNormalizar(periodo):lerPeriodoSelecionado();
+  if(p.todos) return 'Todos os meses';
+  if(p.meses.length===1) return periodoRotuloMes(p.meses[0]);
+  return p.meses.map(periodoRotuloMesCurto).join(' + ');
+}
+// Mês de referência de cada registro operacional:
+// ordem = data prevista (sem prevista, abertura); plano = próxima
+// manutenção; análise = data da análise; indicador = data do cálculo.
+function ordemMesReferencia(o){ return periodoMesDeData(o?.dataPrevista||o?.dataAbertura); }
+function ordemNoPeriodo(o,periodo){
+  const p=periodo?periodoNormalizar(periodo):lerPeriodoSelecionado();
+  return p.todos||p.meses.includes(ordemMesReferencia(o));
+}
+function ordensNoPeriodo(lista,periodo){
+  const p=periodo?periodoNormalizar(periodo):lerPeriodoSelecionado();
+  return (lista||[]).filter(o=>ordemNoPeriodo(o,p));
+}
+function planoMesReferencia(plano){
+  const proxima=(typeof planoProximaData==='function')?planoProximaData(plano):null;
+  return proxima?dataLocalISO(proxima).slice(0,7):'';
+}
+function planoNoPeriodo(plano,periodo){
+  const p=periodo?periodoNormalizar(periodo):lerPeriodoSelecionado();
+  return p.todos||p.meses.includes(planoMesReferencia(plano));
+}
+function historicoMesReferencia(item){ return periodoMesDeData(item?.data||item?.timestamp); }
+function historicoNoPeriodo(lista,periodo){
+  const p=periodo?periodoNormalizar(periodo):lerPeriodoSelecionado();
+  return (lista||[]).filter(item=>p.todos||p.meses.includes(historicoMesReferencia(item)));
+}
+function analisesNoPeriodo(lista,periodo){
+  const p=periodo?periodoNormalizar(periodo):lerPeriodoSelecionado();
+  return (lista||[]).filter(a=>p.todos||p.meses.includes(periodoMesDeData(a?.data)));
+}
+function atualizarBotaoPeriodo(){
+  const rotulo=document.getElementById('periodo-rotulo');
+  if(rotulo) rotulo.textContent=periodoRotuloCurto();
+  const botao=document.getElementById('periodo-botao');
+  if(botao) botao.title=`Período de trabalho: ${periodoRotulo()}. Clique para trocar o mês.`;
+}
+function renderizarPainelPeriodo(){
+  const painel=document.getElementById('periodo-painel');
+  if(!painel) return;
+  const periodo=lerPeriodoSelecionado();
+  if(!periodoAnoPainel){
+    periodoAnoPainel=Number((periodo.meses[0]||periodoMesAtual()).slice(0,4))||new Date().getFullYear();
+  }
+  const ano=periodoAnoPainel;
+  const mesAtual=periodoMesAtual();
+  const botoes=PERIODO_MESES.map((nome,i)=>{
+    const mes=`${ano}-${String(i+1).padStart(2,'0')}`;
+    const sel=!periodo.todos&&periodo.meses.includes(mes);
+    return `<button type="button" class="periodo-mes${sel?' selecionado':''}${mes===mesAtual?' atual':''}" aria-pressed="${sel}" title="${nome} de ${ano}${mes===mesAtual?' (mês atual)':''}" onclick="alternarMesPeriodo('${mes}')">${PERIODO_MESES_CURTOS[i]}</button>`;
+  }).join('');
+  painel.innerHTML=`
+    <div class="periodo-painel-topo"><strong><i class="fas fa-calendar-days"></i> Mês de trabalho</strong><button type="button" class="periodo-fechar" aria-label="Fechar seletor de período" onclick="fecharPainelPeriodo()">×</button></div>
+    <p class="periodo-painel-sub">O app mostra só o período selecionado. Marque vários meses para analisar os meses juntos.</p>
+    <div class="periodo-atalhos">
+      <button type="button" class="periodo-atalho${!periodo.todos&&periodo.meses.length===1&&periodo.meses[0]===mesAtual?' ativo':''}" onclick="selecionarPeriodoMesAtual()">Mês atual</button>
+      <button type="button" class="periodo-atalho${periodo.todos?' ativo':''}" onclick="selecionarPeriodoTodos()">Todos os meses</button>
+    </div>
+    <div class="periodo-ano">
+      <button type="button" aria-label="Ano anterior" onclick="mudarAnoPainelPeriodo(-1)"><i class="fas fa-chevron-left"></i></button>
+      <strong>${ano}</strong>
+      <button type="button" aria-label="Próximo ano" onclick="mudarAnoPainelPeriodo(1)"><i class="fas fa-chevron-right"></i></button>
+    </div>
+    <div class="periodo-meses">${botoes}</div>
+    <p class="periodo-selecionado-txt">Mostrando: <strong>${escapeHtml(periodoRotulo(periodo))}</strong></p>
+    <p class="periodo-nota">Equipamentos, Técnicos e Sobressalentes/Itens do sistema são cadastros-base e continuam completos em qualquer período. Trocar o período não apaga nenhum dado.</p>`;
+}
+function alternarPainelPeriodo(){
+  const painel=document.getElementById('periodo-painel');
+  const botao=document.getElementById('periodo-botao');
+  if(!painel) return;
+  const abrir=painel.style.display==='none'||!painel.style.display;
+  if(abrir){
+    const periodo=lerPeriodoSelecionado();
+    periodoAnoPainel=Number((periodo.meses[0]||periodoMesAtual()).slice(0,4))||new Date().getFullYear();
+    renderizarPainelPeriodo();
+    painel.style.display='';
+  }else painel.style.display='none';
+  if(botao) botao.setAttribute('aria-expanded',abrir?'true':'false');
+}
+function fecharPainelPeriodo(){
+  const painel=document.getElementById('periodo-painel');
+  if(painel) painel.style.display='none';
+  const botao=document.getElementById('periodo-botao');
+  if(botao) botao.setAttribute('aria-expanded','false');
+}
+function mudarAnoPainelPeriodo(delta){
+  periodoAnoPainel=(periodoAnoPainel||new Date().getFullYear())+delta;
+  renderizarPainelPeriodo();
+}
+function ajustarSemanaProgramacaoPeriodo(periodo){
+  const p=periodo?periodoNormalizar(periodo):lerPeriodoSelecionado();
+  if(p.todos||typeof progSegunda!=='function') return;
+  // Programação abre na semana do período: mês atual = semana de hoje;
+  // outro mês = primeira semana daquele mês.
+  progInicioSemana=p.meses.includes(periodoMesAtual())
+    ?progSegunda()
+    :progSegunda(new Date(p.meses[0]+'-01T00:00:00'));
+}
+function aplicarPeriodo(periodo){
+  const p=salvarPeriodoSelecionado(periodo);
+  atualizarBotaoPeriodo();
+  renderizarPainelPeriodo();
+  ajustarSemanaProgramacaoPeriodo(p);
+  if(typeof atualizarDashboard==='function') atualizarDashboard();
+  if(typeof exibirHistorico==='function') exibirHistorico();
+  if(typeof renderizarOrdens==='function') renderizarOrdens();
+  if(typeof renderizarPlanos==='function') renderizarPlanos();
+  if(typeof renderizarProgramacao==='function') renderizarProgramacao();
+  if(typeof renderizarAnalises==='function') renderizarAnalises();
+  if(typeof atualizarAlertaVencidas==='function') atualizarAlertaVencidas();
+  return p;
+}
+function alternarMesPeriodo(mes){
+  const periodo=lerPeriodoSelecionado();
+  let meses=periodo.todos?[]:periodo.meses.slice();
+  if(meses.includes(mes)){
+    if(meses.length===1) return; // sempre pelo menos um mês (ou Todos)
+    meses=meses.filter(m=>m!==mes);
+  }else meses.push(mes);
+  aplicarPeriodo({todos:false,meses});
+}
+function selecionarPeriodoMesAtual(){
+  periodoAnoPainel=Number(periodoMesAtual().slice(0,4));
+  aplicarPeriodo({todos:false,meses:[periodoMesAtual()]});
+}
+function selecionarPeriodoTodos(){
+  aplicarPeriodo({todos:true,meses:[]});
+}
+let periodoListenersProntos=false;
+function inicializarPeriodo(){
+  atualizarBotaoPeriodo();
+  ajustarSemanaProgramacaoPeriodo();
+  if(periodoListenersProntos) return;
+  periodoListenersProntos=true;
+  document.addEventListener('click',(e)=>{
+    const seletor=document.getElementById('periodo-seletor');
+    if(seletor&&!seletor.contains(e.target)) fecharPainelPeriodo();
+  });
+  document.addEventListener('keydown',(e)=>{
+    if(e.key==='Escape') fecharPainelPeriodo();
+  });
+}
+
+
 
 // Leitura segura: evita que um JSON corrompido interrompa toda a aplicação.
 function lerListaLocalStorage(chave) {
@@ -250,6 +461,7 @@ document.getElementById('dashboard-principal').style.display = 'flex';
 document.getElementById('nome-usuario-header').innerText = usuarioAtual;
 document.getElementById('config-nome-usuario').innerText = usuarioAtual;
 
+inicializarPeriodo();
 exibirHistorico();
 atualizarDashboard();
 carregarAnotacoes();
@@ -286,6 +498,7 @@ document.getElementById('dashboard-principal').style.display = 'flex';
 document.getElementById('nome-usuario-header').innerText = usuarioAtual;
 document.getElementById('config-nome-usuario').innerText = usuarioAtual;
 
+inicializarPeriodo();
 exibirHistorico();
 atualizarDashboard();
 carregarAnotacoes();
@@ -524,8 +737,6 @@ return Number.isFinite(minutos) && /[:h]|min/i.test(String(texto)) ? minutos / 6
 }
 
 function atualizarDashboard() {
-const campoMes=document.getElementById('relatorio-mes');
-if(campoMes&&!campoMes.value)campoMes.value=dataLocalISO().slice(0,7);
 atualizarAlertaVencidas();
 atualizarDashboardOrdens();
 carregarUltimosCalculos();
@@ -540,10 +751,15 @@ function dashOrdensDataConclusao(o){
   return String(o?.dataHoraFim||o?.atualizadaEm||'').slice(0,10);
 }
 function dashOrdensCalculos(lista,hojeISO,mesRef){
-  const ordens=(lista||[]).filter(o=>o&&o.status!=='Cancelada');
-  const concluidas=ordens.filter(o=>['Concluída','Encerrada'].includes(o.status));
+  // mesRef: 'AAAA-MM' (um mês), lista de meses, objeto do período ou
+  // vazio = período selecionado no topo do app.
+  const periodo=Array.isArray(mesRef)?periodoNormalizar({meses:mesRef})
+    :(mesRef&&typeof mesRef==='object'?periodoNormalizar(mesRef)
+    :(mesRef?periodoNormalizar({meses:[mesRef]}):lerPeriodoSelecionado()));
+  const ordensTodas=(lista||[]).filter(o=>o&&o.status!=='Cancelada');
+  const ordens=ordensTodas.filter(o=>ordemNoPeriodo(o,periodo));
+  const concluidas=ordensTodas.filter(o=>['Concluída','Encerrada'].includes(o.status));
   const abertas=ordens.filter(o=>!['Concluída','Encerrada'].includes(o.status));
-  const mes=mesRef||String(hojeISO).slice(0,7);
   const hoje=new Date(hojeISO+'T00:00:00');
   const segunda=new Date(hoje); segunda.setDate(hoje.getDate()-((hoje.getDay()+6)%7));
   const domingo=new Date(segunda); domingo.setDate(segunda.getDate()+6);
@@ -555,8 +771,8 @@ function dashOrdensCalculos(lista,hojeISO,mesRef){
   }).filter(Boolean);
   // Backlog: ordens abertas + HH prevista total (prevista x técnicos)
   const backlogHH=abertas.reduce((s,o)=>s+hhTotalOrdem(o),0);
-  // HH prevista x realizada: concluídas no mês atual
-  const concluidasMes=concluidas.filter(o=>dashOrdensDataConclusao(o).slice(0,7)===mes);
+  // HH prevista x realizada: concluídas no período (pela data de conclusão)
+  const concluidasMes=concluidas.filter(o=>periodoContemData(dashOrdensDataConclusao(o),periodo));
   const hhPrevMes=concluidasMes.reduce((s,o)=>s+hhTotalOrdem(o),0);
   const hhRealMes=concluidasMes.reduce((s,o)=>s+(Number(o.hhRealizada)||0),0);
   // Aderência da semana: previstas na semana x concluídas no prazo
@@ -576,8 +792,8 @@ function dashOrdensCalculos(lista,hojeISO,mesRef){
     const d=new Date(da+'T00:00:00');
     return Number.isNaN(d.getTime())?null:Math.max(0,Math.round((hoje-d)/86400000));
   }).filter(v=>v!==null);
-  // Preventiva x corretiva do mês (pela data prevista; sem prevista, abertura)
-  const doMes=ordens.filter(o=>String(o.dataPrevista||o.dataAbertura||'').slice(0,7)===mes);
+  // Preventiva x corretiva do período (pela data prevista; sem prevista, abertura)
+  const doMes=ordens;
   const grupoTipo=(o)=>{
     const t=normalizarTextoEq(o.tipo);
     if(t.includes('preventiva')||t.includes('lubrificacao'))return 'Preventiva';
@@ -589,7 +805,7 @@ function dashOrdensCalculos(lista,hojeISO,mesRef){
     const qtd=doMes.filter(o=>grupoTipo(o)===nome).length;
     return {nome,qtd,pct:doMes.length?Math.round(qtd/doMes.length*100):0};
   }).filter(t=>t.qtd>0);
-  // Equipamentos que mais quebram: corretivas registradas
+  // Equipamentos que mais quebram: corretivas do período
   const porEquip={};
   ordens.filter(o=>grupoTipo(o)==='Corretiva').forEach(o=>{
     const nome=String(o.equipamento||'').trim()||'Sem equipamento';
@@ -600,6 +816,7 @@ function dashOrdensCalculos(lista,hojeISO,mesRef){
     .sort((a,b)=>b.qtd-a.qtd||a.nome.localeCompare(b.nome))
     .slice(0,5);
   return {
+    periodo,rotuloPeriodo:periodoRotulo(periodo),rotuloPeriodoCurto:periodoRotuloCurto(periodo),
     totalOrdens:ordens.length,
     backlog:{qtd:abertas.length,hh:backlogHH,equipes:porEquipe(abertas,sub=>sub.reduce((s,o)=>s+hhTotalOrdem(o),0))},
     hhMes:{prevista:hhPrevMes,realizada:hhRealMes,qtd:concluidasMes.length,
@@ -628,8 +845,8 @@ function atualizarDashboardOrdens(){
   if(!area)return;
   if(!usuarioAtual){area.innerHTML='';return;}
   const c=dashOrdensCalculos(lerOrdens(),dataLocalISO());
-  if(!c.totalOrdens){
-    area.innerHTML='<div class="dash-ordens-vazio">Nenhuma ordem lançada ainda. Lance ou importe ordens e esta seção calcula sozinha: backlog, HH do mês, aderência da semana, idade das abertas, preventiva × corretiva e equipamentos que mais quebram.</div>';
+  if(!c.totalOrdens&&!c.hhMes.qtd){
+    area.innerHTML=`<div class="dash-ordens-vazio">Nenhuma ordem em ${escapeHtml(c.rotuloPeriodo)}. Lance ou importe ordens deste período, ou troque o mês no seletor do topo do app (vários meses ou Todos os meses) para ver os outros meses. Nada foi apagado: é só o filtro do período.</div>`;
     return;
   }
   const quebra=(itens,fmt)=>itens.length?itens.map(i=>`${escapeHtml(i.equipe)}: ${fmt(i)}`).join(' · '):'—';
@@ -639,20 +856,20 @@ function atualizarDashboardOrdens(){
       <div class="dash-ordens-barra-topo"><span>${escapeHtml(t.nome)}</span><strong>${t.qtd} · ${t.pct}%</strong></div>
       <div class="dash-ordens-barra"><span style="width:${t.pct}%;background:${coresTipo[t.nome]||'#94a3b8'}"></span></div>
     </div>`).join('')
-    :'<p class="dash-ordens-vazio">Nenhuma ordem com data prevista neste mês.</p>';
+    :'<p class="dash-ordens-vazio">Nenhuma ordem com data prevista neste período.</p>';
   const top=c.topEquipamentos.length?c.topEquipamentos.map(e=>`
     <li><span class="dash-ordens-ponto"></span><div><strong>${escapeHtml(e.nome)}</strong><small>${e.qtd} corretiva${e.qtd===1?'':'s'}</small></div></li>`).join('')
-    :'<li class="dash-ordens-vazio">Nenhuma corretiva registrada ainda.</li>';
+    :'<li class="dash-ordens-vazio">Nenhuma corretiva registrada neste período.</li>';
   area.innerHTML=`
   <div class="dash-ordens-cards">
     <div class="dash-ordens-card">
-      <span class="dash-ordens-rotulo">Backlog</span>
+      <span class="dash-ordens-rotulo">Backlog · ${escapeHtml(c.rotuloPeriodoCurto)}</span>
       <strong>${c.backlog.qtd} ordem${c.backlog.qtd===1?'':'ns'} aberta${c.backlog.qtd===1?'':'s'}</strong>
       <small>HH prevista: ${dashOrdensFmtHH(c.backlog.hh)}</small>
       <small>${quebra(c.backlog.equipes,i=>`${i.qtd} · ${dashOrdensFmtHH(i.valor)}`)}</small>
     </div>
     <div class="dash-ordens-card">
-      <span class="dash-ordens-rotulo">HH prevista × realizada (mês)</span>
+      <span class="dash-ordens-rotulo">HH prevista × realizada (${escapeHtml(c.rotuloPeriodoCurto)})</span>
       <strong>${c.hhMes.pct===null?'--':c.hhMes.pct+'%'}</strong>
       <small>${dashOrdensFmtHH(c.hhMes.realizada)} realizada de ${dashOrdensFmtHH(c.hhMes.prevista)} prevista · ${c.hhMes.qtd} concluída${c.hhMes.qtd===1?'':'s'}</small>
       <small>${quebra(c.hhMes.equipes,i=>`${dashOrdensFmtHH(i.valor.realizada)} / ${dashOrdensFmtHH(i.valor.prevista)}`)}</small>
@@ -672,13 +889,13 @@ function atualizarDashboardOrdens(){
   </div>
   <div class="dash-ordens-paineis">
     <div class="dash-ordens-painel">
-      <h4>Preventiva × Corretiva (mês)</h4>
-      <p class="dash-ordens-sub">Ordens do mês pela data prevista: ${c.tiposMes.total}</p>
+      <h4>Preventiva × Corretiva (${escapeHtml(c.rotuloPeriodoCurto)})</h4>
+      <p class="dash-ordens-sub">Ordens do período pela data prevista: ${c.tiposMes.total}</p>
       ${barras}
     </div>
     <div class="dash-ordens-painel">
       <h4>Equipamentos que mais quebram</h4>
-      <p class="dash-ordens-sub">Por corretivas registradas</p>
+      <p class="dash-ordens-sub">Por corretivas do período</p>
       <ul class="dash-ordens-top">${top}</ul>
     </div>
   </div>`;
@@ -695,6 +912,10 @@ function relatorioMesRotulo(mes){
   return nome?`${nome} de ${ano}`:String(mes||'');
 }
 function relatorioMensalDados(mes,hojeISO,fontes){
+  // mes: 'AAAA-MM', lista de meses ou objeto do período (incl. Todos).
+  const periodo=Array.isArray(mes)?periodoNormalizar({meses:mes})
+    :(mes&&typeof mes==='object'?periodoNormalizar(mes)
+    :periodoNormalizar({meses:[mes||periodoMesAtual()]}));
   fontes=fontes||{};
   const ordensTodas=fontes.ordens||lerOrdens();
   const historico=fontes.historico||lerListaLocalStorage(`historicoMetricas_${usuarioAtual}`);
@@ -703,18 +924,18 @@ function relatorioMensalDados(mes,hojeISO,fontes){
   const ordens=(ordensTodas||[]).filter(o=>o&&o.status!=='Cancelada');
   const concluidas=ordens.filter(o=>['Concluída','Encerrada'].includes(o.status));
   const abertas=ordens.filter(o=>!['Concluída','Encerrada'].includes(o.status));
-  const doMes=ordens.filter(o=>String(o.dataPrevista||o.dataAbertura||'').slice(0,7)===mes);
-  const concluidasMes=concluidas.filter(o=>dashOrdensDataConclusao(o).slice(0,7)===mes);
+  const doMes=ordens.filter(o=>ordemNoPeriodo(o,periodo));
+  const concluidasMes=concluidas.filter(o=>periodoContemData(dashOrdensDataConclusao(o),periodo));
   const abertasDoMes=doMes.filter(o=>!['Concluída','Encerrada'].includes(o.status));
-  const vencidas=ordensVencidas(ordensTodas,hojeISO);
+  const vencidas=ordensVencidas((ordensTodas||[]).filter(o=>ordemNoPeriodo(o,periodo)),hojeISO);
   const equipes=['Mecânica','Elétrica','Sem equipe'].map(eq=>{
     const conta=arr=>arr.filter(o=>progEquipeOrdem(o)===eq).length;
     return {equipe:eq,total:conta(doMes),concluidas:conta(concluidasMes),abertas:conta(abertasDoMes),vencidas:vencidas.filter(o=>o._equipe===eq).length};
   }).filter(e=>e.total||e.concluidas||e.abertas||e.vencidas);
-  // Dashboard calculado: backlog/idade de hoje; HH e tipos do mês escolhido.
-  const dash=dashOrdensCalculos(ordensTodas,hojeISO,mes);
-  // Aderência do mês: previstas no mês concluídas no prazo.
-  const previstasMes=ordens.filter(o=>String(o.dataPrevista||'').slice(0,7)===mes);
+  // Dashboard calculado só do período selecionado.
+  const dash=dashOrdensCalculos(ordensTodas,hojeISO,periodo);
+  // Aderência do período: previstas no período concluídas no prazo.
+  const previstasMes=ordens.filter(o=>periodoContemData(o.dataPrevista,periodo));
   const noPrazoMes=previstasMes.filter(o=>{
     if(!['Concluída','Encerrada'].includes(o.status))return false;
     const dc=dashOrdensDataConclusao(o);
@@ -722,7 +943,7 @@ function relatorioMensalDados(mes,hojeISO,fontes){
   });
   const aderenciaMes={previstas:previstasMes.length,noPrazo:noPrazoMes.length,
     pct:previstasMes.length?Math.round(noPrazoMes.length/previstasMes.length*100):null};
-  // Equipamentos que mais quebraram no mês: corretivas do mês.
+  // Equipamentos que mais quebraram no período: corretivas do período.
   const porEquip={};
   doMes.filter(o=>normalizarTextoEq(o.tipo).includes('corretiva')).forEach(o=>{
     const nome=String(o.equipamento||'').trim()||'Sem equipamento';
@@ -732,20 +953,18 @@ function relatorioMensalDados(mes,hojeISO,fontes){
     .map(([nome,qtd])=>({nome,qtd}))
     .sort((a,b)=>b.qtd-a.qtd||a.nome.localeCompare(b.nome))
     .slice(0,5);
-  // Indicadores salvos: cálculo mais recente do mês (pela data do cálculo).
-  const doHistorico=(historico||[]).filter(h=>h&&h.resultados&&
-    (String(h.data||'').slice(0,7)===mes||String(h.timestamp||'').slice(0,7)===mes));
+  // Indicadores salvos: cálculo mais recente do período (pela data do cálculo).
+  const doHistorico=historicoNoPeriodo((historico||[]).filter(h=>h&&h.resultados),periodo);
   doHistorico.sort((a,b)=>String(b.data||b.timestamp||'').localeCompare(String(a.data||a.timestamp||'')));
   const indicadores=doHistorico.length?doHistorico[0]:null;
-  const analisesMes=(analisesTodas||[])
-    .filter(a=>a&&String(a.data||'').slice(0,7)===mes)
+  const analisesMes=analisesNoPeriodo(analisesTodas||[],periodo)
     .sort((a,b)=>String(a.data||'').localeCompare(String(b.data||'')));
   const abaixoMinimo=(sobressalentes||[]).filter(p=>ehSobressalente(p))
     .filter(peca=>qtdSugeridaCompra(peca)>0)
     .sort((a,b)=>numEstoque(a.estoque)-numEstoque(b.estoque)
       ||String(a.codigo||'').localeCompare(String(b.codigo||''),'pt-BR',{numeric:true}));
   return {
-    mes,rotulo:relatorioMesRotulo(mes),
+    mes:periodo.meses[0]||'',meses:periodo.meses,periodo,rotulo:periodoRotulo(periodo),
     temDadosMes:!!(doMes.length||concluidasMes.length||analisesMes.length||indicadores),
     resumo:{total:doMes.length,concluidas:concluidasMes.length,abertas:abertasDoMes.length,
       vencidas:vencidas.length,equipes},
@@ -754,16 +973,15 @@ function relatorioMensalDados(mes,hojeISO,fontes){
 }
 function gerarRelatorioMensalPDF(){
   if(!window.jspdf?.jsPDF){alert('Biblioteca de PDF ainda carregando. Tente de novo em instantes.');return;}
-  const campo=document.getElementById('relatorio-mes');
-  const mes=(campo&&campo.value)||dataLocalISO().slice(0,7);
-  const d=relatorioMensalDados(mes,dataLocalISO());
+  const periodo=lerPeriodoSelecionado();
+  const d=relatorioMensalDados(periodo,dataLocalISO());
   const {jsPDF}=window.jspdf;
   const doc=new jsPDF({orientation:'portrait',unit:'mm',format:'a4'});
   const marinho=[15,23,42],azul=[30,64,175],escuro=[31,41,55],cinza=[100,116,139];
   const margem=16,largura=178;
   doc.setFillColor(...marinho);doc.rect(0,0,210,34,'F');
   doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.setFontSize(17);
-  doc.text('Relatório Mensal de Manutenção — PCM Pro',margem,15);
+  doc.text('Relatório de Manutenção — PCM Pro',margem,15);
   doc.setFont('helvetica','normal');doc.setFontSize(11);
   doc.text(`Período: ${d.rotulo}`,margem,23);
   doc.setFontSize(9);
@@ -795,13 +1013,13 @@ function gerarRelatorioMensalPDF(){
   // 1. Resumo das ordens
   titulo('1. Resumo das ordens');
   tabela(['','Quantidade'],[
-    ['Ordens do mês (data prevista ou abertura)',String(d.resumo.total)],
-    ['Concluídas no mês',String(d.resumo.concluidas)],
-    ['Ainda abertas (do mês)',String(d.resumo.abertas)],
-    ['Vencidas hoje (todas as abertas vencidas)',String(d.resumo.vencidas)]
+    ['Ordens do período (data prevista ou abertura)',String(d.resumo.total)],
+    ['Concluídas no período',String(d.resumo.concluidas)],
+    ['Ainda abertas (do período)',String(d.resumo.abertas)],
+    ['Vencidas hoje (abertas vencidas do período)',String(d.resumo.vencidas)]
   ],{0:{cellWidth:140},1:{cellWidth:38,halign:'center'}});
   if(d.resumo.equipes.length){
-    tabela(['Equipe','Total do mês','Concluídas','Abertas','Vencidas'],
+    tabela(['Equipe','Total do período','Concluídas','Abertas','Vencidas'],
       d.resumo.equipes.map(e=>[e.equipe,String(e.total),String(e.concluidas),String(e.abertas),String(e.vencidas)]),
       {0:{cellWidth:58},1:{cellWidth:32,halign:'center'},2:{cellWidth:32,halign:'center'},3:{cellWidth:28,halign:'center'},4:{cellWidth:28,halign:'center'}});
   }
@@ -809,27 +1027,27 @@ function gerarRelatorioMensalPDF(){
   titulo('2. Dashboard calculado pelas ordens');
   const quebraTxt=(itens,fmt)=>itens.length?itens.map(i=>`${i.equipe}: ${fmt(i)}`).join(' · '):'—';
   tabela(['Indicador','Resultado','Detalhe'],[
-    ['Backlog atual',`${d.dash.backlog.qtd} ordem(ns) aberta(s)`,
+    ['Backlog do período',`${d.dash.backlog.qtd} ordem(ns) aberta(s)`,
       `HH prevista ${dashOrdensFmtHH(d.dash.backlog.hh)} · ${quebraTxt(d.dash.backlog.equipes,i=>`${i.qtd} · ${dashOrdensFmtHH(i.valor)}`)}`],
-    ['HH prevista × realizada (mês)',d.dash.hhMes.pct===null?'--':d.dash.hhMes.pct+'%',
+    ['HH prevista × realizada (período)',d.dash.hhMes.pct===null?'--':d.dash.hhMes.pct+'%',
       `${dashOrdensFmtHH(d.dash.hhMes.realizada)} realizada de ${dashOrdensFmtHH(d.dash.hhMes.prevista)} prevista · ${d.dash.hhMes.qtd} concluída(s)`],
-    ['Aderência do mês',d.aderenciaMes.pct===null?'--':d.aderenciaMes.pct+'%',
+    ['Aderência do período',d.aderenciaMes.pct===null?'--':d.aderenciaMes.pct+'%',
       `${d.aderenciaMes.noPrazo} de ${d.aderenciaMes.previstas} previstas concluídas no prazo`],
     ['Idade média das abertas',dashOrdensFmtDias(d.dash.idadeMedia.dias),
       `da abertura até hoje · ${d.dash.idadeMedia.qtd} ordem(ns)`]
   ],{0:{cellWidth:52},1:{cellWidth:42},2:{cellWidth:84}});
   if(d.dash.tiposMes.tipos.length){
-    tabela(['Tipo de manutenção (mês)','Quantidade','%'],
+    tabela(['Tipo de manutenção (período)','Quantidade','%'],
       d.dash.tiposMes.tipos.map(t=>[t.nome,String(t.qtd),t.pct+'%']),
       {0:{cellWidth:90},1:{cellWidth:44,halign:'center'},2:{cellWidth:44,halign:'center'}});
-  }else aviso('Nenhuma ordem com data prevista ou abertura neste mês para preventiva × corretiva.');
+  }else aviso('Nenhuma ordem com data prevista ou abertura neste período para preventiva × corretiva.');
   // 3. Equipamentos que mais quebraram
-  titulo('3. Equipamentos que mais quebraram no mês');
+  titulo('3. Equipamentos que mais quebraram no período');
   if(d.topEquipamentos.length){
-    tabela(['Equipamento','Corretivas no mês'],
+    tabela(['Equipamento','Corretivas no período'],
       d.topEquipamentos.map(e=>[e.nome,String(e.qtd)]),
       {0:{cellWidth:130},1:{cellWidth:48,halign:'center'}});
-  }else aviso('Nenhuma corretiva registrada neste mês.');
+  }else aviso('Nenhuma corretiva registrada neste período.');
   // 4. Indicadores salvos do período
   titulo('4. Indicadores salvos do período');
   if(d.indicadores){
@@ -845,16 +1063,16 @@ function gerarRelatorioMensalPDF(){
       ['Taxa de atraso',pct(r['Taxa Atraso'])]
     ];
     const ref=[d.indicadores.equipamento,d.indicadores.data?anDataBR(d.indicadores.data):''].filter(Boolean).join(' · ');
-    if(ref)aviso(`Cálculo mais recente do mês: ${ref}.`);
+    if(ref)aviso(`Cálculo mais recente do período: ${ref}.`);
     tabela(['Indicador','Resultado'],linhas,{0:{cellWidth:100},1:{cellWidth:78}});
-  }else aviso('Nenhum cálculo de indicadores salvo neste mês. Faça o cálculo em Indicadores para ele entrar no relatório.');
-  // 5. Análises PCM do mês
-  titulo('5. Análises PCM do mês');
+  }else aviso('Nenhum cálculo de indicadores salvo neste período. Faça o cálculo em Indicadores para ele entrar no relatório.');
+  // 5. Análises PCM do período
+  titulo('5. Análises PCM do período');
   if(d.analisesMes.length){
     tabela(['Título','Tipo','Equipamento','Status'],
       d.analisesMes.map(a=>[a.titulo||'(sem título)',AN_TIPOS[a.tipo]||a.tipo||'',a.equipamento||'—',a.status||'Aberta']),
       {0:{cellWidth:72},1:{cellWidth:38},2:{cellWidth:40},3:{cellWidth:28}});
-  }else aviso('Nenhuma análise PCM registrada neste mês.');
+  }else aviso('Nenhuma análise PCM registrada neste período.');
   // 6. Sobressalentes abaixo do mínimo
   titulo('6. Sobressalentes abaixo do mínimo');
   if(d.abaixoMinimo.length){
@@ -873,15 +1091,16 @@ function gerarRelatorioMensalPDF(){
     doc.setPage(i);doc.setFont('helvetica','normal');doc.setFontSize(8.5);doc.setTextColor(...cinza);
     doc.text(`Página ${i} de ${totalPaginas}`,210-margem,290,{align:'right'});
   }
-  doc.save(`relatorio-mensal-${mes}.pdf`);
+  doc.save(d.periodo.todos?'relatorio-todos-os-meses.pdf'
+    :(d.meses.length===1?`relatorio-mensal-${d.meses[0]}.pdf`:`relatorio-periodo-${d.meses.join('_')}.pdf`));
 }
 
 function carregarUltimosCalculos() {
-const historico = lerListaLocalStorage(`historicoMetricas_${usuarioAtual}`);
+const historico = historicoNoPeriodo(lerListaLocalStorage(`historicoMetricas_${usuarioAtual}`));
 const recentList = document.getElementById('recent-list');
 
 if (historico.length === 0) {
-recentList.innerHTML = '<div class="recent-item">Nenhum cálculo realizado ainda.</div>';
+recentList.innerHTML = `<div class="recent-item">Nenhum cálculo em ${escapeHtml(periodoRotulo())}. Troque o mês no seletor do topo para ver outros meses.</div>`;
 return;
 }
 
@@ -903,7 +1122,7 @@ return `
 }
 
 function atualizarCardsDashboard() {
-const historico = lerListaLocalStorage(`historicoMetricas_${usuarioAtual}`);
+const historico = historicoNoPeriodo(lerListaLocalStorage(`historicoMetricas_${usuarioAtual}`));
 if (historico.length === 0) {
 ['card-mtbf','card-mttr','card-disponibilidade','card-confiabilidade'].forEach(id => { const el=document.getElementById(id); if(el) el.textContent='--'; });
 return;
@@ -919,7 +1138,7 @@ document.getElementById('card-confiabilidade').textContent = resultados['Confiab
 }
 
 function atualizarGraficosDashboard() {
-const historico = lerListaLocalStorage(`historicoMetricas_${usuarioAtual}`);
+const historico = historicoNoPeriodo(lerListaLocalStorage(`historicoMetricas_${usuarioAtual}`));
 if (historico.length === 0) {
 ['treemap-container','gauge-container','waterfall-container'].forEach(id => { const el=document.getElementById(id); if(el) el.innerHTML='<div class="text-muted text-center p-4">Nenhum dado disponível.</div>'; });
 return;
@@ -1263,7 +1482,7 @@ function exibirHistorico() {
 const lista = document.getElementById("lista-historico");
 const filtroEquipamento = document.getElementById('filtro-equipamento')?.value.toLowerCase() || '';
 const filtroData = document.getElementById('filtro-data')?.value || '';
-const historico = lerListaLocalStorage(`historicoMetricas_${usuarioAtual}`);
+const historico = historicoNoPeriodo(lerListaLocalStorage(`historicoMetricas_${usuarioAtual}`));
 
 const filtrados = historico.filter(item => {
 const matchEquip = String(item.equipamento || '').toLowerCase().includes(filtroEquipamento);
@@ -1332,9 +1551,9 @@ alert('Histórico limpo.');
 }
 
 function exportarHistorico() {
-const historico = localStorage.getItem(`historicoMetricas_${usuarioAtual}`);
-if (!historico || historico === '[]') return alert('Nenhum histórico.');
-const blob = new Blob([historico], { type: 'application/json;charset=utf-8;' });
+const lista = historicoNoPeriodo(lerListaLocalStorage(`historicoMetricas_${usuarioAtual}`));
+if (!lista.length) return alert(`Nenhum histórico em ${periodoRotulo()}.`);
+const blob = new Blob([JSON.stringify(lista)], { type: 'application/json;charset=utf-8;' });
 const url = URL.createObjectURL(blob);
 const a = document.createElement('a');
 a.href = url;
@@ -1345,8 +1564,8 @@ URL.revokeObjectURL(url);
 }
 
 function exportarCSV() {
-const historico = lerListaLocalStorage(`historicoMetricas_${usuarioAtual}`);
-if (historico.length === 0) return alert('Nenhum dado');
+const historico = historicoNoPeriodo(lerListaLocalStorage(`historicoMetricas_${usuarioAtual}`));
+if (historico.length === 0) return alert(`Nenhum dado em ${periodoRotulo()}.`);
 
 const todasMetricas = new Set();
 historico.forEach(item => Object.keys(item.resultados).forEach(k => todasMetricas.add(k)));
@@ -1521,7 +1740,7 @@ function normalizarTextoEq(v){ return String(v ?? '').normalize('NFD').replace(/
 function ordensDoEquipamento(eq){
   const tag = normalizarTextoEq(eq && eq.tag);
   if(!tag) return [];
-  return lerOrdens().filter(o => normalizarTextoEq(o.equipamento).includes(tag));
+  return ordensNoPeriodo(lerOrdens()).filter(o => normalizarTextoEq(o.equipamento).includes(tag));
 }
 function criticidadeValidaEq(v){
   const n = normalizarTextoEq(v);
@@ -1733,7 +1952,7 @@ function acharTecnicoPorTexto(texto,chapa){
 }
 function ordensDoTecnico(t){
   const nomeN=normalizarTextoEq(t.nome), chapaN=normalizarTextoEq(t.chapa);
-  return lerOrdens().filter(o=>
+  return ordensNoPeriodo(lerOrdens()).filter(o=>
     (t.id&&(o.tecnicoId===t.id||o.responsavelTecnicoId===t.id))||
     (chapaN&&(normalizarTextoEq(o.tecnicoChapa)===chapaN||normalizarTextoEq(o.responsavelChapa)===chapaN))||
     (nomeN&&(normalizarTextoEq(o.tecnicoNome)===nomeN||normalizarTextoEq(o.responsavel)===nomeN)));
@@ -2008,7 +2227,7 @@ function ordemAbertaDoPlano(plano,proximaISO,ordens){
     && !['Concluída','Encerrada','Cancelada'].includes(o.status));
 }
 function renderizarPlanos(){
-  const lista=lerPlanos();
+  const lista=lerPlanos().filter(p=>planoNoPeriodo(p));
   const busca=normalizarTextoEq(document.getElementById('pl-busca')?.value||'');
   const equipeFiltro=document.getElementById('pl-filtro-equipe')?.value||'';
   const statusFiltro=document.getElementById('pl-filtro-status')?.value||'';
@@ -2029,7 +2248,7 @@ function renderizarPlanos(){
   const tbody=document.getElementById('pl-tabela');
   if(!tbody) return;
   if(!filtrados.length){
-    tbody.innerHTML=`<tr><td colspan="9" class="om-empty">${lista.length?'Nenhum plano encontrado para os filtros selecionados.':'Nenhum plano cadastrado. Clique em “Novo plano” ou importe as colunas no padrão do Mapa 52 Semanas.'}</td></tr>`;
+    tbody.innerHTML=`<tr><td colspan="9" class="om-empty">${lista.length?'Nenhum plano encontrado para os filtros selecionados.':`Nenhum plano com próxima manutenção em ${escapeHtml(periodoRotulo())}. Troque o mês no seletor do topo ou clique em “Novo plano”.`}</td></tr>`;
     return;
   }
   tbody.innerHTML=filtrados.map(({p,st})=>{
@@ -2153,9 +2372,9 @@ function gerarOrdemDoPlano(id){
   }
 }
 function gerarOrdensPlanosVencidos(){
-  const candidatos=lerPlanos().map(p=>({p,st:planoStatus(p)}))
+  const candidatos=lerPlanos().filter(p=>planoNoPeriodo(p)).map(p=>({p,st:planoStatus(p)}))
     .filter(x=>x.st.classe==='vencido'||x.st.classe==='vence7');
-  if(!candidatos.length){alert('Nenhum plano vencido ou vencendo em até 7 dias.');return;}
+  if(!candidatos.length){alert(`Nenhum plano vencido ou vencendo em até 7 dias em ${periodoRotulo()}.`);return;}
   if(!confirm(`Gerar ordens preventivas para ${candidatos.length} plano(s) vencido(s)/vencendo em até 7 dias?\n\nPlano que já tem ordem aberta para a mesma data não duplica.`)) return;
   const ordens=lerOrdens();
   let geradas=0,duplicadas=0;
@@ -2243,8 +2462,8 @@ function importarPlanos(){
   }
 }
 function exportarPlanosCSV(){
-  const lista=lerPlanos().slice().sort((a,b)=>String(a.codigo||'').localeCompare(String(b.codigo||''),'pt-BR',{numeric:true}));
-  if(!lista.length){alert('Não existem planos para exportar.');return;}
+  const lista=lerPlanos().filter(p=>planoNoPeriodo(p)).slice().sort((a,b)=>String(a.codigo||'').localeCompare(String(b.codigo||''),'pt-BR',{numeric:true}));
+  if(!lista.length){alert(`Não existem planos com próxima manutenção em ${periodoRotulo()} para exportar.`);return;}
   const linhas=lista.map(p=>{
     const st=planoStatus(p);
     return [p.codigo,p.equipamento,p.descricao,p.ft,equipeValidaPlano(p.equipe),p.hhPrevista||0,
@@ -3602,7 +3821,7 @@ function atualizarAlertaVencidas(){
   const banner=document.getElementById('alerta-vencidas');
   const badge=document.getElementById('nav-ordens-vencidas');
   if(!usuarioAtual){if(banner)banner.style.display='none';if(badge)badge.style.display='none';return;}
-  const vencidas=ordensVencidas(lerOrdens(),dataLocalISO());
+  const vencidas=ordensVencidas(ordensNoPeriodo(lerOrdens()),dataLocalISO());
   if(badge){badge.textContent=vencidas.length;badge.style.display=vencidas.length?'':'none';}
   if(!banner)return;
   if(!vencidas.length){banner.style.display='none';banner.innerHTML='';banner.classList.remove('oculto');return;}
@@ -3630,7 +3849,7 @@ function verOrdensVencidas(){
 }
 
 function renderizarOrdens(){
- const lista=lerOrdens(); const busca=(document.getElementById('om-busca')?.value||'').toLowerCase(); const status=document.getElementById('om-filtro-status')?.value||''; const tipo=document.getElementById('om-filtro-tipo')?.value||''; const equipe=document.getElementById('om-filtro-equipe')?.value||''; const vencimento=document.getElementById('om-filtro-vencimento')?.value||''; const hojeISO=dataLocalISO();
+ const lista=ordensNoPeriodo(lerOrdens()); const busca=(document.getElementById('om-busca')?.value||'').toLowerCase(); const status=document.getElementById('om-filtro-status')?.value||''; const tipo=document.getElementById('om-filtro-tipo')?.value||''; const equipe=document.getElementById('om-filtro-equipe')?.value||''; const vencimento=document.getElementById('om-filtro-vencimento')?.value||''; const hojeISO=dataLocalISO();
  const abertas=lista.filter(o=>!['Concluída','Encerrada','Cancelada'].includes(o.status));
  const quebra=(arr,fn)=>['Mecânica','Elétrica','Sem equipe'].map(eq=>{const sub=arr.filter(o=>progEquipeOrdem(o)===eq);return sub.length?`${eq} ${fn(sub)}`:null;}).filter(Boolean).join(' · ')||'—';
  document.getElementById('om-total-abertas').textContent=abertas.length;
@@ -3642,7 +3861,7 @@ function renderizarOrdens(){
  let filtradas=lista.filter(o=>(!status||o.status===status)&&(!tipo||o.tipo===tipo)&&(!equipe||progEquipeOrdem(o)===equipe)&&(!vencimento||(vencimento==='vencidas'?ordemVencida(o,hojeISO):!ordemVencida(o,hojeISO)))&&(!busca||[o.numero,o.numeroExterno,o.equipamento,o.descricao,o.setor,o.responsavel,progEquipeOrdem(o)].some(x=>String(x||'').toLowerCase().includes(busca))));
  if(vencimento==='vencidas')filtradas=filtradas.slice().sort((a,b)=>String(a.dataPrevista).localeCompare(String(b.dataPrevista)));
  atualizarAlertaVencidas();
- const tbody=document.getElementById('om-tabela'); if(!filtradas.length){tbody.innerHTML='<tr><td colspan="8" class="om-empty">Nenhuma ordem encontrada para os filtros selecionados.</td></tr>';return;}
+ const tbody=document.getElementById('om-tabela'); if(!filtradas.length){tbody.innerHTML=`<tr><td colspan="8" class="om-empty">Nenhuma ordem em ${escapeHtml(periodoRotulo())} para os filtros selecionados. Troque o mês no seletor do topo para ver outros meses.</td></tr>`;return;}
  tbody.innerHTML=filtradas.map(o=>{const eq=progEquipeOrdem(o);const q=qtdTecnicosOrdem(o);return `<tr><td><strong>${escapeHtml(o.numero)}</strong>${o.numeroExterno?`<br><small class="text-muted">Nº externo: ${escapeHtml(o.numeroExterno)}</small>`:''}<br><small class="text-muted">${escapeHtml(o.dataAbertura||'')}</small></td><td>${escapeHtml(o.equipamento)}<br><small class="text-muted">${escapeHtml(o.setor||'')}</small></td><td><span class="pl-equipe ${escapeHtml(eq)}">${escapeHtml(eq)}</span>${o.responsavel&&normalizarTextoEq(o.responsavel)!==normalizarTextoEq(eq)?`<br><small class="text-muted">${escapeHtml(o.responsavel)}</small>`:''}</td><td>${escapeHtml(o.tipo)}<br><span class="om-prioridade ${escapeHtml(o.prioridade)}">${escapeHtml(o.prioridade)}</span></td><td>${escapeHtml(o.dataPrevista||'—')}</td><td><span class="om-status" data-status="${escapeHtml(o.status)}">${escapeHtml(o.status)}</span>${anexosOrdem(o).length?`<br><span class="om-anexos-lista-cont" title="Anexos da ordem (fotos/desenhos)">📎 ${anexosOrdem(o).length} anexo${anexosOrdem(o).length>1?'s':''}</span>`:''}${(()=>{const ck=checklistProgresso(o);return ck.total?`<br><span class="om-check-progresso-lista" title="Checklist: ${ck.feitas} de ${ck.total} tarefas feitas">☑ ${ck.feitas}/${ck.total}</span><span class="om-check-mini"><span style="width:${ck.pct}%"></span></span>`:'';})()}</td><td><strong>${fmtHHDecimal(hhTotalOrdem(o))} HH</strong><br><small class="text-muted">${fmtHHDecimal(o.hhPrevista)}h x ${q} téc.</small></td><td><button class="om-icon-btn" title="Visualização rápida" onclick="verOrdemRapido('${o.id}')"><i class="fas fa-eye"></i></button><button class="om-icon-btn" title="Editar" onclick="novaOrdemManutencao('${o.id}')"><i class="fas fa-edit"></i></button><button class="om-icon-btn" title="Visualizar folha da ordem" onclick="visualizarOrdem('${o.id}')"><i class="fas fa-file-alt"></i></button><button class="om-icon-btn" title="Baixar ordem (PDF)" onclick="baixarOrdem('${o.id}')"><i class="fas fa-download"></i></button><button class="om-icon-btn" title="Excluir" onclick="excluirOrdem('${o.id}')"><i class="fas fa-trash"></i></button></td></tr>`;}).join('');
 }
 function excluirOrdem(id){if(!confirm('Excluir esta ordem de manutenção?'))return;const nova=lerOrdens().filter(o=>o.id!==id);if(salvarOrdens(nova))renderizarOrdens();}
@@ -3919,7 +4138,7 @@ async function baixarOrdem(id){
  doc.save(`ordem-${String(o.numero||'om').toLowerCase()}.pdf`);
  if(errosAnexos.length)alert(`A ordem foi baixada, mas ${errosAnexos.length} anexo(s) de imagem não puderam ser embutidos no PDF: ${errosAnexos.join(', ')}. Eles continuam salvos na ordem — abra pelo app.`);
 }
-function exportarOrdensCSV(){const lista=lerOrdens();if(!lista.length){alert('Não existem ordens para exportar.');return;}const cols=['numero','numeroExterno','dataAbertura','equipamento','setor','tipo','prioridade','solicitante','responsavel','responsavelChapa','equipe','status','dataPrevista','hhPrevista','qtdTecnicos','hhTotal','hhRealizada','checklistProgresso','checklist','tecnicoNome','tecnicoChapa','assinaturaExecutante','descricao','falha','materiais','execucao'];const csv='\uFEFF'+[cols.join(';'),...lista.map(o=>{const ck=checklistProgresso(o);const linha={...o,responsavelChapa:responsavelChapaOrdem(o),assinaturaExecutante:assinaturaOrdemTexto(o),equipe:progEquipeOrdem(o),qtdTecnicos:qtdTecnicosOrdem(o),hhTotal:hhTotalOrdem(o),checklistProgresso:ck.total?`${ck.feitas} de ${ck.total}`:'',checklist:checklistOrdem(o).map(i=>(i.feito?'☑ ':'☐ ')+i.texto).join(' | ')};return cols.map(k=>'"'+String(linha[k]??'').replace(/"/g,'""')+'"').join(';');})].join('\r\n');const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='Ordens_Manutencao_PCM.csv';a.click();URL.revokeObjectURL(url);}
+function exportarOrdensCSV(){const lista=ordensNoPeriodo(lerOrdens());if(!lista.length){alert(`Não existem ordens em ${periodoRotulo()} para exportar.`);return;}const cols=['numero','numeroExterno','dataAbertura','equipamento','setor','tipo','prioridade','solicitante','responsavel','responsavelChapa','equipe','status','dataPrevista','hhPrevista','qtdTecnicos','hhTotal','hhRealizada','checklistProgresso','checklist','tecnicoNome','tecnicoChapa','assinaturaExecutante','descricao','falha','materiais','execucao'];const csv='\uFEFF'+[cols.join(';'),...lista.map(o=>{const ck=checklistProgresso(o);const linha={...o,responsavelChapa:responsavelChapaOrdem(o),assinaturaExecutante:assinaturaOrdemTexto(o),equipe:progEquipeOrdem(o),qtdTecnicos:qtdTecnicosOrdem(o),hhTotal:hhTotalOrdem(o),checklistProgresso:ck.total?`${ck.feitas} de ${ck.total}`:'',checklist:checklistOrdem(o).map(i=>(i.feito?'☑ ':'☐ ')+i.texto).join(' | ')};return cols.map(k=>'"'+String(linha[k]??'').replace(/"/g,'""')+'"').join(';');})].join('\r\n');const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='Ordens_Manutencao_PCM.csv';a.click();URL.revokeObjectURL(url);}
 
 
 // ==================== PROGRAMAÇÃO SEMANAL ====================
@@ -4019,7 +4238,7 @@ function progEquipeOrdem(o){
 function progOrdensFiltradas(){
   const equipe=document.getElementById('pg-filtro-equipe')?.value||'';
   const tipo=document.getElementById('pg-filtro-tipo')?.value||'';
-  return lerOrdens()
+  return ordensNoPeriodo(lerOrdens())
     .filter(o=>!['Concluída','Encerrada','Cancelada'].includes(o.status))
     .map(o=>({...o,_equipe:progEquipeOrdem(o)}))
     .filter(o=>(!equipe||o._equipe===equipe)&&(!tipo||o.tipo===tipo));
@@ -5117,6 +5336,29 @@ function impValidarOrdens(regs){
 const IMP_VALIDADORES={equipamentos:impValidarEquipamentos,planos:impValidarPlanos,
   sobressalentes:impValidarSobressalentes,ordens:impValidarOrdens};
 
+function impMesesDosRegistros(previa){
+  // De quais meses são os registros que vão entrar (ordens pela data
+  // prevista/abertura; planos pela próxima manutenção = última + FT).
+  const conta=(meses)=>{
+    const mapa=new Map();
+    meses.forEach(mes=>{const k=mes||'sem-data';mapa.set(k,(mapa.get(k)||0)+1);});
+    return [...mapa.entries()].sort((a,b)=>a[0].localeCompare(b[0]))
+      .map(([mes,n])=>({mes:mes==='sem-data'?'':mes,rotulo:mes==='sem-data'?'sem data':periodoRotuloMes(mes),qtd:n}));
+  };
+  const ordens=conta((previa.abas.ordens?.validos||[])
+    .map(v=>periodoMesDeData(v.dados.dataPrevista||v.dados.dataAbertura)));
+  const planos=conta((previa.abas.planos?.validos||[]).map(v=>{
+    const ultima=mapa52ParseData(String(v.dados.ultimaData||''));
+    const ft=parseInt(v.dados.ft,10);
+    if(!ultima||!Number.isFinite(ft)||ft<=0) return '';
+    const proxima=new Date(ultima); proxima.setDate(proxima.getDate()+ft);
+    return dataLocalISO(proxima).slice(0,7);
+  }));
+  const foraDoPeriodo=[...ordens,...planos]
+    .filter(x=>x.mes&&!periodoContemMes(x.mes))
+    .reduce((soma,x)=>soma+x.qtd,0);
+  return {ordens,planos,foraDoPeriodo};
+}
 function impAnalisarPlanilha(abas){
   // abas: {equipamentos: matriz, planos: matriz, ...} -> prévia (sem gravar)
   const previa={abas:{},totalValidos:0,totalErros:0,totalExemplos:0};
@@ -5133,6 +5375,7 @@ function impAnalisarPlanilha(abas){
     previa.totalErros+=previa.abas[aba].erros.length;
     previa.totalExemplos+=previa.abas[aba].exemplos;
   });
+  previa.meses=impMesesDosRegistros(previa);
   return previa;
 }
 
@@ -5299,6 +5542,7 @@ function impExportarAbas(){
     ['Atenção: esta planilha NÃO se atualiza sozinha. Se você alterar algo no app depois de exportar, exporte de novo antes de revisar, para não subir uma versão velha por cima.'],
     ['Importar nunca apaga: equipamento atualiza pela TAG, plano por código + equipamento, peça pelo código e ordem pelo número externo (TOTVS) ou pelo número interno (PCM Pro). Célula vazia não apaga o cadastro. Linha apagada da planilha NÃO exclui o cadastro no app.'],
     ['Técnicos não vão nesta planilha: o cadastro de técnicos é só no app (página Técnicos) e no backup completo.'],
+    ['Período exportado: '+periodoRotulo()+'. As abas Planos (próxima manutenção) e Ordens trazem só os registros desse período; Equipamentos e Sobressalentes/Itens são cadastros-base e vão completos. Para exportar outro mês, troque o período no seletor do topo do app e exporte de novo.'],
     ['A aba Ordens traz só as ordens abertas/planejadas (concluídas, encerradas e canceladas ficam fora), com o número externo (TOTVS, quando houver) e o número interno (PCM Pro) para a reimportação atualizar sem duplicar. Não apague essas duas colunas.'],
     ['O backup completo (JSON) continua sendo a cópia de segurança de tudo, incluindo histórico e movimentações. Esta planilha é para revisar cadastro, não substitui o backup.'],
     ['Datas em dd/mm/aaaa. Tarefas/checklist: uma por linha dentro da célula (Alt+Enter). Peças necessárias: uma por linha no formato CODIGO;QUANTIDADE. Não mude o nome das abas nem das colunas.']
@@ -5306,9 +5550,9 @@ function impExportarAbas(){
   const cab=aba=>IMP_ABAS[aba].colunas.map(c=>c[1]);
   const equipamentos=lerEquipamentos().map(e=>[e.tag||'',e.nome||'',e.area||'',e.criticidade||'',e.fabricanteModelo||'',impNumExport(e.ano),e.observacoes||'']);
   const sobressalentes=lerSobressalentes().map(p=>[p.codigo||'',p.descricao||'',p.narrativa||'',ehSobressalente(p)?'sim':'nao',p.marca||'',p.unidade||'un',impNumExport(p.estoque),impNumExport(p.minimo),p.local||'',p.equipamentos||'',p.fornecedor||'',impNumExport(p.preco),p.observacoes||'']);
-  const planos=lerPlanos().map(p=>[p.codigo||'',p.equipamento||'',p.equipe||'',p.descricao||'',impNumExport(p.ft),impNumExport(p.hhPrevista),impDataBR(p.ultimaData),String(p.tarefas||''),String(p.pecasNecessarias||'')]);
+  const planos=lerPlanos().filter(p=>planoNoPeriodo(p)).map(p=>[p.codigo||'',p.equipamento||'',p.equipe||'',p.descricao||'',impNumExport(p.ft),impNumExport(p.hhPrevista),impDataBR(p.ultimaData),String(p.tarefas||''),String(p.pecasNecessarias||'')]);
   const fechadas=['Concluída','Encerrada','Cancelada'];
-  const ordens=lerOrdens().filter(o=>!fechadas.includes(o.status)).map(o=>[
+  const ordens=ordensNoPeriodo(lerOrdens()).filter(o=>!fechadas.includes(o.status)).map(o=>[
     o.numeroExterno||'',impDataBR(o.dataAbertura),o.equipamento||'',o.setor||'',o.tipo||'',o.prioridade||'',o.solicitante||'',
     o.responsavel||progEquipeOrdem(o),o.status||'',impDataBR(o.dataPrevista),impNumExport(o.hhPrevista),
     qtdTecnicosOrdem(o),o.descricao||'',o.falha||'',o.materiais||'',o.numero||'',
@@ -5439,9 +5683,16 @@ function impRenderizarPrevia(previa,erro){
     return `<tr><td><strong>${IMP_ABAS[aba].rotulo}</strong></td><td>${novos} novo(s)</td><td>${atualizam} atualiza(m)</td><td>${r.erros.length?`<span class="imp-erro-txt">${r.erros.length} erro(s)</span>`:'—'}</td><td>${r.exemplos?r.exemplos+' exemplo(s) ignorado(s)':'—'}</td></tr>`;
   }).join('');
   const erros=Object.keys(IMP_ABAS).flatMap(aba=>(previa.abas[aba]?.erros||[]).map(e=>`${IMP_ABAS[aba].rotulo} — ${e}`));
+  const mesesPrevia=previa.meses||impMesesDosRegistros(previa);
+  const linhaMeses=(rotulo,itens)=>itens.length
+    ?`<p class="imp-aviso"><i class="fas fa-calendar-days"></i> <strong>Meses dos registros — ${rotulo}:</strong> ${itens.map(x=>`${escapeHtml(x.rotulo)}: ${x.qtd}`).join(' · ')}</p>`:'';
+  const avisoFora=mesesPrevia.foraDoPeriodo
+    ?`<p class="imp-aviso"><i class="fas fa-triangle-exclamation"></i> ${mesesPrevia.foraDoPeriodo} registro(s) são de fora do período selecionado (${escapeHtml(periodoRotulo())}). Eles entram no app normalmente, mas só aparecem nas telas quando você selecionar aqueles meses (ou Todos os meses) no seletor do topo.</p>`:'';
+  const blocoMeses=linhaMeses('Ordens',mesesPrevia.ordens)+linhaMeses('Planos (próxima manutenção)',mesesPrevia.planos)+avisoFora;
   area.innerHTML=`<div class="imp-previa-box">
     <h4><i class="fas fa-search"></i> Prévia da importação — nada foi gravado ainda</h4>
     <div class="table-responsive"><table class="table table-hover align-middle"><thead><tr><th>Aba</th><th>Novos</th><th>Atualizam</th><th>Erros</th><th>Exemplos</th></tr></thead><tbody>${linhasAbas}</tbody></table></div>
+    ${blocoMeses}
     ${previa.totalExemplos?`<p class="imp-aviso"><i class="fas fa-info-circle"></i> ${previa.totalExemplos} linha(s) de exemplo do modelo foram ignoradas. Apague-as da planilha quando puder.</p>`:''}
     ${erros.length?`<p class="imp-aviso"><strong>Linhas com erro não entram</strong> (as demais importam normalmente). Corrija na planilha e importe de novo se quiser:</p><ul class="imp-lista-erros">${erros.slice(0,30).map(e=>`<li>${escapeHtml(e)}</li>`).join('')}${erros.length>30?`<li>... e mais ${erros.length-30} erro(s).</li>`:''}</ul>`:''}
     <p class="text-muted"><small>Importar nunca apaga o que já existe: só adiciona ou atualiza. Antes de gravar, o app baixa o backup completo para você poder voltar atrás.</small></p>
@@ -5485,7 +5736,7 @@ function anDadosVazios(tipo){
 function anStatusClasse(s){ return s==='Concluída'?'concluida':(s==='Em revisão'?'revisao':'Aberta'); }
 function anDataBR(v){ if(!v)return '—'; const p=String(v).slice(0,10).split('-'); return p.length===3?`${p[2]}/${p[1]}/${p[0]}`:String(v); }
 function renderizarAnalises(){
-  const lista=lerAnalises();
+  const lista=analisesNoPeriodo(lerAnalises());
   const set=(id,v)=>{const el=document.getElementById(id);if(el)el.textContent=v;};
   set('an-total',lista.length);
   set('an-abertas',lista.filter(a=>a.status==='Aberta').length);
@@ -5497,7 +5748,7 @@ function renderizarAnalises(){
   const status=document.getElementById('an-filtro-status')?.value||'';
   const filtradas=lista.filter(a=>(!tipo||a.tipo===tipo)&&(!status||a.status===status)&&(!busca||[a.titulo,a.equipamento,a.ordemNumero,a.ordemExterno,a.responsavel,a.dados?.causa,a.dados?.componente,a.dados?.causaRaiz].some(x=>String(x||'').toLowerCase().includes(busca))));
   const tbody=document.getElementById('an-tabela'); if(!tbody)return;
-  if(!filtradas.length){tbody.innerHTML='<tr><td colspan="6" class="om-empty">Nenhuma análise encontrada. Comece por um 5 Porquês.</td></tr>';return;}
+  if(!filtradas.length){tbody.innerHTML=`<tr><td colspan="6" class="om-empty">Nenhuma análise em ${escapeHtml(periodoRotulo())}. Comece por um 5 Porquês ou troque o mês no seletor do topo.</td></tr>`;return;}
   tbody.innerHTML=filtradas.map(a=>`<tr>
     <td><strong>${escapeHtml(a.titulo||'(sem título)')}</strong>${a.dados?.causaRaiz?`<br><small class="text-muted">Causa raiz: ${escapeHtml(a.dados.causaRaiz)}</small>`:''}</td>
     <td><span class="an-tipo">${escapeHtml(AN_TIPOS[a.tipo]||a.tipo)}</span></td>
@@ -5717,8 +5968,8 @@ function baixarAnaliseWord(id){
   setTimeout(()=>URL.revokeObjectURL(url),4000);
 }
 function baixarTodasAnalisesWord(){
-  const lista=lerAnalises();
-  if(!lista.length){alert('Nenhuma análise para baixar.');return;}
+  const lista=analisesNoPeriodo(lerAnalises());
+  if(!lista.length){alert(`Nenhuma análise em ${periodoRotulo()} para baixar.`);return;}
   lista.forEach((a,i)=>setTimeout(()=>baixarAnaliseWord(a.id),i*700));
   alert(`Baixando ${lista.length} análise(s) em Word, um arquivo por análise. Se o navegador perguntar, permita vários downloads.`);
 }
