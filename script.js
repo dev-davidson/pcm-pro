@@ -2259,7 +2259,7 @@ function renderizarPlanos(){
     <td><span class="pl-equipe ${escapeHtml(equipeValidaPlano(p.equipe))}">${escapeHtml(equipeValidaPlano(p.equipe))}</span></td>
     <td>${escapeHtml(p.ft||'—')} dias</td>
     <td>${escapeHtml(dataBRPlano(p.ultimaData))}</td>
-    <td><strong>${escapeHtml(dataBRPlano(st.proxima))}</strong>${aberta?`<br><small class="text-muted">Ordem ${escapeHtml(aberta.numero||'')} aberta</small>`:''}</td>
+    <td><strong>${escapeHtml(dataBRPlano(st.proxima))}</strong>${aberta?`<br><small class="text-muted">Ordem ${escapeHtml(aberta.numero||'')} aberta${String(aberta.dataPrevista||'').slice(0,10)!==dataLocalISO(st.proxima)?' · remarcada para '+escapeHtml(dataBRPlano(aberta.dataPrevista)):''}</small>`:''}</td>
     <td><span class="pl-status ${st.classe}">${escapeHtml(st.rotulo)}</span></td>
     <td>${Number(p.hhPrevista||0)?escapeHtml(formatarHorasMinutos(Number(p.hhPrevista)*60)):'—'}</td>
     <td><button class="om-icon-btn" title="Visualização rápida" onclick="verPlanoRapido('${p.id}')"><i class="fas fa-eye"></i></button><button class="om-icon-btn" title="Gerar ordem preventiva" onclick="gerarOrdemDoPlano('${p.id}')"><i class="fas fa-clipboard-list"></i></button><button class="om-icon-btn" title="Editar" onclick="novoPlano('${p.id}')"><i class="fas fa-edit"></i></button><button class="om-icon-btn" title="Excluir" onclick="excluirPlano('${p.id}')"><i class="fas fa-trash"></i></button></td>
@@ -2716,7 +2716,10 @@ function vrBotaoEditar(tipo,id){
   return `<button type="button" class="btn btn-sm btn-outline-light" onclick="editarDaVisualizacaoRapida('${tipo}','${id}')"><i class="fas fa-edit"></i> Editar</button>`;
 }
 function vrAcoesOrdem(id){
-  return `<button type="button" class="btn btn-sm btn-outline-light" title="Visualizar folha da ordem" onclick="visualizarOrdem('${id}')"><i class="fas fa-file-alt"></i> Visualizar folha</button><button type="button" class="btn btn-sm btn-primary" title="Baixar ordem (PDF) para a programação" onclick="baixarOrdem('${id}')"><i class="fas fa-download"></i> Baixar ordem (PDF)</button>`+vrBotaoEditar('ordem',id);
+  const ordem=lerOrdens().find(x=>x.id===id);
+  const remarcar=ordem&&ordemVencida(ordem,dataLocalISO())
+    ?`<button type="button" class="btn btn-sm btn-outline-light" title="Remarcar ordem vencida para outro dia/mês" onclick="abrirRemarcarVencidas('${id}')"><i class="fas fa-calendar-days"></i> Remarcar</button>`:'';
+  return remarcar+`<button type="button" class="btn btn-sm btn-outline-light" title="Visualizar folha da ordem" onclick="visualizarOrdem('${id}')"><i class="fas fa-file-alt"></i> Visualizar folha</button><button type="button" class="btn btn-sm btn-primary" title="Baixar ordem (PDF) para a programação" onclick="baixarOrdem('${id}')"><i class="fas fa-download"></i> Baixar ordem (PDF)</button>`+vrBotaoEditar('ordem',id);
 }
 function editarDaVisualizacaoRapida(tipo,id){
   fecharVisualizacaoRapida();
@@ -2781,6 +2784,7 @@ function verOrdemRapido(id){
     ${vrSecao('Materiais / recursos',o.materiais?`<p class="vr-texto">${escapeHtml(o.materiais)}</p>`:'')}
     ${vrSecao('Anexos',anexos.length?vrLista(anexos.map(a=>`${a.legenda||a.nome} (${a.tipo})`)):'')}
     ${vrSecao('Apontamento / execução',[o.execucao,o.observacaoAtividade].filter(x=>String(x||'').trim()).map(x=>`<p class="vr-texto">${escapeHtml(x)}</p>`).join(''))}
+    ${vrSecao('Histórico de remarcações',vrLista(textoHistoricoRemarcacoes(o)))}
     ${(o.tecnicoNome||o.tecnicoChapa||o.assinaturaExecutante)?vrSecao('Executante',`<p class="vr-texto">${escapeHtml([o.tecnicoNome,o.tecnicoChapa?'chapa '+o.tecnicoChapa:'',o.assinaturaConfirmada?'execução confirmada':''].filter(Boolean).join(' · '))}</p>`):''}`;
   abrirVisualizacaoRapida(`${escapeHtml(o.numero||'Ordem')}${o.numeroExterno?' · Nº externo: '+escapeHtml(o.numeroExterno):''}`,'fa-clipboard-list',corpo,vrAcoesOrdem(o.id));
 }
@@ -2801,7 +2805,7 @@ function verPlanoRapido(id){
       ['Última manutenção',vrData(p.ultimaData)],
       ['Próxima manutenção',escapeHtml(dataBRPlano(st.proxima))],
       ['HH prevista',Number(p.hhPrevista)>0?escapeHtml(formatarHorasMinutos(Number(p.hhPrevista)*60)):'—'],
-      ['Ordem aberta',aberta?escapeHtml(aberta.numero||'Sim'):'Nenhuma para a próxima data']
+      ['Ordem aberta',aberta?escapeHtml(aberta.numero||'Sim')+(String(aberta.dataPrevista||'').slice(0,10)!==dataLocalISO(st.proxima)?' · remarcada para '+escapeHtml(dataBRPlano(aberta.dataPrevista)):''):'Nenhuma para a próxima data']
     ])}
     ${vrSecao('Descrição do serviço',p.descricao?`<p class="vr-texto">${escapeHtml(p.descricao)}</p>`:'')}
     ${vrSecao('Tarefas / checklist',vrLista(tarefas))}
@@ -4075,8 +4079,8 @@ function atualizarAlertaVencidas(){
     const n=vencidas.filter(o=>o._equipe===eq).length;
     return n?`${eq}: ${n}`:null;
   }).filter(Boolean).join(' · ');
-  const antigas=vencidas.slice(0,5).map(o=>`<li class="alerta-vencida-item" role="button" tabindex="0" title="Abrir visualização rápida da ordem" onclick="verOrdemRapido('${o.id}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();verOrdemRapido('${o.id}');}"><strong>${escapeHtml(o.numero||'')}</strong>${o.numeroExterno?`<span>Nº externo: ${escapeHtml(o.numeroExterno)}</span>`:''}<span>${escapeHtml(o.equipamento||'')}</span><span>${escapeHtml(o._equipe)}</span><span class="atraso">${o._diasAtraso} dia${o._diasAtraso===1?'':'s'} de atraso</span><span class="alerta-vencida-acoes"><button type="button" class="om-icon-btn" title="Visualizar folha da ordem" aria-label="Visualizar folha da ordem ${escapeHtml(o.numero||'')}" onclick="event.stopPropagation();visualizarOrdem('${o.id}')"><i class="fas fa-file-alt"></i></button><button type="button" class="om-icon-btn" title="Baixar ordem (PDF) para a programação" aria-label="Baixar ordem ${escapeHtml(o.numero||'')} em PDF" onclick="event.stopPropagation();baixarOrdem('${o.id}')"><i class="fas fa-download"></i></button></span></li>`).join('');
-  banner.innerHTML=`<div class="alerta-vencidas-topo"><div><h3><i class="fas fa-exclamation-triangle"></i> ${vencidas.length} ${vencidas.length===1?'ordem vencida':'ordens vencidas'}</h3><p>${escapeHtml(porEquipe)}</p></div><div class="alerta-vencidas-acoes"><button type="button" class="btn" onclick="verOrdensVencidas()">Ver vencidas</button><button type="button" class="btn btn-ocultar-vencidas" onclick="ocultarAlertaVencidas()"><i class="fas fa-eye-slash"></i> Ocultar vencidas</button></div></div><ul class="alerta-vencidas-lista">${antigas}</ul>${vencidas.length>5?`<p style="margin-top:10px">E mais ${vencidas.length-5} — clique em Ver vencidas para a lista completa.</p>`:''}`;
+  const antigas=vencidas.slice(0,5).map(o=>`<li class="alerta-vencida-item" role="button" tabindex="0" title="Abrir visualização rápida da ordem" onclick="verOrdemRapido('${o.id}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();verOrdemRapido('${o.id}');}"><strong>${escapeHtml(o.numero||'')}</strong>${o.numeroExterno?`<span>Nº externo: ${escapeHtml(o.numeroExterno)}</span>`:''}<span>${escapeHtml(o.equipamento||'')}</span><span>${escapeHtml(o._equipe)}</span><span class="atraso">${o._diasAtraso} dia${o._diasAtraso===1?'':'s'} de atraso</span><span class="alerta-vencida-acoes"><button type="button" class="om-icon-btn" title="Remarcar ordem vencida" aria-label="Remarcar ordem ${escapeHtml(o.numero||'')}" onclick="event.stopPropagation();abrirRemarcarVencidas('${o.id}')"><i class="fas fa-calendar-days"></i></button><button type="button" class="om-icon-btn" title="Visualizar folha da ordem" aria-label="Visualizar folha da ordem ${escapeHtml(o.numero||'')}" onclick="event.stopPropagation();visualizarOrdem('${o.id}')"><i class="fas fa-file-alt"></i></button><button type="button" class="om-icon-btn" title="Baixar ordem (PDF) para a programação" aria-label="Baixar ordem ${escapeHtml(o.numero||'')} em PDF" onclick="event.stopPropagation();baixarOrdem('${o.id}')"><i class="fas fa-download"></i></button></span></li>`).join('');
+  banner.innerHTML=`<div class="alerta-vencidas-topo"><div><h3><i class="fas fa-exclamation-triangle"></i> ${vencidas.length} ${vencidas.length===1?'ordem vencida':'ordens vencidas'}</h3><p>${escapeHtml(porEquipe)}</p></div><div class="alerta-vencidas-acoes"><button type="button" class="btn" onclick="abrirRemarcarVencidas()"><i class="fas fa-calendar-days"></i> Remarcar vencidas</button><button type="button" class="btn" onclick="verOrdensVencidas()">Ver vencidas</button><button type="button" class="btn btn-ocultar-vencidas" onclick="ocultarAlertaVencidas()"><i class="fas fa-eye-slash"></i> Ocultar vencidas</button></div></div><ul class="alerta-vencidas-lista">${antigas}</ul>${vencidas.length>5?`<p style="margin-top:10px">E mais ${vencidas.length-5} — clique em Ver vencidas para a lista completa.</p>`:''}`;
   banner.style.display='';
 }
 function verOrdensVencidas(){
@@ -4085,6 +4089,134 @@ function verOrdensVencidas(){
   const status=document.getElementById('om-filtro-status');
   if(status)status.value='';
   alternarPagina('ordens');
+}
+
+// ===== Remarcar ordens vencidas (lote e individual) =====
+// Backlog vencido que nao da para fazer hoje e remarcado para outro
+// dia/mes: muda a data prevista de verdade, status Aberta/Planejada vira
+// Programada (continua aberto/backlog, so que programado), sai das
+// vencidas se a nova data for de hoje em diante e passa a aparecer no
+// mes da nova data no seletor de periodo. A data anterior fica registrada
+// no historico de remarcacoes da ordem (com motivo, se informado), que
+// aparece na visualizacao rapida e vai no backup completo. Ordem de plano
+// mantem planoDataPrevista (data original do plano), entao a tela de
+// Planos continua achando a ordem aberta e nao gera duplicada.
+function historicoRemarcacoesOrdem(o){
+  return Array.isArray(o?.historicoRemarcacoes)?o.historicoRemarcacoes.filter(r=>r&&r.para):[];
+}
+function aplicarRemarcacaoOrdem(o,novaDataISO,origem,motivo){
+  const de=String(o.dataPrevista||'').slice(0,10);
+  const historico=historicoRemarcacoesOrdem(o).slice();
+  if(de!==novaDataISO){
+    historico.push({de,para:novaDataISO,em:new Date().toISOString(),
+      origem:String(origem||'Ordens de Manutenção'),motivo:String(motivo||'').trim()});
+  }
+  const status=['Aberta','Planejada'].includes(o.status)?'Programada':o.status;
+  return {...o,dataPrevista:novaDataISO,status,historicoRemarcacoes:historico,
+    atualizadaEm:new Date().toISOString()};
+}
+function remarcarOrdensVencidas(ids,novaDataISO,motivo,origem){
+  const nova=String(novaDataISO||'').slice(0,10);
+  if(!mapa52ParseData(nova)) return {ok:false,erro:'Informe a nova data prevista completa: DD/MM/AAAA.',remarcadas:[]};
+  const hojeISO=dataLocalISO();
+  const selecionadas=new Set((ids||[]).map(String));
+  const lista=lerOrdens();
+  const remarcadas=[];
+  const novaLista=lista.map(o=>{
+    if(!selecionadas.has(String(o.id))||!ordemVencida(o,hojeISO)) return o;
+    const r=aplicarRemarcacaoOrdem(o,nova,origem||'Remarcar vencidas',motivo);
+    remarcadas.push(r);
+    return r;
+  });
+  if(!remarcadas.length) return {ok:false,erro:'Nenhuma ordem vencida selecionada para remarcar.',remarcadas:[]};
+  if(!salvarOrdens(novaLista)) return {ok:false,erro:'Não foi possível salvar a remarcação neste aparelho.',remarcadas:[]};
+  return {ok:true,remarcadas,novaDataISO:nova,
+    continuaVencida:nova<hojeISO,mesNovo:nova.slice(0,7)};
+}
+function remarcarDataPadraoISO(){
+  const d=new Date(); d.setDate(d.getDate()+1);
+  return dataLocalISO(d);
+}
+function abrirRemarcarVencidas(idIndividual){
+  const hojeISO=dataLocalISO();
+  let vencidas=ordensVencidas(ordensNoPeriodo(lerOrdens()),hojeISO);
+  if(idIndividual){
+    const uma=lerOrdens().find(o=>String(o.id)===String(idIndividual));
+    vencidas=uma&&ordemVencida(uma,hojeISO)
+      ?[{...uma,_diasAtraso:diasAtrasoOrdem(uma,hojeISO),_equipe:progEquipeOrdem(uma)}]:[];
+  }
+  if(!vencidas.length){alert('Não há ordem vencida para remarcar neste período.');return;}
+  const linhas=vencidas.map(o=>`<label class="remarcar-item">
+      <input type="checkbox" class="remarcar-check" value="${escapeHtml(o.id)}" checked onchange="atualizarResumoRemarcar()">
+      <span class="remarcar-item-txt"><strong>${escapeHtml(o.numero||'')}</strong>${o.numeroExterno?` <small>Nº externo: ${escapeHtml(o.numeroExterno)}</small>`:''}
+      <small>${escapeHtml(o.equipamento||'')} · ${escapeHtml(o._equipe)} · prevista ${escapeHtml(dataBRPlano(o.dataPrevista))} · ${o._diasAtraso} dia${o._diasAtraso===1?'':'s'} de atraso</small></span>
+    </label>`).join('');
+  const corpo=`
+    <p class="remarcar-intro">Escolha a nova data prevista: as ordens marcadas saem das vencidas (se a data for de hoje em diante), continuam abertas no backlog como <strong>Programada</strong> e passam a aparecer no mês da nova data. A data anterior fica registrada no histórico da ordem.</p>
+    <div class="remarcar-campos">
+      <div><label for="remarcar-data">Nova data prevista *</label>
+      <input type="date" id="remarcar-data" class="form-control" value="${remarcarDataPadraoISO()}" onchange="atualizarResumoRemarcar()" oninput="atualizarResumoRemarcar()"></div>
+      <div><label for="remarcar-motivo">Motivo / observação (opcional)</label>
+      <input type="text" id="remarcar-motivo" class="form-control" maxlength="200" placeholder="Ex.: aguardando parada programada"></div>
+    </div>
+    ${vencidas.length>1?`<div class="remarcar-selecao-acoes">
+      <button type="button" class="btn btn-sm btn-outline-light" onclick="alternarTodasRemarcar(true)">Marcar todas (${vencidas.length})</button>
+      <button type="button" class="btn btn-sm btn-outline-light" onclick="alternarTodasRemarcar(false)">Desmarcar todas</button>
+    </div>`:''}
+    <div class="remarcar-lista">${linhas}</div>
+    <p class="remarcar-resumo" id="remarcar-resumo" role="status"></p>
+    <div class="remarcar-acoes">
+      <button type="button" class="btn btn-primary" id="remarcar-confirmar" onclick="confirmarRemarcarVencidas()"><i class="fas fa-calendar-days"></i> Remarcar</button>
+      <button type="button" class="btn btn-outline-light" onclick="fecharVisualizacaoRapida()">Cancelar</button>
+    </div>`;
+  const titulo=idIndividual?`Remarcar ordem ${escapeHtml(vencidas[0].numero||'')}`:'Remarcar ordens vencidas';
+  abrirVisualizacaoRapida(titulo,'fa-calendar-days',corpo,'');
+  const campo=document.getElementById('remarcar-data');
+  if(campo&&typeof prepararCampoData==='function')prepararCampoData(campo);
+  atualizarResumoRemarcar();
+  document.querySelector('.remarcar-lista')?.scrollIntoView({block:'nearest'});
+}
+function idsRemarcarSelecionadas(){
+  return [...document.querySelectorAll('.remarcar-check:checked')].map(c=>c.value);
+}
+function alternarTodasRemarcar(marcar){
+  document.querySelectorAll('.remarcar-check').forEach(c=>{c.checked=!!marcar;});
+  atualizarResumoRemarcar();
+}
+function atualizarResumoRemarcar(){
+  const resumo=document.getElementById('remarcar-resumo');
+  const botao=document.getElementById('remarcar-confirmar');
+  if(!resumo)return;
+  const ids=idsRemarcarSelecionadas();
+  const nova=String(document.getElementById('remarcar-data')?.value||'').slice(0,10);
+  const valida=!!mapa52ParseData(nova);
+  if(botao)botao.disabled=!ids.length||!valida;
+  if(!ids.length){resumo.textContent='Marque pelo menos uma ordem vencida para remarcar.';return;}
+  if(!valida){resumo.textContent=`${ids.length} ordem(ns) marcada(s). Digite a nova data completa: DD/MM/AAAA.`;return;}
+  const continua=nova<dataLocalISO();
+  resumo.innerHTML=`<strong>${ids.length} ordem(ns)</strong> serão remarcadas para <strong>${escapeHtml(dataBRPlano(nova))}</strong> (${escapeHtml(periodoRotuloMes(nova.slice(0,7)))}).${continua?' <span class="remarcar-aviso">Atenção: essa data já passou, então elas continuam vencidas.</span>':''}`;
+}
+function confirmarRemarcarVencidas(){
+  const ids=idsRemarcarSelecionadas();
+  const nova=String(document.getElementById('remarcar-data')?.value||'').slice(0,10);
+  const motivo=document.getElementById('remarcar-motivo')?.value||'';
+  if(!ids.length){alert('Marque pelo menos uma ordem vencida para remarcar.');return;}
+  if(!mapa52ParseData(nova)){alert('Informe a nova data prevista completa: DD/MM/AAAA.');return;}
+  const continua=nova<dataLocalISO();
+  if(!confirm(`Remarcar ${ids.length} ordem(ns) vencida(s) para ${dataBRPlano(nova)} (${periodoRotuloMes(nova.slice(0,7))})?\n\nElas continuam abertas no backlog, como Programada${continua?', mas essa data já passou e elas continuam vencidas':''}. A data anterior fica registrada no histórico de cada ordem.`))return;
+  const r=remarcarOrdensVencidas(ids,nova,motivo);
+  if(!r.ok){alert(r.erro);return;}
+  fecharVisualizacaoRapida();
+  if(typeof renderizarOrdens==='function')renderizarOrdens();
+  if(typeof renderizarPlanos==='function')renderizarPlanos();
+  if(typeof renderizarProgramacao==='function')renderizarProgramacao();
+  if(typeof atualizarDashboard==='function')atualizarDashboard();
+  const foraDoPeriodo=!periodoContemMes(r.mesNovo);
+  alert(`${r.remarcadas.length} ordem(ns) remarcada(s) para ${dataBRPlano(r.novaDataISO)}.${r.continuaVencida?' Como a data já passou, elas continuam vencidas.':' Elas saíram das vencidas e estão programadas no backlog.'}${foraDoPeriodo?`\n\nElas agora aparecem em ${periodoRotuloMes(r.mesNovo)}: selecione esse mês no seletor de período do topo para vê-las.`:''}`);
+}
+function textoHistoricoRemarcacoes(o){
+  return historicoRemarcacoesOrdem(o).map(r=>
+    `${dataBRPlano(r.de)} → ${dataBRPlano(r.para)} · remarcada em ${r.em?new Date(r.em).toLocaleDateString('pt-BR'):'—'}${r.origem?' · '+r.origem:''}${r.motivo?' · '+r.motivo:''}`);
 }
 
 function renderizarOrdens(){
@@ -4101,7 +4233,7 @@ function renderizarOrdens(){
  if(vencimento==='vencidas')filtradas=filtradas.slice().sort((a,b)=>String(a.dataPrevista).localeCompare(String(b.dataPrevista)));
  atualizarAlertaVencidas();
  const tbody=document.getElementById('om-tabela'); if(!filtradas.length){tbody.innerHTML=`<tr><td colspan="8" class="om-empty">Nenhuma ordem em ${escapeHtml(periodoRotulo())} para os filtros selecionados. Troque o mês no seletor do topo para ver outros meses.</td></tr>`;return;}
- tbody.innerHTML=filtradas.map(o=>{const eq=progEquipeOrdem(o);const q=qtdTecnicosOrdem(o);return `<tr><td><strong>${escapeHtml(o.numero)}</strong>${o.numeroExterno?`<br><small class="text-muted">Nº externo: ${escapeHtml(o.numeroExterno)}</small>`:''}<br><small class="text-muted">${escapeHtml(o.dataAbertura||'')}</small></td><td>${escapeHtml(o.equipamento)}<br><small class="text-muted">${escapeHtml(o.setor||'')}</small></td><td><span class="pl-equipe ${escapeHtml(eq)}">${escapeHtml(eq)}</span>${o.responsavel&&normalizarTextoEq(o.responsavel)!==normalizarTextoEq(eq)?`<br><small class="text-muted">${escapeHtml(o.responsavel)}</small>`:''}</td><td>${escapeHtml(o.tipo)}<br><span class="om-prioridade ${escapeHtml(o.prioridade)}">${escapeHtml(o.prioridade)}</span></td><td>${escapeHtml(o.dataPrevista||'—')}</td><td><span class="om-status" data-status="${escapeHtml(o.status)}">${escapeHtml(o.status)}</span>${anexosOrdem(o).length?`<br><span class="om-anexos-lista-cont" title="Anexos da ordem (fotos/desenhos)">📎 ${anexosOrdem(o).length} anexo${anexosOrdem(o).length>1?'s':''}</span>`:''}${(()=>{const ck=checklistProgresso(o);return ck.total?`<br><span class="om-check-progresso-lista" title="Checklist: ${ck.feitas} de ${ck.total} tarefas feitas">☑ ${ck.feitas}/${ck.total}</span><span class="om-check-mini"><span style="width:${ck.pct}%"></span></span>`:'';})()}</td><td><strong>${fmtHHDecimal(hhTotalOrdem(o))} HH</strong><br><small class="text-muted">${fmtHHDecimal(o.hhPrevista)}h x ${q} téc.</small></td><td><button class="om-icon-btn" title="Visualização rápida" onclick="verOrdemRapido('${o.id}')"><i class="fas fa-eye"></i></button><button class="om-icon-btn" title="Editar" onclick="novaOrdemManutencao('${o.id}')"><i class="fas fa-edit"></i></button><button class="om-icon-btn" title="Visualizar folha da ordem" onclick="visualizarOrdem('${o.id}')"><i class="fas fa-file-alt"></i></button><button class="om-icon-btn" title="Baixar ordem (PDF)" onclick="baixarOrdem('${o.id}')"><i class="fas fa-download"></i></button><button class="om-icon-btn" title="Excluir" onclick="excluirOrdem('${o.id}')"><i class="fas fa-trash"></i></button></td></tr>`;}).join('');
+ tbody.innerHTML=filtradas.map(o=>{const eq=progEquipeOrdem(o);const q=qtdTecnicosOrdem(o);const venc=ordemVencida(o,hojeISO);const histRem=historicoRemarcacoesOrdem(o).length;return `<tr><td><strong>${escapeHtml(o.numero)}</strong>${o.numeroExterno?`<br><small class="text-muted">Nº externo: ${escapeHtml(o.numeroExterno)}</small>`:''}<br><small class="text-muted">${escapeHtml(o.dataAbertura||'')}</small></td><td>${escapeHtml(o.equipamento)}<br><small class="text-muted">${escapeHtml(o.setor||'')}</small></td><td><span class="pl-equipe ${escapeHtml(eq)}">${escapeHtml(eq)}</span>${o.responsavel&&normalizarTextoEq(o.responsavel)!==normalizarTextoEq(eq)?`<br><small class="text-muted">${escapeHtml(o.responsavel)}</small>`:''}</td><td>${escapeHtml(o.tipo)}<br><span class="om-prioridade ${escapeHtml(o.prioridade)}">${escapeHtml(o.prioridade)}</span></td><td>${escapeHtml(o.dataPrevista?dataBRPlano(o.dataPrevista):'—')}${venc?`<br><span class="om-atraso">${diasAtrasoOrdem(o,hojeISO)} dia${diasAtrasoOrdem(o,hojeISO)===1?'':'s'} de atraso</span>`:''}${histRem?`<br><small class="text-muted">remarcada ${histRem}×</small>`:''}</td><td><span class="om-status" data-status="${escapeHtml(o.status)}">${escapeHtml(o.status)}</span>${anexosOrdem(o).length?`<br><span class="om-anexos-lista-cont" title="Anexos da ordem (fotos/desenhos)">📎 ${anexosOrdem(o).length} anexo${anexosOrdem(o).length>1?'s':''}</span>`:''}${(()=>{const ck=checklistProgresso(o);return ck.total?`<br><span class="om-check-progresso-lista" title="Checklist: ${ck.feitas} de ${ck.total} tarefas feitas">☑ ${ck.feitas}/${ck.total}</span><span class="om-check-mini"><span style="width:${ck.pct}%"></span></span>`:'';})()}</td><td><strong>${fmtHHDecimal(hhTotalOrdem(o))} HH</strong><br><small class="text-muted">${fmtHHDecimal(o.hhPrevista)}h x ${q} téc.</small></td><td><button class="om-icon-btn" title="Visualização rápida" onclick="verOrdemRapido('${o.id}')"><i class="fas fa-eye"></i></button>${venc?`<button class="om-icon-btn" title="Remarcar ordem vencida" onclick="abrirRemarcarVencidas('${o.id}')"><i class="fas fa-calendar-days"></i></button>`:''}<button class="om-icon-btn" title="Editar" onclick="novaOrdemManutencao('${o.id}')"><i class="fas fa-edit"></i></button><button class="om-icon-btn" title="Visualizar folha da ordem" onclick="visualizarOrdem('${o.id}')"><i class="fas fa-file-alt"></i></button><button class="om-icon-btn" title="Baixar ordem (PDF)" onclick="baixarOrdem('${o.id}')"><i class="fas fa-download"></i></button><button class="om-icon-btn" title="Excluir" onclick="excluirOrdem('${o.id}')"><i class="fas fa-trash"></i></button></td></tr>`;}).join('');
 }
 function excluirOrdem(id){if(!confirm('Excluir esta ordem de manutenção?'))return;const nova=lerOrdens().filter(o=>o.id!==id);if(salvarOrdens(nova))renderizarOrdens();}
 function folhaOrdemHTML(o){
@@ -4578,8 +4710,7 @@ function progAtualizarOrdem(id,novaDataISO){
   const lista=lerOrdens();
   const i=lista.findIndex(o=>o.id===id);
   if(i<0)return false;
-  const status=['Aberta','Planejada'].includes(lista[i].status)?'Programada':lista[i].status;
-  lista[i]={...lista[i],dataPrevista:novaDataISO,status,atualizadaEm:new Date().toISOString()};
+  lista[i]=aplicarRemarcacaoOrdem(lista[i],novaDataISO,'Programação Semanal','');
   return salvarOrdens(lista);
 }
 function progRemarcarOrdem(id,novaDataISO){
