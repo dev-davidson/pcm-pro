@@ -3160,29 +3160,45 @@ function fecharFormPeca(){
     if(elementoAnterior&&document.contains(elementoAnterior)&&typeof elementoAnterior.focus==='function')elementoAnterior.focus({preventScroll:true});
   }
 }
-// Código do item travado após criado (decisão de Davidson, 21/12/2026):
-// editar não muda o código num clique distraído. Para liberar, clica em
-// "Desbloquear código" e digita exatamente o código atual; cancelar ou
-// errar mantém travado. Se liberar e mudar, os vínculos existentes
+// Telas de Sobressalentes/Itens bloqueadas ao editar (decisão de
+// Davidson, 21/12/2026): item existente abre com TODOS os campos
+// somente leitura, para nada ser alterado num clique distraído. Para
+// liberar, clica em "Desbloquear edição" e digita exatamente o código
+// atual; cancelar ou errar mantém tudo travado. Item novo nasce
+// editável. Se liberar e mudar o código, os vínculos existentes
 // (itens em ordens, movimentações, peças de planos, baixas) acompanham
 // o novo código, sem quebrar estoque/histórico.
-function desbloquearCodigoPeca(){
+function aplicarTravaEdicaoPeca(travado){
+  document.querySelectorAll('#form-sb input, #form-sb textarea, #form-sb select').forEach(campo=>{
+    if(campo.type==='checkbox'||campo.type==='radio'||campo.tagName==='SELECT')campo.disabled=!!travado;
+    else campo.readOnly=!!travado;
+    campo.classList.toggle('sb-campo-travado',!!travado);
+    campo.classList.toggle('sb-codigo-travado',!!travado&&campo.name==='codigo');
+    if(travado){campo.setAttribute('aria-readonly','true');campo.title='Edição bloqueada — use Desbloquear edição para alterar';}
+    else{campo.removeAttribute('aria-readonly');campo.removeAttribute('title');}
+  });
+}
+function desbloquearEdicaoPeca(){
   const estado=formPecaEstado;
-  if(!estado||!estado.codigoOriginal||estado.codigoLiberado)return;
-  const digitado=prompt(`O código “${estado.codigoOriginal}” está travado para não ser alterado sem querer.\n\nPara liberar a edição, digite exatamente o código atual:`);
-  if(digitado===null)return; // cancelou: continua travado
+  if(!estado||!estado.codigoOriginal||estado.edicaoLiberada)return;
+  const digitado=prompt(`A edição do item “${estado.codigoOriginal}” está bloqueada para nada ser alterado sem querer.\n\nPara liberar todos os campos, digite exatamente o código atual:`);
+  if(digitado===null)return; // cancelou: continua tudo travado
   if(String(digitado).trim().toUpperCase()!==String(estado.codigoOriginal).trim().toUpperCase()){
-    alert('Código digitado diferente do atual. O código continua travado.');
+    alert('Código digitado diferente do atual. A edição continua bloqueada.');
     return;
   }
+  estado.edicaoLiberada=true;
   estado.codigoLiberado=true;
+  aplicarTravaEdicaoPeca(false);
   const campo=document.querySelector('#form-sb input[name="codigo"]');
-  if(campo){campo.readOnly=false;campo.classList.remove('sb-codigo-travado');campo.focus({preventScroll:true});campo.select();}
-  const botao=document.getElementById('sb-desbloquear-codigo');
-  if(botao){botao.disabled=true;botao.innerHTML='<i class="fas fa-lock-open"></i> Código liberado';}
-  const nota=document.getElementById('sb-codigo-nota');
-  if(nota)nota.textContent='Código liberado para edição. Ao salvar com outro código, ordens, movimentações e planos ligados passam a usar o novo código.';
+  if(campo){campo.focus({preventScroll:true});campo.select();}
+  const botao=document.getElementById('sb-desbloquear-edicao');
+  if(botao){botao.disabled=true;botao.innerHTML='<i class="fas fa-lock-open"></i> Edição liberada';}
+  const nota=document.getElementById('sb-edicao-nota');
+  if(nota)nota.textContent='Edição liberada. Ao salvar com outro código, ordens, movimentações e planos ligados passam a usar o novo código.';
 }
+// Nome antigo mantido: a autorização é a mesma, agora libera tudo.
+function desbloquearCodigoPeca(){desbloquearEdicaoPeca();}
 function trocarCodigoEmTextoPecas(texto,codigoAntigo,codigoNovo){
   return String(texto||'').split(/\r?\n/).map(linha=>{
     const m=linha.match(/^(\s*)([A-Za-z0-9][A-Za-z0-9._\/-]*)(.*)$/);
@@ -3224,7 +3240,7 @@ function novaPeca(id=null,origem='sobressalentes'){
   const atual=id?lerSobressalentes().find(p=>p.id===id):null;
   const v=(k)=>escapeHtml(atual?.[k]??'');
   const opcoesEq=lerEquipamentos().map(e=>`<option value="${escapeHtml(e.tag)}">${escapeHtml(e.tag)}${e.nome?' — '+escapeHtml(e.nome):''}</option>`).join('');
-  formPecaEstado={overflowAnterior:document.body.style.overflow||'',scrollX:window.scrollX||0,scrollY:window.scrollY||0,elementoAnterior:document.activeElement||null,origem,codigoOriginal:atual?String(atual.codigo||''):null,codigoLiberado:!atual};
+  formPecaEstado={overflowAnterior:document.body.style.overflow||'',scrollX:window.scrollX||0,scrollY:window.scrollY||0,elementoAnterior:document.activeElement||null,origem,codigoOriginal:atual?String(atual.codigo||''):null,codigoLiberado:!atual,edicaoLiberada:!atual};
   const modal=document.createElement('div');
   modal.id='sb-form-modal';
   modal.className='item-detalhe-modal om-form-modal sb-form-modal';
@@ -3233,7 +3249,8 @@ function novaPeca(id=null,origem='sobressalentes'){
   modal.setAttribute('aria-labelledby','sb-form-titulo');
   modal.innerHTML=`<section class="item-detalhe-janela om-form-janela sb-form-janela"><section class="om-form" id="sb-editor"><div class="om-form-topo"><h3 id="sb-form-titulo"><i class="fas fa-boxes"></i> ${atual?'Editar item':(origem==='itens'?'Novo item do sistema':'Nova peça')}${atual&&atual.codigo?' · '+escapeHtml(atual.codigo):''}</h3><button type="button" class="item-detalhe-fechar" aria-label="Fechar formulário do item" title="Fechar" onclick="fecharFormPeca()"><i class="fas fa-times"></i></button></div>
   <form id="form-sb" onsubmit="salvarPeca(event, ${atual?`'${atual.id}'`:'null'})"><div class="om-form-grid">
-  <div><label>Código *${atual?' <i class="fas fa-lock" title="Código travado"></i>':''}</label><input class="form-control${atual?' sb-codigo-travado':''}" name="codigo" value="${v('codigo')}" required maxlength="60" placeholder="Ex.: ROL-6205"${atual?' readonly aria-readonly="true" title="Código travado — use Desbloquear código para alterar"':''}>${atual?'<button type="button" id="sb-desbloquear-codigo" class="btn btn-sm btn-outline-light sb-desbloquear-codigo" onclick="desbloquearCodigoPeca()"><i class="fas fa-lock"></i> Desbloquear código</button><small class="text-muted" id="sb-codigo-nota">Código travado: só libera digitando o código atual.</small>':''}</div>
+  ${atual?'<div class="om-span-full sb-edicao-bloqueada"><span><i class="fas fa-lock"></i> <strong>Edição bloqueada.</strong> <small class="text-muted" id="sb-edicao-nota">Todos os campos estão somente leitura: só libera digitando o código atual.</small></span><button type="button" id="sb-desbloquear-edicao" class="btn btn-sm btn-outline-light sb-desbloquear-edicao" onclick="desbloquearEdicaoPeca()"><i class="fas fa-lock"></i> Desbloquear edição</button></div>':''}
+  <div><label>Código *${atual?' <i class="fas fa-lock" title="Edição bloqueada"></i>':''}</label><input class="form-control${atual?' sb-campo-travado sb-codigo-travado':''}" name="codigo" value="${v('codigo')}" required maxlength="60" placeholder="Ex.: ROL-6205"${atual?' readonly aria-readonly="true" title="Edição bloqueada — use Desbloquear edição para alterar"':''}></div>
   <div class="om-span-2"><label>Descrição *</label><input class="form-control" name="descricao" value="${v('descricao')}" required maxlength="200" placeholder="Ex.: Rolamento 6205 ZZ"></div>
   <div class="om-span-full"><label>Narrativa completa (para compra sem erro)</label><textarea class="form-control" name="narrativa" maxlength="3000" placeholder="Ex.: Redutor modelo XXX, fator de redução 1:20, código do fabricante XXXX, marca XXX, eixo de saída...">${v('narrativa')}</textarea><small class="text-muted">Modelo, fator de redução, código do fabricante, marca e especificação: fica guardada no item para a compra; na ordem saem só código e descrição.</small></div>
   <div><label>Marca / fabricante</label><input class="form-control" name="marca" value="${v('marca')}" maxlength="120"></div>
@@ -3251,7 +3268,8 @@ function novaPeca(id=null,origem='sobressalentes'){
   document.body.appendChild(modal);
   document.body.style.overflow='hidden';
   document.addEventListener('keydown',teclaFormPeca);
-  modal.querySelector(atual?'input[name="descricao"]':'input[name="codigo"]')?.focus({preventScroll:true});
+  if(atual)aplicarTravaEdicaoPeca(true);
+  modal.querySelector(atual?'#sb-desbloquear-edicao':'input[name="codigo"]')?.focus({preventScroll:true});
 }
 function registrarMovEstoque(peca,tipo,quantidade,motivo,om,extra){
   const movs=lerMovEstoque();
@@ -3284,6 +3302,11 @@ function qtdJaBaixadaOM(numeroOM,peca){
 }
 function salvarPeca(event,id){
   event.preventDefault();
+  // Edição bloqueada: salvar sem desbloquear não altera nada.
+  if(id&&formPecaEstado&&!formPecaEstado.edicaoLiberada){
+    alert('Edição bloqueada: nada foi alterado. Para editar, clique em Desbloquear edição e digite o código atual do item.');
+    return;
+  }
   const dados=Object.fromEntries(new FormData(event.target).entries());
   dados.codigo=String(dados.codigo||'').trim();
   dados.descricao=String(dados.descricao||'').trim();
@@ -3296,8 +3319,9 @@ function salvarPeca(event,id){
   dados.preco=numEstoque(dados.preco);
   if(dados.estoque<0||dados.minimo<0||dados.preco<0){alert('Estoque, mínimo e preço não podem ser negativos.');return;}
   const lista=lerSobressalentes();
-  // Código travado: sem desbloquear digitando o atual, o salvar mantém
-  // o código original mesmo se o campo for mexido por fora.
+  // Trava também no salvar: sem desbloquear digitando o código atual,
+  // nada muda (guard acima); o código original é mantido mesmo se o
+  // campo for mexido por fora.
   const existenteForm=id?lista.find(p=>p.id===id):null;
   const codigoAntigo=existenteForm?String(existenteForm.codigo||''):null;
   if(id&&codigoAntigo&&!formPecaEstado?.codigoLiberado)dados.codigo=codigoAntigo;

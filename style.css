@@ -2134,10 +2134,13 @@ select.form-control option{background:#0b1220;color:#f8fafc}
 
 /* Formulário do item (Sobressalentes/Itens) em janela suspensa */
 .item-detalhe-janela.sb-form-janela{width:min(980px,100%)}
-/* Código do item travado após criado: só libera digitando o código atual */
-.sb-codigo-travado{background:#1e293b!important;color:#94a3b8!important;cursor:not-allowed;border-style:dashed}
-.sb-desbloquear-codigo{margin-top:6px}
-#sb-codigo-nota{display:block;margin-top:4px}
+/* Sobressalentes/Itens: editar abre com todos os campos bloqueados;
+   só libera digitando o código atual (Desbloquear edição) */
+.sb-campo-travado,.sb-codigo-travado{background:#1e293b!important;color:#94a3b8!important;cursor:not-allowed;border-style:dashed}
+input.sb-campo-travado[type="checkbox"]{cursor:not-allowed;opacity:.55}
+.sb-edicao-bloqueada{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:#1e293b;border:1px dashed #475569;border-radius:10px;padding:10px 12px}
+.sb-edicao-bloqueada small{display:block;margin-top:2px}
+.sb-desbloquear-edicao{white-space:nowrap}
 
 /* Texto escrito em MAIÚSCULAS (pedido de Davidson, 21/12/2026):
    campos de texto mostram em maiúsculas enquanto digita (o JS também
