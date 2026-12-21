@@ -2321,6 +2321,43 @@ function excluirPlano(id){
   if(!confirm(`Excluir o plano ${plano.codigo} — ${plano.equipamento}?\n\nAs ordens já geradas NÃO serão excluídas.`)) return;
   if(salvarPlanos(lerPlanos().filter(p=>p.id!==id))) renderizarPlanos();
 }
+// Campo Plano da ordem: identifica a origem como no sistema do PCM —
+// MMLI = corretiva; código do plano (ex.: LIMP067) = preventiva.
+// Ordem antiga sem o campo: infere só do vínculo com o plano ou do
+// solicitante/descrição gerados pelo plano, sem inventar código.
+function planoOrdemTexto(o){
+  const direto=String(o?.plano||o?.planoCodigo||'').trim();
+  if(direto) return direto;
+  const sol=String(o?.solicitante||'').match(/plano\s+([A-Za-z0-9][A-Za-z0-9._/-]*)/i);
+  if(sol) return sol[1];
+  const desc=String(o?.descricao||'').match(/preventiva do plano\s+([A-Za-z0-9][A-Za-z0-9._/-]*)/i);
+  return desc?desc[1]:'';
+}
+function ehPlanoCorretiva(v){ return normalizarTextoEq(v)==='mmli'; }
+function planoCadastradoPorCodigo(codigo){
+  const alvo=normalizarTextoEq(codigo);
+  if(!alvo||ehPlanoCorretiva(codigo)) return null;
+  const achados=lerPlanos().filter(x=>normalizarTextoEq(x.codigo)===alvo);
+  return achados.length===1?achados[0]:null;
+}
+// Coerência tipo x plano no formulário: MMLI é corretiva; código de
+// plano cadastrado é preventiva. Trocar o tipo para Corretiva sugere
+// MMLI se o campo estiver vazio ou com código de plano; Preventiva
+// limpa o MMLI para o PCM escolher o código do plano.
+function atualizarPlanoFormOM(origem){
+  const form=document.getElementById('form-om'); if(!form) return;
+  const tipoSel=form.querySelector('[name="tipo"]');
+  const planoInput=form.querySelector('[name="plano"]');
+  if(!tipoSel||!planoInput) return;
+  const plano=planoInput.value.trim();
+  if(origem==='plano'){
+    if(ehPlanoCorretiva(plano)) tipoSel.value='Corretiva';
+    else if(planoCadastradoPorCodigo(plano)&&tipoSel.value==='Corretiva') tipoSel.value='Preventiva';
+  }else if(origem==='tipo'){
+    if(tipoSel.value==='Corretiva'&&(!plano||planoCadastradoPorCodigo(plano))) planoInput.value='MMLI';
+    else if(tipoSel.value==='Preventiva'&&ehPlanoCorretiva(plano)) planoInput.value='';
+  }
+}
 function montarOrdemDoPlano(plano,ordens){
   const st=planoStatus(plano);
   if(!st.proxima) return {erro:`O plano ${plano.codigo} está sem data da última manutenção ou sem FT. Preencha para gerar a ordem.`};
@@ -2340,6 +2377,7 @@ function montarOrdemDoPlano(plano,ordens){
     equipamento:eq?(eq.nome?`${eq.tag} - ${eq.nome}`:eq.tag):plano.equipamento,
     setor:eq?.area||'',
     tipo:'Preventiva',
+    plano:plano.codigo,
     prioridade:(st.classe==='vencido'||eq?.criticidade==='Alta')?'Alta':'Média',
     solicitante:`PCM — Plano ${plano.codigo}`,
     responsavel:equipeValidaPlano(plano.equipe),responsavelChapa:'',responsavelTecnicoId:'',
@@ -2763,6 +2801,7 @@ function verOrdemRapido(id){
       ['Equipe',`<span class="pl-equipe ${escapeHtml(eq)}">${escapeHtml(eq)}</span>`],
       ['Responsável',vrTexto(responsavelOrdemTexto(o))],
       ['Tipo',vrTexto(o.tipo)],
+      ['Plano',vrTexto(planoOrdemTexto(o))],
       ['Prioridade',vrTexto(o.prioridade)],
       ['Status',`<span class="om-status" data-status="${escapeHtml(o.status||'')}">${vrTexto(o.status)}</span>`],
       ['Solicitante',vrTexto(o.solicitante)],
@@ -3913,7 +3952,8 @@ function novaOrdemManutencao(id=null){
  <div><label>Data de abertura *</label><input class="form-control" name="dataAbertura" type="date" value="${v('dataAbertura')||dataLocalISO()}" required></div>
  <div><label>Equipamento / TAG *</label><input class="form-control" name="equipamento" value="${v('equipamento')}" required maxlength="120" placeholder="Ex.: Prensa Hidráulica - PR-01"></div>
  <div><label>Setor</label><input class="form-control" name="setor" value="${v('setor')}" maxlength="100"></div>
- <div><label>Tipo de manutenção *</label><select class="form-control" name="tipo" required>${['Corretiva','Preventiva','Preditiva','Inspeção','Melhoria','Lubrificação'].map(x=>`<option ${atual?.tipo===x?'selected':''}>${x}</option>`).join('')}</select></div>
+ <div><label>Tipo de manutenção *</label><select class="form-control" name="tipo" required onchange="atualizarPlanoFormOM('tipo')">${['Corretiva','Preventiva','Preditiva','Inspeção','Melhoria','Lubrificação'].map(x=>`<option ${atual?.tipo===x?'selected':''}>${x}</option>`).join('')}</select></div>
+ <div><label>Plano</label><input class="form-control" name="plano" value="${escapeHtml(atual?planoOrdemTexto(atual):'MMLI')}" maxlength="60" list="om-planos-sugestoes" placeholder="MMLI = corretiva · código do plano = preventiva" onchange="atualizarPlanoFormOM('plano')"><small class="om-hh-total">MMLI identifica corretiva; preventiva leva o código do plano (ex.: LIMP067). Ordem gerada do plano já vem preenchida.</small><datalist id="om-planos-sugestoes"><option value="MMLI">MMLI — corretiva</option>${[...new Set(lerPlanos().map(x=>String(x.codigo||'').trim()).filter(Boolean))].map(c=>`<option value="${escapeHtml(c)}">${escapeHtml(c)} — preventiva</option>`).join('')}</datalist></div>
  <div><label>Prioridade *</label><select class="form-control" name="prioridade" required>${['Baixa','Média','Alta','Crítica'].map(x=>`<option ${atual?.prioridade===x?'selected':''}>${x}</option>`).join('')}</select></div>
  <div><label>Solicitante / origem</label><input class="form-control" name="solicitante" value="${v('solicitante')}" maxlength="100"></div>
  <div><label>Responsável — nome</label><input class="form-control" name="responsavel" value="${v('responsavel')}" maxlength="100" list="om-tecnicos-sugestoes" placeholder="Equipe ou técnico do cadastro" onchange="preencherResponsavelOrdem(this.value)"><input type="hidden" name="responsavelTecnicoId" value="${v('responsavelTecnicoId')}"></div>
@@ -3967,6 +4007,18 @@ function salvarOrdemManutencao(event,id){
  dados.assinaturaConfirmadaEm=assinaturaConfirmada?(ordemExistente?.assinaturaConfirmada&&ordemExistente?.assinaturaConfirmadaEm?ordemExistente.assinaturaConfirmadaEm:new Date().toISOString()):'';
  // Confirmou a execução = ordem encerrada (finalizada, fora das abertas).
  if(assinaturaConfirmada)dados.status='Encerrada';
+ dados.plano=String(dados.plano||'').trim()||planoOrdemTexto(ordemExistente||{});
+ if(!dados.plano&&dados.tipo==='Corretiva')dados.plano='MMLI';
+ if(ehPlanoCorretiva(dados.plano)){dados.plano='MMLI';dados.tipo='Corretiva';}
+ const planoVinculado=planoCadastradoPorCodigo(dados.plano);
+ if(planoVinculado){
+   dados.plano=planoVinculado.codigo;
+   dados.planoId=planoVinculado.id;dados.planoCodigo=planoVinculado.codigo;
+   if(dados.tipo==='Corretiva')dados.tipo='Preventiva';
+ }else if(dados.plano&&ordemExistente?.planoCodigo&&normalizarTextoEq(dados.plano)!==normalizarTextoEq(ordemExistente.planoCodigo)){
+   // Trocou o código na mão: não mantém vínculo com o plano antigo.
+   dados.planoId='';dados.planoCodigo=dados.plano;
+ }
  if(dados.dataPrevista&&dados.dataPrevista<dados.dataAbertura&&!ordemExistente?.planoId){alert('A data prevista não pode ser anterior à abertura da ordem.');return;}
  if(dados.dataHoraInicio&&dados.dataHoraFim&&new Date(dados.dataHoraFim)<new Date(dados.dataHoraInicio)){alert('A data e hora de término não podem ser anteriores ao início. Confira os apontamentos do técnico.');return;}
  if(['Concluída','Encerrada'].includes(dados.status)){
@@ -4229,11 +4281,11 @@ function renderizarOrdens(){
  document.getElementById('om-total-concluidas').textContent=lista.filter(o=>['Concluída','Encerrada'].includes(o.status)).length;
  document.getElementById('om-hh-abertas').textContent=fmtHHDecimal(abertas.reduce((s,o)=>s+hhTotalOrdem(o),0));
  const elHH=document.getElementById('om-hh-equipes'); if(elHH)elHH.textContent=quebra(abertas,sub=>fmtHHDecimal(sub.reduce((s,o)=>s+hhTotalOrdem(o),0))+' HH');
- let filtradas=lista.filter(o=>(!status||o.status===status)&&(!tipo||o.tipo===tipo)&&(!equipe||progEquipeOrdem(o)===equipe)&&(!vencimento||(vencimento==='vencidas'?ordemVencida(o,hojeISO):!ordemVencida(o,hojeISO)))&&(!busca||[o.numero,o.numeroExterno,o.equipamento,o.descricao,o.setor,o.responsavel,progEquipeOrdem(o)].some(x=>String(x||'').toLowerCase().includes(busca))));
+ let filtradas=lista.filter(o=>(!status||o.status===status)&&(!tipo||o.tipo===tipo)&&(!equipe||progEquipeOrdem(o)===equipe)&&(!vencimento||(vencimento==='vencidas'?ordemVencida(o,hojeISO):!ordemVencida(o,hojeISO)))&&(!busca||[o.numero,o.numeroExterno,o.equipamento,o.descricao,o.setor,o.responsavel,planoOrdemTexto(o),progEquipeOrdem(o)].some(x=>String(x||'').toLowerCase().includes(busca))));
  if(vencimento==='vencidas')filtradas=filtradas.slice().sort((a,b)=>String(a.dataPrevista).localeCompare(String(b.dataPrevista)));
  atualizarAlertaVencidas();
  const tbody=document.getElementById('om-tabela'); if(!filtradas.length){tbody.innerHTML=`<tr><td colspan="8" class="om-empty">Nenhuma ordem em ${escapeHtml(periodoRotulo())} para os filtros selecionados. Troque o mês no seletor do topo para ver outros meses.</td></tr>`;return;}
- tbody.innerHTML=filtradas.map(o=>{const eq=progEquipeOrdem(o);const q=qtdTecnicosOrdem(o);const venc=ordemVencida(o,hojeISO);const histRem=historicoRemarcacoesOrdem(o).length;return `<tr><td><strong>${escapeHtml(o.numero)}</strong>${o.numeroExterno?`<br><small class="text-muted">Nº externo: ${escapeHtml(o.numeroExterno)}</small>`:''}<br><small class="text-muted">${escapeHtml(o.dataAbertura||'')}</small></td><td>${escapeHtml(o.equipamento)}<br><small class="text-muted">${escapeHtml(o.setor||'')}</small></td><td><span class="pl-equipe ${escapeHtml(eq)}">${escapeHtml(eq)}</span>${o.responsavel&&normalizarTextoEq(o.responsavel)!==normalizarTextoEq(eq)?`<br><small class="text-muted">${escapeHtml(o.responsavel)}</small>`:''}</td><td>${escapeHtml(o.tipo)}<br><span class="om-prioridade ${escapeHtml(o.prioridade)}">${escapeHtml(o.prioridade)}</span></td><td>${escapeHtml(o.dataPrevista?dataBRPlano(o.dataPrevista):'—')}${venc?`<br><span class="om-atraso">${diasAtrasoOrdem(o,hojeISO)} dia${diasAtrasoOrdem(o,hojeISO)===1?'':'s'} de atraso</span>`:''}${histRem?`<br><small class="text-muted">remarcada ${histRem}×</small>`:''}</td><td><span class="om-status" data-status="${escapeHtml(o.status)}">${escapeHtml(o.status)}</span>${anexosOrdem(o).length?`<br><span class="om-anexos-lista-cont" title="Anexos da ordem (fotos/desenhos)">📎 ${anexosOrdem(o).length} anexo${anexosOrdem(o).length>1?'s':''}</span>`:''}${(()=>{const ck=checklistProgresso(o);return ck.total?`<br><span class="om-check-progresso-lista" title="Checklist: ${ck.feitas} de ${ck.total} tarefas feitas">☑ ${ck.feitas}/${ck.total}</span><span class="om-check-mini"><span style="width:${ck.pct}%"></span></span>`:'';})()}</td><td><strong>${fmtHHDecimal(hhTotalOrdem(o))} HH</strong><br><small class="text-muted">${fmtHHDecimal(o.hhPrevista)}h x ${q} téc.</small></td><td><button class="om-icon-btn" title="Visualização rápida" onclick="verOrdemRapido('${o.id}')"><i class="fas fa-eye"></i></button>${venc?`<button class="om-icon-btn" title="Remarcar ordem vencida" onclick="abrirRemarcarVencidas('${o.id}')"><i class="fas fa-calendar-days"></i></button>`:''}<button class="om-icon-btn" title="Editar" onclick="novaOrdemManutencao('${o.id}')"><i class="fas fa-edit"></i></button><button class="om-icon-btn" title="Visualizar folha da ordem" onclick="visualizarOrdem('${o.id}')"><i class="fas fa-file-alt"></i></button><button class="om-icon-btn" title="Baixar ordem (PDF)" onclick="baixarOrdem('${o.id}')"><i class="fas fa-download"></i></button><button class="om-icon-btn" title="Excluir" onclick="excluirOrdem('${o.id}')"><i class="fas fa-trash"></i></button></td></tr>`;}).join('');
+ tbody.innerHTML=filtradas.map(o=>{const eq=progEquipeOrdem(o);const q=qtdTecnicosOrdem(o);const venc=ordemVencida(o,hojeISO);const histRem=historicoRemarcacoesOrdem(o).length;return `<tr><td><strong>${escapeHtml(o.numero)}</strong>${o.numeroExterno?`<br><small class="text-muted">Nº externo: ${escapeHtml(o.numeroExterno)}</small>`:''}<br><small class="text-muted">${escapeHtml(o.dataAbertura||'')}</small></td><td>${escapeHtml(o.equipamento)}<br><small class="text-muted">${escapeHtml(o.setor||'')}</small></td><td><span class="pl-equipe ${escapeHtml(eq)}">${escapeHtml(eq)}</span>${o.responsavel&&normalizarTextoEq(o.responsavel)!==normalizarTextoEq(eq)?`<br><small class="text-muted">${escapeHtml(o.responsavel)}</small>`:''}</td><td>${escapeHtml(o.tipo)}${planoOrdemTexto(o)?`<br><small class="text-muted">Plano: <strong>${escapeHtml(planoOrdemTexto(o))}</strong></small>`:''}<br><span class="om-prioridade ${escapeHtml(o.prioridade)}">${escapeHtml(o.prioridade)}</span></td><td>${escapeHtml(o.dataPrevista?dataBRPlano(o.dataPrevista):'—')}${venc?`<br><span class="om-atraso">${diasAtrasoOrdem(o,hojeISO)} dia${diasAtrasoOrdem(o,hojeISO)===1?'':'s'} de atraso</span>`:''}${histRem?`<br><small class="text-muted">remarcada ${histRem}×</small>`:''}</td><td><span class="om-status" data-status="${escapeHtml(o.status)}">${escapeHtml(o.status)}</span>${anexosOrdem(o).length?`<br><span class="om-anexos-lista-cont" title="Anexos da ordem (fotos/desenhos)">📎 ${anexosOrdem(o).length} anexo${anexosOrdem(o).length>1?'s':''}</span>`:''}${(()=>{const ck=checklistProgresso(o);return ck.total?`<br><span class="om-check-progresso-lista" title="Checklist: ${ck.feitas} de ${ck.total} tarefas feitas">☑ ${ck.feitas}/${ck.total}</span><span class="om-check-mini"><span style="width:${ck.pct}%"></span></span>`:'';})()}</td><td><strong>${fmtHHDecimal(hhTotalOrdem(o))} HH</strong><br><small class="text-muted">${fmtHHDecimal(o.hhPrevista)}h x ${q} téc.</small></td><td><button class="om-icon-btn" title="Visualização rápida" onclick="verOrdemRapido('${o.id}')"><i class="fas fa-eye"></i></button>${venc?`<button class="om-icon-btn" title="Remarcar ordem vencida" onclick="abrirRemarcarVencidas('${o.id}')"><i class="fas fa-calendar-days"></i></button>`:''}<button class="om-icon-btn" title="Editar" onclick="novaOrdemManutencao('${o.id}')"><i class="fas fa-edit"></i></button><button class="om-icon-btn" title="Visualizar folha da ordem" onclick="visualizarOrdem('${o.id}')"><i class="fas fa-file-alt"></i></button><button class="om-icon-btn" title="Baixar ordem (PDF)" onclick="baixarOrdem('${o.id}')"><i class="fas fa-download"></i></button><button class="om-icon-btn" title="Excluir" onclick="excluirOrdem('${o.id}')"><i class="fas fa-trash"></i></button></td></tr>`;}).join('');
 }
 function excluirOrdem(id){if(!confirm('Excluir esta ordem de manutenção?'))return;const nova=lerOrdens().filter(o=>o.id!==id);if(salvarOrdens(nova))renderizarOrdens();}
 function folhaOrdemHTML(o){
@@ -4290,8 +4342,7 @@ function folhaOrdemHTML(o){
  <section class="section"><h2>01 · IDENTIFICAÇÃO DA ORDEM</h2><div class="grid">
  <div class="field"><span class="label">EQUIPAMENTO / TAG</span><span class="value">${val(o.equipamento)}</span></div><div class="field"><span class="label">SETOR / ÁREA</span><span class="value">${val(o.setor)}</span></div><div class="field"><span class="label">TIPO DE MANUTENÇÃO</span><span class="value">${val(o.tipo)}</span></div>
  <div class="field"><span class="label">DATA DE ABERTURA</span><span class="value">${dataBR(o.dataAbertura)}</span></div><div class="field"><span class="label">DATA PROGRAMADA</span><span class="value">${dataBR(o.dataPrevista)}</span></div><div class="field"><span class="label">PRIORIDADE</span><span class="value">${val(o.prioridade)}</span></div>
- <div class="field"><span class="label">SOLICITANTE</span><span class="value">${val(o.solicitante)}</span></div><div class="field"><span class="label">RESPONSÁVEL / EQUIPE</span><span class="value">${val(responsavelOrdemTexto(o),'A DEFINIR')}</span></div><div class="field"><span class="label">EQUIPE</span><span class="value">${val(equipeOM)}</span></div>
- ${numeroExterno?`<div class="field"><span class="label">NÚMERO EXTERNO (TOTVS/OUTRO SISTEMA)</span><span class="value">${numeroExterno}</span></div>`:''}<div class="field"><span class="label">QUANTIDADE DE TÉCNICOS</span><span class="value">${qtdTec}</span></div><div class="field"><span class="label">HH PREVISTA PELO PCM (TEMPO DO SERVIÇO)</span><span class="value">${hhPrev}</span></div><div class="field"><span class="label">HH TOTAL (TEMPO X TÉCNICOS)</span><span class="value">${hhTotal}</span></div>
+ <div class="field"><span class="label">PLANO</span><span class="value">${val(planoOrdemTexto(o))}</span></div><div class="field"><span class="label">SOLICITANTE</span><span class="value">${val(o.solicitante)}</span></div><div class="field"><span class="label">RESPONSÁVEL / EQUIPE</span><span class="value">${val(responsavelOrdemTexto(o),'A DEFINIR')}</span></div><div class="field"><span class="label">QUANTIDADE DE TÉCNICOS</span><span class="value">${qtdTec}</span></div><div class="field"><span class="label">HH PREVISTA PELO PCM (TEMPO DO SERVIÇO)</span><span class="value">${hhPrev}</span></div><div class="field"><span class="label">HH TOTAL (TEMPO X TÉCNICOS)</span><span class="value">${hhTotal}</span></div>
  </div></section>
  <section class="section"><h2>02 · ESCOPO DO SERVIÇO</h2><div class="textgrid">
  <div class="textblock"><span class="label">DESCRIÇÃO DO SERVIÇO</span><span class="value">${val(descricaoSemChecklist(o.descricao))}</span></div>
@@ -4395,8 +4446,7 @@ async function baixarOrdem(id){
  const ident=[
   ['EQUIPAMENTO / TAG',o.equipamento],['SETOR / ÁREA',o.setor],['TIPO DE MANUTENÇÃO',o.tipo],
   ['DATA DE ABERTURA',dataBR(o.dataAbertura)],['DATA PROGRAMADA',dataBR(o.dataPrevista)],['PRIORIDADE',o.prioridade],
-  ['SOLICITANTE',o.solicitante],['RESPONSÁVEL / EQUIPE',responsavelOrdemTexto(o)||'A DEFINIR'],['EQUIPE',progEquipeOrdem(o)]];
- if(externo)ident.push(['NÚMERO EXTERNO (TOTVS/OUTRO SISTEMA)',externo]);
+  ['PLANO',planoOrdemTexto(o)],['SOLICITANTE',o.solicitante],['RESPONSÁVEL / EQUIPE',responsavelOrdemTexto(o)||'A DEFINIR']];
  ident.push(['QUANTIDADE DE TÉCNICOS',qtdTec],['HH PREVISTA PELO PCM (TEMPO DO SERVIÇO)',hhFmt(o.hhPrevista)+' H'],['HH TOTAL (TEMPO X TÉCNICOS)',hhFmt(hhTotalOrdem(o))+' HH']);
  grade3(ident);
  secao('02 · ESCOPO DO SERVIÇO');
@@ -4509,7 +4559,7 @@ async function baixarOrdem(id){
  doc.save(`ordem-${String(o.numero||'om').toLowerCase()}.pdf`);
  if(errosAnexos.length)alert(`A ordem foi baixada, mas ${errosAnexos.length} anexo(s) de imagem não puderam ser embutidos no PDF: ${errosAnexos.join(', ')}. Eles continuam salvos na ordem — abra pelo app.`);
 }
-function exportarOrdensCSV(){const lista=ordensNoPeriodo(lerOrdens());if(!lista.length){alert(`Não existem ordens em ${periodoRotulo()} para exportar.`);return;}const cols=['numero','numeroExterno','dataAbertura','equipamento','setor','tipo','prioridade','solicitante','responsavel','responsavelChapa','equipe','status','dataPrevista','hhPrevista','qtdTecnicos','hhTotal','hhRealizada','checklistProgresso','checklist','tecnicoNome','tecnicoChapa','assinaturaExecutante','descricao','falha','materiais','execucao'];const csv='\uFEFF'+[cols.join(';'),...lista.map(o=>{const ck=checklistProgresso(o);const linha={...o,responsavelChapa:responsavelChapaOrdem(o),assinaturaExecutante:assinaturaOrdemTexto(o),equipe:progEquipeOrdem(o),qtdTecnicos:qtdTecnicosOrdem(o),hhTotal:hhTotalOrdem(o),checklistProgresso:ck.total?`${ck.feitas} de ${ck.total}`:'',checklist:checklistOrdem(o).map(i=>(i.feito?'☑ ':'☐ ')+i.texto).join(' | ')};return cols.map(k=>'"'+String(linha[k]??'').replace(/"/g,'""')+'"').join(';');})].join('\r\n');const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='Ordens_Manutencao_PCM.csv';a.click();URL.revokeObjectURL(url);}
+function exportarOrdensCSV(){const lista=ordensNoPeriodo(lerOrdens());if(!lista.length){alert(`Não existem ordens em ${periodoRotulo()} para exportar.`);return;}const cols=['numero','numeroExterno','dataAbertura','equipamento','setor','tipo','plano','prioridade','solicitante','responsavel','responsavelChapa','equipe','status','dataPrevista','hhPrevista','qtdTecnicos','hhTotal','hhRealizada','checklistProgresso','checklist','tecnicoNome','tecnicoChapa','assinaturaExecutante','descricao','falha','materiais','execucao'];const csv='\uFEFF'+[cols.join(';'),...lista.map(o=>{const ck=checklistProgresso(o);const linha={...o,plano:planoOrdemTexto(o),responsavelChapa:responsavelChapaOrdem(o),assinaturaExecutante:assinaturaOrdemTexto(o),equipe:progEquipeOrdem(o),qtdTecnicos:qtdTecnicosOrdem(o),hhTotal:hhTotalOrdem(o),checklistProgresso:ck.total?`${ck.feitas} de ${ck.total}`:'',checklist:checklistOrdem(o).map(i=>(i.feito?'☑ ':'☐ ')+i.texto).join(' | ')};return cols.map(k=>'"'+String(linha[k]??'').replace(/"/g,'""')+'"').join(';');})].join('\r\n');const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='Ordens_Manutencao_PCM.csv';a.click();URL.revokeObjectURL(url);}
 
 
 // ==================== PROGRAMAÇÃO SEMANAL ====================
@@ -4632,7 +4682,7 @@ function progCardOrdem(o,naFaixa){
   const hojeISO=dataLocalISO();
   const vencida=dp&&dp<hojeISO;
   return `<article class="pg-ordem ${escapeHtml(o._equipe)}">
-    <div class="pg-ordem-topo"><strong>${escapeHtml(o.numero||'OM')}${o.numeroExterno?` <small>· Nº externo ${escapeHtml(o.numeroExterno)}</small>`:''}</strong><span class="pg-tipo">${escapeHtml(o.tipo||'')}</span></div>
+    <div class="pg-ordem-topo"><strong>${escapeHtml(o.numero||'OM')}${o.numeroExterno?` <small>· Nº externo ${escapeHtml(o.numeroExterno)}</small>`:''}</strong><span class="pg-tipo">${escapeHtml(o.tipo||'')}${planoOrdemTexto(o)?' · '+escapeHtml(planoOrdemTexto(o)):''}</span></div>
     <div class="pg-ordem-eq">${escapeHtml(o.equipamento||'—')}</div>
     <div class="pg-ordem-desc">${escapeHtml(String(o.descricao||'').split('\n')[0])}</div>
     <div class="pg-ordem-meta"><span>${escapeHtml(o._equipe)}</span><span>HH total ${escapeHtml(progFmtHH(hhTotalOrdem(o)))} (${escapeHtml(progFmtHH(o.hhPrevista))} x ${qtdTecnicosOrdem(o)} téc.)</span><span>${escapeHtml(o.prioridade||'')}</span>${dp?`<span class="${vencida?'pg-vencida-txt':''}">${vencida?'Vencida ':''}${escapeHtml(dataBRPlano(dp))}</span>`:'<span class="pg-vencida-txt">Sem data prevista</span>'}</div>
@@ -4734,13 +4784,13 @@ function exportarProgramacaoCSV(){
   const {inicio,fim,isos,dias,daSemana,faixa}=(()=>{const d=progDadosSemana();return {...d,fim:d.dias[6]};})();
   const nomesDia=['Segunda','Terça','Quarta','Quinta','Sexta','Sábado','Domingo'];
   const linhas=[];
-  const push=(dia,o)=>linhas.push([dataBRPlano(inicio)+' a '+dataBRPlano(fim),dia,o.dataPrevista||'',o._equipe,o.numero||'',o.equipamento||'',o.tipo||'',o.prioridade||'',o.status||'',Number(o.hhPrevista)||0,qtdTecnicosOrdem(o),hhTotalOrdem(o),progFmtHH(hhTotalOrdem(o))]);
+  const push=(dia,o)=>linhas.push([dataBRPlano(inicio)+' a '+dataBRPlano(fim),dia,o.dataPrevista||'',o._equipe,o.numero||'',o.equipamento||'',o.tipo||'',planoOrdemTexto(o),o.prioridade||'',o.status||'',Number(o.hhPrevista)||0,qtdTecnicosOrdem(o),hhTotalOrdem(o),progFmtHH(hhTotalOrdem(o))]);
   faixa.forEach(o=>push('Vencida/sem data',o));
   isos.forEach((iso,i)=>daSemana.filter(o=>String(o.dataPrevista||'').slice(0,10)===iso)
     .sort((a,b)=>a._equipe.localeCompare(b._equipe)||String(a.numero).localeCompare(String(b.numero)))
     .forEach(o=>push(nomesDia[i],o)));
   if(!linhas.length){alert('Não há ordens nesta semana para exportar.');return;}
-  const cab=['semana','dia','data_prevista','equipe','ordem','equipamento','tipo','prioridade','status','hh_prevista_tempo','qtd_tecnicos','hh_total','hh_total_formatada'];
+  const cab=['semana','dia','data_prevista','equipe','ordem','equipamento','tipo','plano','prioridade','status','hh_prevista_tempo','qtd_tecnicos','hh_total','hh_total_formatada'];
   const csv='\uFEFF'+[cab.join(';'),...linhas.map(l=>l.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(';'))].join('\r\n');
   const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'});
   const url=URL.createObjectURL(blob);
@@ -5430,6 +5480,7 @@ const IMP_ABAS = {
     ['equipamento','Equipamento / TAG *',['equipamento tag','equipamento','tag']],
     ['setor','Setor',['setor area','setor','area']],
     ['tipo','Tipo',['tipo','tipo de manutencao']],
+    ['plano','Plano',['plano','codigo do plano','plano manutencao']],
     ['prioridade','Prioridade',['prioridade']],
     ['solicitante','Solicitante',['solicitante','origem']],
     ['responsavel','Responsável/Equipe',['responsavel equipe','responsavel','equipe']],
@@ -5451,8 +5502,8 @@ const IMP_ABAS = {
     ['dataHoraInicio','Início (data e hora)',['inicio data e hora','inicio']],
     ['dataHoraFim','Término (data e hora)',['termino data e hora','termino','fim']],
     ['execucao','Serviço executado',['servico executado','execucao']]
-  ], colunasModelo: 15, exemplos: [
-    ['','18/12/2026','EXEMPLO-PR-01 - Prensa Hidráulica','Utilidades','Corretiva','Alta','','Mecânica','Aberta','19/12/2026',2.5,2,'Trocar rolamento','Ruído anormal','EXEMPLO-ROL-001;1']
+  ], colunasModelo: 16, exemplos: [
+    ['','18/12/2026','EXEMPLO-PR-01 - Prensa Hidráulica','Utilidades','Corretiva','MMLI','Alta','','Mecânica','Aberta','19/12/2026',2.5,2,'Trocar rolamento','Ruído anormal','EXEMPLO-ROL-001;1']
   ]}
 };
 let impPreviaAtual = null;
@@ -5671,7 +5722,11 @@ function impValidarOrdens(regs){
       erros.push(`Linha ${r._linha}: número interno “${numeroInterno}” e número externo “${numeroExterno}” são de ordens diferentes no app.`);return;
     }
     const existente=porInterno||porExterno||null;
-    const tipo=impTexto(r.tipo)?achaLista(tipos,r.tipo):'Corretiva';
+    let tipo=impTexto(r.tipo)?achaLista(tipos,r.tipo):'Corretiva';
+    let plano=impTexto(r.plano);
+    if(ehPlanoCorretiva(plano)){plano='MMLI';tipo='Corretiva';}
+    else if(plano&&tipo==='Corretiva'&&(planoCadastradoPorCodigo(plano)||/^LIMP/i.test(plano)))tipo='Preventiva';
+    if(!plano)plano=planoOrdemTexto({solicitante:impTexto(r.solicitante),descricao})||(tipo==='Corretiva'?'MMLI':'');
     if(!tipo){erros.push(`Linha ${r._linha}: tipo inválido (“${impTexto(r.tipo)}”) — use ${tipos.join(', ')}.`);return;}
     const prioridade=impTexto(r.prioridade)?(impNorm(r.prioridade)==='urgente'?'Crítica':achaLista(prioridades,r.prioridade)):'Média';
     if(!prioridade){erros.push(`Linha ${r._linha}: prioridade inválida (“${impTexto(r.prioridade)}”).`);return;}
@@ -5694,7 +5749,7 @@ function impValidarOrdens(regs){
     }
     validos.push({existente,dados:{
       numeroExterno,numeroInterno,dataAbertura:abertura.iso,equipamento,setor:impTexto(r.setor),tipo,prioridade,
-      solicitante:impTexto(r.solicitante),responsavel:impTexto(r.responsavel),responsavelChapa:impTexto(r.responsavelChapa),status,
+      plano,solicitante:impTexto(r.solicitante),responsavel:impTexto(r.responsavel),responsavelChapa:impTexto(r.responsavelChapa),status,
       dataPrevista:prevista.iso,hhPrevista:hhP,qtdTecnicos:qtdTec,hhRealizada:hhR,descricao,
       checklistTexto:impTexto(r.checklist),falha:impTexto(r.falha),materiais:impTexto(r.materiais),
       tecnicoNome:impTexto(r.tecnicoNome),tecnicoChapa:impTexto(r.tecnicoChapa),
@@ -5861,7 +5916,7 @@ function impModeloAbas(){
     ['Planos: código + equipamento + FT (dias) são a chave. Quem manda na periodicidade é o FT. Tarefas/checklist: uma tarefa por linha dentro da célula (Alt+Enter). Peças necessárias: uma por linha no formato CODIGO;QUANTIDADE.'],
     ['Sobressalentes (aba única de itens): código e descrição obrigatórios. Narrativa completa = modelo, fator de redução, código do fabricante, marca e especificação, para comprar sem erro. Sobressalente sim = fica em estoque (preencha estoque/mínimo/local); não = só catálogo em Itens do sistema, para pedido de compra (estoque pode ficar vazio). Equipamentos ligados: TAGs separadas por vírgula.'],
     ['Técnicos NÃO entram nesta planilha: o cadastro de técnicos é só no app, na página Técnicos (nome e chapa em campos separados). Ele vai no backup completo, não na planilha de importação/exportação.'],
-    ['Ordens: aba opcional, pensada para ordens abertas/planejadas na implantação. Número da ordem (externo/TOTVS): preencha só se a ordem já tem número em outro sistema (ex.: TOTVS); o app guarda esse número e, ao importar de novo a mesma planilha, atualiza a ordem em vez de duplicar. Sem sistema nenhum, deixe vazio: o número interno OM-ano-0001 é sempre gerado pelo app. HH prevista em horas decimais (2,5 = 2h30).'],
+    ['Ordens: aba opcional, pensada para ordens abertas/planejadas na implantação. Número da ordem (externo/TOTVS): preencha só se a ordem já tem número em outro sistema (ex.: TOTVS); o app guarda esse número e, ao importar de novo a mesma planilha, atualiza a ordem em vez de duplicar. Sem sistema nenhum, deixe vazio: o número interno OM-ano-0001 é sempre gerado pelo app. Plano: MMLI para corretiva; preventiva leva o código do plano (ex.: LIMP067). HH prevista em horas decimais (2,5 = 2h30).'],
     ['Datas no formato dd/mm/aaaa. Não mude o nome das abas nem das colunas. Guarde esta planilha preenchida: ela serve para implantar em outro cliente.']
   ];
   const abas=[{nome:'Instruções',linhas:instrucoes}];
@@ -5923,7 +5978,7 @@ function impExportarAbas(){
   const planos=lerPlanos().filter(p=>planoNoPeriodo(p)).map(p=>[p.codigo||'',p.equipamento||'',p.equipe||'',p.descricao||'',impNumExport(p.ft),impNumExport(p.hhPrevista),impDataBR(p.ultimaData),String(p.tarefas||''),String(p.pecasNecessarias||'')]);
   const fechadas=['Concluída','Encerrada','Cancelada'];
   const ordens=ordensNoPeriodo(lerOrdens()).filter(o=>!fechadas.includes(o.status)).map(o=>[
-    o.numeroExterno||'',impDataBR(o.dataAbertura),o.equipamento||'',o.setor||'',o.tipo||'',o.prioridade||'',o.solicitante||'',
+    o.numeroExterno||'',impDataBR(o.dataAbertura),o.equipamento||'',o.setor||'',o.tipo||'',planoOrdemTexto(o),o.prioridade||'',o.solicitante||'',
     o.responsavel||progEquipeOrdem(o),o.status||'',impDataBR(o.dataPrevista),impNumExport(o.hhPrevista),
     qtdTecnicosOrdem(o),o.descricao||'',o.falha||'',o.materiais||'',o.numero||'',
     checklistOrdem(o).map(i=>i.texto).join('\n'),impNumExport(o.hhRealizada),o.tecnicoNome||'',o.tecnicoChapa||'',responsavelChapaOrdem(o),
