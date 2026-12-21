@@ -3598,12 +3598,14 @@ function atualizarHHRealizadaFormOM(){
   const mostrar=(texto,aviso)=>previews.forEach(el=>{el.textContent=texto;el.classList.toggle('om-hh-aviso',!!aviso);});
   if(!inicio||!fim){
     mostrar(inicio||fim?'Preencha início e término para calcular a HH realizada.':'');
+    atualizarApontamentoDiaOM();
     return;
   }
   const calc=calcularTempoExecucaoOrdem(inicio,fim);
   if(!calc||!calc.valido){
     // Término antes do início: avisa e não grava valor errado no campo.
     mostrar('⚠ Término antes do início: confira as datas. A HH realizada não foi alterada.',true);
+    atualizarApontamentoDiaOM();
     return;
   }
   const par=inicio+'|'+fim;
@@ -3615,12 +3617,14 @@ function atualizarHHRealizadaFormOM(){
     mostrar(difere
       ?`Tempo gasto: ${tempo} · HH realizada mantida como está (mude início/término para recalcular)`
       :`Tempo gasto: ${tempo} · HH realizada preenchida automaticamente`);
+    atualizarApontamentoDiaOM();
     return;
   }
   hh.value=String(calc.horas);
   hh.dataset.hhParCalculado=par;
   delete hh.dataset.hhManual;
   mostrar(`Tempo gasto: ${tempo} · HH realizada preenchida automaticamente`);
+  atualizarApontamentoDiaOM();
 }
 function marcarHHRealizadaManualOM(input){
   if(input) input.dataset.hhManual='1';
@@ -3635,6 +3639,106 @@ function inicializarHHRealizadaFormOM(){
   // valor guardado; só recalcula quando início/término mudarem.
   if(hh&&String(hh.value).trim()!==''&&inicio&&fim) hh.dataset.hhParCalculado=inicio+'|'+fim;
   atualizarHHRealizadaFormOM();
+}
+
+// Apontamento do técnico sem conflito + fechamento do dia (10 horas):
+// o mesmo técnico (nome/chapa) não pode estar apontado em horário
+// sobreposto na mesma ordem ou em outra ordem (ex.: 15:00-16:00 já
+// apontado bloqueia novo apontamento nesse intervalo). O formulário
+// mostra quanto já foi apontado no dia e quanto falta para fechar as
+// 10 horas trabalhadas; passar de 10h avisa.
+const JORNADA_TECNICO_MINUTOS=600;
+function mesmoTecnicoApontamento(nome,chapa,tecnicoId,ordem){
+  if(tecnicoId&&ordem?.tecnicoId) return tecnicoId===ordem.tecnicoId;
+  const chapaN=normalizarTextoEq(chapa), chapaO=normalizarTextoEq(ordem?.tecnicoChapa);
+  if(chapaN&&chapaO) return chapaN===chapaO;
+  const nomeN=normalizarTextoEq(nome), nomeO=normalizarTextoEq(ordem?.tecnicoNome);
+  return !!nomeN&&!!nomeO&&nomeN===nomeO;
+}
+function apontamentosDoTecnico(nome,chapa,tecnicoId,excluirOrdemId){
+  return lerOrdens()
+    .filter(o=>o.id!==excluirOrdemId&&o.status!=='Cancelada'
+      &&mesmoTecnicoApontamento(nome,chapa,tecnicoId,o)
+      &&o.dataHoraInicio&&o.dataHoraFim)
+    .map(o=>({ordem:o,inicio:new Date(o.dataHoraInicio),fim:new Date(o.dataHoraFim)}))
+    .filter(a=>!Number.isNaN(a.inicio.getTime())&&!Number.isNaN(a.fim.getTime())&&a.fim>a.inicio)
+    .sort((a,b)=>a.inicio-b.inicio);
+}
+function conflitosApontamentoTecnico(nome,chapa,tecnicoId,inicio,fim,excluirOrdemId){
+  const a=new Date(inicio), b=new Date(fim);
+  if(Number.isNaN(a.getTime())||Number.isNaN(b.getTime())||b<=a) return [];
+  // Encostar no fim do outro (15:00-16:00 e 16:00-17:00) não é conflito.
+  return apontamentosDoTecnico(nome,chapa,tecnicoId,excluirOrdemId)
+    .filter(x=>a<x.fim&&b>x.inicio);
+}
+function minutosApontadosNoDia(inicio,fim,diaISO){
+  const iniDia=new Date(diaISO+'T00:00:00');
+  const fimDia=new Date(iniDia.getTime()+86400000);
+  const a=Math.max(inicio.getTime(),iniDia.getTime());
+  const b=Math.min(fim.getTime(),fimDia.getTime());
+  return Math.max(0,Math.round((b-a)/60000));
+}
+function fechamentoDiaTecnico(nome,chapa,tecnicoId,inicio,fim,excluirOrdemId){
+  const a=new Date(inicio), b=new Date(fim);
+  if(Number.isNaN(a.getTime())||Number.isNaN(b.getTime())||b<=a) return null;
+  const diaISO=dataLocalISO(a);
+  let total=minutosApontadosNoDia(a,b,diaISO);
+  apontamentosDoTecnico(nome,chapa,tecnicoId,excluirOrdemId)
+    .forEach(x=>{ total+=minutosApontadosNoDia(x.inicio,x.fim,diaISO); });
+  return {diaISO,totalMinutos:total,
+    faltaMinutos:Math.max(0,JORNADA_TECNICO_MINUTOS-total),
+    excedeuMinutos:Math.max(0,total-JORNADA_TECNICO_MINUTOS)};
+}
+function rotuloHorarioApontamento(inicio,fim){
+  const dataHora=d=>d.toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'});
+  const hora=d=>d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+  return dataLocalISO(inicio)===dataLocalISO(fim)
+    ? `${dataHora(inicio)} às ${hora(fim)}`
+    : `${dataHora(inicio)} até ${dataHora(fim)}`;
+}
+function textoConflitoApontamento(conflitos){
+  return (conflitos||[]).map(c=>`${c.ordem.numero||'ordem'}${c.ordem.equipamento?' ('+c.ordem.equipamento+')':''}: ${rotuloHorarioApontamento(c.inicio,c.fim)}`).join('; ');
+}
+function atualizarApontamentoDiaOM(){
+  const form=document.getElementById('form-om');
+  const caixa=document.getElementById('om-apontamento-dia');
+  if(!form||!caixa) return;
+  const nome=form.querySelector('[name="tecnicoNome"]')?.value||'';
+  const chapa=form.querySelector('[name="tecnicoChapa"]')?.value||'';
+  const tecnicoId=form.querySelector('[name="tecnicoId"]')?.value||'';
+  const inicio=form.querySelector('[name="dataHoraInicio"]')?.value||'';
+  const fim=form.querySelector('[name="dataHoraFim"]')?.value||'';
+  const excluirId=form.dataset.ordemId||null;
+  const quem=[chapa.trim(),nome.trim()].filter(Boolean).join(' - ');
+  const base='om-span-full om-apontamento-dia';
+  if(!quem){
+    caixa.className=base;
+    caixa.innerHTML='Apontamento do técnico: informe nome/chapa, início e término para conferir conflito de horário e o fechamento do dia (10:00 h:min).';
+    return;
+  }
+  if(!inicio||!fim){
+    caixa.className=base;
+    caixa.innerHTML=`Apontamento de <strong>${escapeHtml(quem)}</strong>: informe início e término para conferir conflito de horário e o fechamento do dia (10:00 h:min).`;
+    return;
+  }
+  const calc=calcularTempoExecucaoOrdem(inicio,fim);
+  if(!calc||!calc.valido){
+    caixa.className=base+' conflito';
+    caixa.innerHTML='⚠ Término antes do início: confira as datas do apontamento.';
+    return;
+  }
+  const conflitos=conflitosApontamentoTecnico(nome,chapa,tecnicoId,inicio,fim,excluirId);
+  const fech=fechamentoDiaTecnico(nome,chapa,tecnicoId,inicio,fim,excluirId);
+  const diaBR=fech.diaISO.split('-').reverse().join('/');
+  const pct=Math.min(100,Math.round(fech.totalMinutos/JORNADA_TECNICO_MINUTOS*100));
+  let fechTexto;
+  if(fech.excedeuMinutos>0) fechTexto=`⚠ Passou das 10 horas: <strong>${formatarHorasMinutos(fech.totalMinutos)}</strong> apontadas no dia (${formatarHorasMinutos(fech.excedeuMinutos)} acima das 10 horas trabalhadas).`;
+  else if(fech.faltaMinutos===0) fechTexto='✓ Dia fechado: <strong>10:00 h:min</strong> apontadas.';
+  else fechTexto=`Apontado no dia: <strong>${formatarHorasMinutos(fech.totalMinutos)}</strong> de 10:00 h:min · faltam <strong>${formatarHorasMinutos(fech.faltaMinutos)}</strong> para fechar as 10 horas.`;
+  caixa.className=base+(conflitos.length?' conflito':fech.excedeuMinutos>0?' excedeu':fech.faltaMinutos===0?' fechado':'');
+  caixa.innerHTML=`<div><strong>Fechamento do dia ${diaBR} — ${escapeHtml(quem)}:</strong> ${fechTexto}</div>`
+    +`<div class="om-apontamento-barra"><span style="width:${pct}%"></span></div>`
+    +(conflitos.length?`<div class="om-apontamento-conflito">⚠ <strong>Conflito de apontamento:</strong> ${escapeHtml(quem)} já está apontado em ${escapeHtml(textoConflitoApontamento(conflitos))}. O mesmo técnico não pode estar em duas ordens ao mesmo tempo — ajuste o horário para salvar.</div>`:'');
 }
 function proximoNumeroOM(){
  const ano=new Date().getFullYear(); const lista=lerOrdens();
@@ -3732,14 +3836,73 @@ function removerItemVinculadoOM(id){
   if(!persistirItensFormOM())itensFormOM=anteriores;
   renderizarItensFormOM();
 }
+
+// Formulário da ordem em janela suspensa na frente da lista (editar e
+// nova ordem): modal com X, clique fora/Esc fecham, rolagem interna e,
+// ao fechar, a posição e o foco da lista são restaurados — sem abrir lá
+// embaixo e ter que rolar todas as ordens de volta.
+let formOMEstado=null;
+function teclaFormOM(event){ if(event.key==='Escape')fecharFormOM(); }
+function fecharFormOM(){
+  const modal=document.getElementById('om-form-modal');
+  if(modal)modal.remove();
+  document.removeEventListener('keydown',teclaFormOM);
+  const area=document.getElementById('om-form-area'); if(area)area.innerHTML='';
+  anexosFormOM=[];itensFormOM=[];
+  if(formOMEstado){
+    document.body.style.overflow=formOMEstado.overflowAnterior||'';
+    const {scrollX,scrollY,elementoAnterior}=formOMEstado;
+    formOMEstado=null;
+    window.scrollTo(scrollX,scrollY);
+    if(elementoAnterior&&document.contains(elementoAnterior)&&typeof elementoAnterior.focus==='function')elementoAnterior.focus({preventScroll:true});
+  }
+}
+// Confirmação do executante encerra a ordem: Concluída = apontamento do
+// técnico feito (aguardando o PCM); Encerrada = ordem finalizada, fora
+// das abertas/backlog/vencidas/Programação. Marcar a confirmação muda o
+// status para Encerrada na hora, sem voltar ao topo do formulário;
+// desmarcar volta ao status anterior (ou Concluída), sem travar.
+function atualizarNotaStatusOM(){
+  const form=document.getElementById('form-om'); if(!form) return;
+  const status=form.querySelector('[name="status"]')?.value||'';
+  const nota=document.getElementById('om-status-nota'); if(!nota) return;
+  nota.textContent=status==='Encerrada'
+    ? 'Encerrada = ordem finalizada: sai das abertas, do backlog, das vencidas e da Programação.'
+    : status==='Concluída'
+      ? 'Concluída = apontamento do técnico feito, aguardando o PCM encerrar. Confirmar a execução abaixo muda para Encerrada.'
+      : 'Concluída = apontamento do técnico feito. Encerrada = ordem finalizada, fora das abertas/backlog/vencidas.';
+}
+function alternarConfirmacaoExecutanteOM(checkbox){
+  const form=document.getElementById('form-om'); if(!form||!checkbox) return;
+  const statusSel=form.querySelector('[name="status"]'); if(!statusSel) return;
+  if(checkbox.checked){
+    if(statusSel.value!=='Encerrada'){
+      form.dataset.statusAntesConfirmacao=statusSel.value;
+      statusSel.value='Encerrada';
+    }
+  }else{
+    const anterior=form.dataset.statusAntesConfirmacao;
+    statusSel.value=(anterior&&anterior!=='Encerrada')?anterior:'Concluída';
+    delete form.dataset.statusAntesConfirmacao;
+  }
+  atualizarNotaStatusOM();
+}
 function novaOrdemManutencao(id=null){
- const area=document.getElementById('om-form-area'); const atual=id?lerOrdens().find(o=>o.id===id):null;
+ fecharFormOM();
+ const atual=id?lerOrdens().find(o=>o.id===id):null;
  anexosFormOM=atual?anexosOrdem(atual):[];
  itensFormOM=atual?itensVinculadosOrdem(atual):[];
  const v=(k)=>escapeHtml(atual?.[k]??'');
  const respChapaAtual=atual?responsavelChapaOrdem(atual):'';
  const assinaturaAtual=atual?assinaturaOrdemTexto(atual):'';
- area.innerHTML=`<section class="om-form" id="om-editor"><div class="d-flex justify-content-between align-items-center flex-wrap gap-2"><h3><i class="fas fa-clipboard-list"></i> ${atual?'Editar ordem':'Nova Ordem de Manutenção'}</h3><button class="btn btn-sm btn-outline-light" onclick="fecharFormOM()">Fechar</button></div>
+ formOMEstado={overflowAnterior:document.body.style.overflow||'',scrollX:window.scrollX||0,scrollY:window.scrollY||0,elementoAnterior:document.activeElement||null};
+ const modal=document.createElement('div');
+ modal.id='om-form-modal';
+ modal.className='item-detalhe-modal om-form-modal';
+ modal.setAttribute('role','dialog');
+ modal.setAttribute('aria-modal','true');
+ modal.setAttribute('aria-labelledby','om-form-titulo');
+ modal.innerHTML=`<section class="item-detalhe-janela om-form-janela"><section class="om-form" id="om-editor"><div class="om-form-topo"><h3 id="om-form-titulo"><i class="fas fa-clipboard-list"></i> ${atual?'Editar ordem':'Nova Ordem de Manutenção'}${atual&&atual.numero?' · '+escapeHtml(atual.numero):''}</h3><button type="button" class="item-detalhe-fechar" aria-label="Fechar formulário da ordem" title="Fechar" onclick="fecharFormOM()"><i class="fas fa-times"></i></button></div>
  <form id="form-om" data-ordem-id="${atual?atual.id:''}" onsubmit="salvarOrdemManutencao(event, ${atual?`'${atual.id}'`:'null'})"><div class="om-form-grid">
  <div><label>Número interno da OM (PCM Pro)</label><input class="form-control" value="${v('numero')||(!atual?proximoNumeroOM():'')}" readonly></div>
  <div><label>Número externo (TOTVS/outro sistema)</label><input class="form-control" name="numeroExterno" value="${v('numeroExterno')}" maxlength="60" placeholder="Ex.: 123456 — opcional, se a ordem veio de outro sistema"></div>
@@ -3751,7 +3914,7 @@ function novaOrdemManutencao(id=null){
  <div><label>Solicitante / origem</label><input class="form-control" name="solicitante" value="${v('solicitante')}" maxlength="100"></div>
  <div><label>Responsável — nome</label><input class="form-control" name="responsavel" value="${v('responsavel')}" maxlength="100" list="om-tecnicos-sugestoes" placeholder="Equipe ou técnico do cadastro" onchange="preencherResponsavelOrdem(this.value)"><input type="hidden" name="responsavelTecnicoId" value="${v('responsavelTecnicoId')}"></div>
  <div><label>Responsável — chapa</label><input class="form-control" name="responsavelChapa" value="${escapeHtml(respChapaAtual)}" maxlength="40" list="om-tecnicos-chapas" placeholder="Chapa do responsável" onchange="preencherResponsavelPorChapaOrdem(this.value)"></div>
- <div><label>Status</label><select class="form-control" name="status">${['Aberta','Planejada','Programada','Em execução','Concluída','Encerrada','Cancelada'].map(x=>`<option ${((atual?.status||'Aberta')===x)?'selected':''}>${x}</option>`).join('')}</select></div>
+ <div><label>Status</label><select class="form-control" name="status" onchange="atualizarNotaStatusOM()">${['Aberta','Planejada','Programada','Em execução','Concluída','Encerrada','Cancelada'].map(x=>`<option ${((atual?.status||'Aberta')===x)?'selected':''}>${x}</option>`).join('')}</select><small class="om-hh-total" id="om-status-nota"></small></div>
  <div><label>Data prevista</label><input class="form-control" name="dataPrevista" type="date" value="${v('dataPrevista')}"></div>
  <div><label>HH prevista — tempo do serviço (h)</label><input class="form-control" name="hhPrevista" type="number" min="0" step="0.01" value="${v('hhPrevista')}" placeholder="0,00" oninput="atualizarHHTotalFormOM()"></div>
  <div><label>Quantidade de técnicos</label><input class="form-control" name="qtdTecnicos" type="number" min="1" step="1" value="${atual?qtdTecnicosOrdem(atual):1}" oninput="atualizarHHTotalFormOM()"><small class="om-hh-total" id="om-hh-total-preview"></small></div>
@@ -3762,17 +3925,22 @@ function novaOrdemManutencao(id=null){
  <div class="om-span-2"><label>Materiais / recursos necessários</label><textarea class="form-control" name="materiais" maxlength="1500">${v('materiais')}</textarea><small class="text-muted">Texto livre ou código;quantidade de sobressalente (baixa ao concluir). Item com narrativa vai na seção de itens vinculados abaixo.</small></div>
  ${secaoItensFormOM()}
  <div class="om-span-2"><label>Apontamento do técnico — atividade / observação</label><textarea class="form-control" name="observacaoAtividade" maxlength="2000" placeholder="Transcrever o apontamento registrado à mão pelo técnico">${v('observacaoAtividade')}</textarea></div>
- <div><label>Nome do técnico</label><input class="form-control" name="tecnicoNome" value="${v('tecnicoNome')}" maxlength="120" list="om-tecnicos-sugestoes" placeholder="Escolha do cadastro ou digite" oninput="atualizarAssinaturaExecutanteOrdem(false)" onchange="preencherTecnicoOrdem(this.value)"><input type="hidden" name="tecnicoId" value="${v('tecnicoId')}">${datalistTecnicosOrdem()}</div>
- <div><label>Chapa / matrícula</label><input class="form-control" name="tecnicoChapa" value="${v('tecnicoChapa')}" maxlength="40" list="om-tecnicos-chapas" placeholder="Chapa do técnico" oninput="atualizarAssinaturaExecutanteOrdem(false)" onchange="preencherTecnicoPorChapaOrdem(this.value)"></div>
+ <div><label>Nome do técnico</label><input class="form-control" name="tecnicoNome" value="${v('tecnicoNome')}" maxlength="120" list="om-tecnicos-sugestoes" placeholder="Escolha do cadastro ou digite" oninput="atualizarAssinaturaExecutanteOrdem(false);atualizarApontamentoDiaOM()" onchange="preencherTecnicoOrdem(this.value);atualizarApontamentoDiaOM()"><input type="hidden" name="tecnicoId" value="${v('tecnicoId')}">${datalistTecnicosOrdem()}</div>
+ <div><label>Chapa / matrícula</label><input class="form-control" name="tecnicoChapa" value="${v('tecnicoChapa')}" maxlength="40" list="om-tecnicos-chapas" placeholder="Chapa do técnico" oninput="atualizarAssinaturaExecutanteOrdem(false);atualizarApontamentoDiaOM()" onchange="preencherTecnicoPorChapaOrdem(this.value);atualizarApontamentoDiaOM()"></div>
  <div><label>Data e hora de início</label><input class="form-control" name="dataHoraInicio" type="datetime-local" value="${v('dataHoraInicio')}" oninput="atualizarHHRealizadaFormOM()" onchange="atualizarHHRealizadaFormOM()"></div>
  <div><label>Data e hora de término</label><input class="form-control" name="dataHoraFim" type="datetime-local" value="${v('dataHoraFim')}" oninput="atualizarHHRealizadaFormOM()" onchange="atualizarHHRealizadaFormOM()"><small class="om-hh-total" id="om-tempo-gasto-preview"></small></div>
+ <div class="om-span-full om-apontamento-dia" id="om-apontamento-dia"></div>
  <div class="om-span-2"><label>Serviço executado / observações de encerramento</label><textarea class="form-control" name="execucao" maxlength="2000">${v('execucao')}</textarea></div>
  <div><label>Assinatura do executante (chapa - nome)</label><input class="form-control" name="assinaturaExecutante" value="${escapeHtml(assinaturaAtual)}" maxlength="160" placeholder="Preenche sozinho: chapa - nome" data-assinatura-automatica="${assinaturaAtual?'1':''}" oninput="this.dataset.assinaturaAutomatica=''"></div>
- <div><label>Confirmação do executante</label><label class="om-assinatura-check"><input type="checkbox" name="assinaturaConfirmada" ${atual?.assinaturaConfirmada?'checked':''}> Confirmo a execução desta ordem</label><small class="om-hh-total">${atual?.assinaturaConfirmadaEm?'Confirmado em '+escapeHtml(new Date(atual.assinaturaConfirmadaEm).toLocaleString('pt-BR')):''}</small></div>
+ <div><label>Confirmação do executante</label><label class="om-assinatura-check"><input type="checkbox" name="assinaturaConfirmada" ${atual?.assinaturaConfirmada?'checked':''} onchange="alternarConfirmacaoExecutanteOM(this)"> Confirmo a execução desta ordem</label><small class="om-hh-total">Ao confirmar, o status muda sozinho para <strong>Encerrada</strong> (ordem finalizada, fora das abertas/backlog/vencidas). Desmarcar volta ao status anterior.</small><small class="om-hh-total">${atual?.assinaturaConfirmadaEm?'Confirmado em '+escapeHtml(new Date(atual.assinaturaConfirmadaEm).toLocaleString('pt-BR')):''}</small></div>
  ${secaoAnexosFormOM()}
- </div><div class="om-actions"><button class="btn btn-primary" type="submit"><i class="fas fa-save"></i> Salvar ordem</button><button class="btn btn-outline-light" type="button" onclick="fecharFormOM()">Cancelar</button></div></form></section>`;
- atualizarHHTotalFormOM(); inicializarHHRealizadaFormOM(); atualizarProgressoChecklistForm(); renderizarAnexosFormOM(); renderizarItensFormOM();
- area.scrollIntoView({behavior:'smooth',block:'start'});
+ </div><div class="om-actions"><button class="btn btn-primary" type="submit"><i class="fas fa-save"></i> Salvar ordem</button><button class="btn btn-outline-light" type="button" onclick="fecharFormOM()">Cancelar</button></div></form></section></section>`;
+ modal.addEventListener('click',event=>{if(event.target===modal)fecharFormOM();});
+ document.body.appendChild(modal);
+ document.body.style.overflow='hidden';
+ document.addEventListener('keydown',teclaFormOM);
+ atualizarHHTotalFormOM(); inicializarHHRealizadaFormOM(); atualizarProgressoChecklistForm(); renderizarAnexosFormOM(); renderizarItensFormOM(); atualizarNotaStatusOM(); atualizarApontamentoDiaOM();
+ modal.querySelector('.item-detalhe-fechar')?.focus({preventScroll:true});
 }
 function salvarOrdemManutencao(event,id){
  event.preventDefault(); const form=event.target; const fd=new FormData(form); const dados=Object.fromEntries(fd.entries());
@@ -3793,6 +3961,8 @@ function salvarOrdemManutencao(event,id){
  dados.assinaturaExecutante=String(dados.assinaturaExecutante||'').trim();
  dados.assinaturaConfirmada=assinaturaConfirmada;
  dados.assinaturaConfirmadaEm=assinaturaConfirmada?(ordemExistente?.assinaturaConfirmada&&ordemExistente?.assinaturaConfirmadaEm?ordemExistente.assinaturaConfirmadaEm:new Date().toISOString()):'';
+ // Confirmou a execução = ordem encerrada (finalizada, fora das abertas).
+ if(assinaturaConfirmada)dados.status='Encerrada';
  if(dados.dataPrevista&&dados.dataPrevista<dados.dataAbertura&&!ordemExistente?.planoId){alert('A data prevista não pode ser anterior à abertura da ordem.');return;}
  if(dados.dataHoraInicio&&dados.dataHoraFim&&new Date(dados.dataHoraFim)<new Date(dados.dataHoraInicio)){alert('A data e hora de término não podem ser anteriores ao início. Confira os apontamentos do técnico.');return;}
  if(['Concluída','Encerrada'].includes(dados.status)){
@@ -3826,13 +3996,21 @@ function salvarOrdemManutencao(event,id){
  if(respVinculado){dados.responsavel=respVinculado.nome;dados.responsavelChapa=respVinculado.chapa||dados.responsavelChapa;}
  // Assinatura automática, sempre chapa primeiro e nome depois.
  dados.assinaturaExecutante=assinaturaChapaNome(dados.tecnicoChapa,dados.tecnicoNome)||dados.assinaturaExecutante;
+ if(dados.status!=='Cancelada'&&(dados.tecnicoNome||dados.tecnicoChapa)&&dados.dataHoraInicio&&dados.dataHoraFim){
+   const quem=[dados.tecnicoChapa,dados.tecnicoNome].filter(Boolean).join(' - ');
+   const conflitos=conflitosApontamentoTecnico(dados.tecnicoNome,dados.tecnicoChapa,dados.tecnicoId,dados.dataHoraInicio,dados.dataHoraFim,id);
+   if(conflitos.length){alert(`Conflito de apontamento: ${quem} já está apontado em ${textoConflitoApontamento(conflitos)}.\n\nO mesmo técnico não pode estar em duas ordens ao mesmo tempo. Ajuste o início/término para salvar.`);return;}
+   const fech=fechamentoDiaTecnico(dados.tecnicoNome,dados.tecnicoChapa,dados.tecnicoId,dados.dataHoraInicio,dados.dataHoraFim,id);
+   if(fech&&fech.excedeuMinutos>0){
+     const diaBR=fech.diaISO.split('-').reverse().join('/');
+     if(!confirm(`Atenção: com este apontamento, ${quem} fecha o dia ${diaBR} com ${formatarHorasMinutos(fech.totalMinutos)} apontadas — ${formatarHorasMinutos(fech.excedeuMinutos)} acima das 10 horas trabalhadas.\n\nSalvar mesmo assim?`))return;
+   }
+ }
  const lista=lerOrdens(); const agora=new Date().toISOString();
  if(id){const i=lista.findIndex(o=>o.id===id);if(i<0){alert('Ordem não encontrada.');return;}lista[i]={...lista[i],...dados,checklist,anexos:anexosFormOM,itensVinculados:itensFormOM,hhPrevista,qtdTecnicos,hhRealizada,atualizadaEm:agora};}
  else{lista.unshift({id:`om_${Date.now()}_${Math.random().toString(36).slice(2,8)}`,numero:proximoNumeroOM(),...dados,checklist,anexos:anexosFormOM,itensVinculados:itensFormOM,hhPrevista,qtdTecnicos,hhRealizada,criadaEm:agora,atualizadaEm:agora});}
  if(salvarOrdens(lista)){const salva=id?lista.find(o=>o.id===id):lista[0];atualizarPlanoAposConclusao(salva);baixarPecasAposConclusao(salva);fecharFormOM();renderizarOrdens();alert(id?'Ordem atualizada com sucesso.':'Ordem criada com sucesso.');}
 }
-function fecharFormOM(){document.getElementById('om-form-area').innerHTML='';anexosFormOM=[];itensFormOM=[];}
-
 // ===== Menu Ferramentas (dropdown) e alerta de ordens vencidas =====
 function definirMenuFerramentas(aberto){
   const grupo=document.getElementById('nav-ferramentas');

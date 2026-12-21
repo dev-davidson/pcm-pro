@@ -2077,3 +2077,23 @@ select.form-control option{background:#0b1220;color:#f8fafc}
   .periodo-painel{right:-6px}
   .user-name{display:none}
 }
+
+/* Formulário da ordem em janela suspensa (editar/nova na frente da lista) */
+.om-form-modal{padding:14px}
+.item-detalhe-janela.om-form-janela{width:min(1120px,100%);max-height:calc(100dvh - 28px)}
+.om-form-janela .om-form{margin-top:0;padding:0 22px 22px;overflow-y:auto;overscroll-behavior:contain;max-height:calc(100dvh - 28px)}
+.om-form-topo{position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;align-items:center;gap:14px;background:#111827;padding:18px 0 12px;margin-bottom:14px;border-bottom:1px solid #263449}
+.om-form-topo h3{margin:0}
+.om-form-topo .item-detalhe-fechar{flex:0 0 auto}
+@media(max-width:640px){.om-form-modal{padding:8px;align-items:flex-end}.item-detalhe-janela.om-form-janela{max-height:calc(100dvh - 16px)}.om-form-janela .om-form{padding:0 16px 18px;max-height:calc(100dvh - 16px)}}
+/* Fechamento do dia do técnico (10 horas) e conflito de apontamento */
+.om-apontamento-dia{background:#0b1220;border:1px solid #263449;border-radius:12px;padding:12px 14px;margin-bottom:13px;color:#e5e7eb;font-size:.92rem}
+.om-apontamento-dia strong{color:#f8fafc}
+.om-apontamento-dia.fechado{border-color:rgba(34,197,94,.55);background:rgba(34,197,94,.08)}
+.om-apontamento-dia.excedeu{border-color:rgba(245,158,11,.6);background:rgba(245,158,11,.09)}
+.om-apontamento-dia.conflito{border-color:rgba(239,68,68,.65);background:rgba(239,68,68,.10)}
+.om-apontamento-barra{display:block;height:7px;background:#1e293b;border-radius:99px;overflow:hidden;margin-top:9px}
+.om-apontamento-barra span{display:block;height:100%;background:#22c55e;border-radius:99px}
+.om-apontamento-dia.excedeu .om-apontamento-barra span{background:#f59e0b}
+.om-apontamento-dia.conflito .om-apontamento-barra span{background:#ef4444}
+.om-apontamento-conflito{margin-top:10px;color:#fca5a5}
