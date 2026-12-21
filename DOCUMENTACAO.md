@@ -362,7 +362,7 @@ Atualizada em 20/12/2026, a pedido de Davidson: para não perder nem esquecer co
 
 ## Configurações e Importação {#config}
 
-**Para que serve:** Ver o usuário, cuidar do backup completo, importar a planilha que alimenta o sistema e limpar dados quando necessário.
+**Para que serve:** Ver o usuário, cuidar do backup completo, importar a planilha que alimenta o sistema e limpar dados quando necessário. A tela é uma grade de cards compactos lado a lado (Usuário Atual, Atualização do app, Backup completo, Importar e exportar planilha e Dados e limpeza); no celular os cards empilham um por linha.
 
 ### Como usar
 
