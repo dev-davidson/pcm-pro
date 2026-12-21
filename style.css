@@ -2132,6 +2132,9 @@ select.form-control option{background:#0b1220;color:#f8fafc}
 /* Formulário do técnico em janela suspensa (editar/novo na frente da lista) */
 .item-detalhe-janela.tec-form-janela{width:min(860px,100%)}
 
+/* Formulário do item (Sobressalentes/Itens) em janela suspensa */
+.item-detalhe-janela.sb-form-janela{width:min(980px,100%)}
+
 /* Texto escrito em MAIÚSCULAS (pedido de Davidson, 21/12/2026):
    campos de texto mostram em maiúsculas enquanto digita (o JS também
    grava em maiúsculas) e os dados já existentes aparecem em

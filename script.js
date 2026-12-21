@@ -3139,13 +3139,40 @@ function restaurarMenuSobressalentes(){
   try{aberto=localStorage.getItem('pcm_menu_sobressalentes_aberto')==='1';}catch(e){}
   definirMenuSobressalentes(aberto);
 }
+// Formulário do item em janela suspensa na frente da lista (editar e
+// novo, em Sobressalentes e em Itens do sistema), mesmo padrão de
+// Ordens/Planos/Equipamentos/Técnicos: modal com X, clique fora/Esc
+// fecham, rolagem interna e, ao fechar/salvar, a posição e o foco da
+// lista são restaurados. Movimentação e importação continuam na página;
+// fecharFormPeca também limpa essas áreas, como antes.
+let formPecaEstado=null;
+function teclaFormPeca(event){ if(event.key==='Escape')fecharFormPeca(); }
+function fecharFormPeca(){
+  const modal=document.getElementById('sb-form-modal');
+  if(modal)modal.remove();
+  document.removeEventListener('keydown',teclaFormPeca);
+  ['sb-form-area','is-form-area'].forEach(id=>{const el=document.getElementById(id);if(el)el.innerHTML='';});
+  if(formPecaEstado){
+    document.body.style.overflow=formPecaEstado.overflowAnterior||'';
+    const {scrollX,scrollY,elementoAnterior}=formPecaEstado;
+    formPecaEstado=null;
+    window.scrollTo(scrollX,scrollY);
+    if(elementoAnterior&&document.contains(elementoAnterior)&&typeof elementoAnterior.focus==='function')elementoAnterior.focus({preventScroll:true});
+  }
+}
 function novaPeca(id=null,origem='sobressalentes'){
-  const area=document.getElementById(origem==='itens'?'is-form-area':'sb-form-area');
-  if(!area)return;
+  fecharFormPeca();
   const atual=id?lerSobressalentes().find(p=>p.id===id):null;
   const v=(k)=>escapeHtml(atual?.[k]??'');
   const opcoesEq=lerEquipamentos().map(e=>`<option value="${escapeHtml(e.tag)}">${escapeHtml(e.tag)}${e.nome?' — '+escapeHtml(e.nome):''}</option>`).join('');
-  area.innerHTML=`<section class="om-form" id="sb-editor"><div class="d-flex justify-content-between align-items-center flex-wrap gap-2"><h3><i class="fas fa-boxes"></i> ${atual?'Editar item':'Novo item do sistema'}</h3><button class="btn btn-sm btn-outline-light" onclick="fecharFormPeca()">Fechar</button></div>
+  formPecaEstado={overflowAnterior:document.body.style.overflow||'',scrollX:window.scrollX||0,scrollY:window.scrollY||0,elementoAnterior:document.activeElement||null,origem};
+  const modal=document.createElement('div');
+  modal.id='sb-form-modal';
+  modal.className='item-detalhe-modal om-form-modal sb-form-modal';
+  modal.setAttribute('role','dialog');
+  modal.setAttribute('aria-modal','true');
+  modal.setAttribute('aria-labelledby','sb-form-titulo');
+  modal.innerHTML=`<section class="item-detalhe-janela om-form-janela sb-form-janela"><section class="om-form" id="sb-editor"><div class="om-form-topo"><h3 id="sb-form-titulo"><i class="fas fa-boxes"></i> ${atual?'Editar item':(origem==='itens'?'Novo item do sistema':'Nova peça')}${atual&&atual.codigo?' · '+escapeHtml(atual.codigo):''}</h3><button type="button" class="item-detalhe-fechar" aria-label="Fechar formulário do item" title="Fechar" onclick="fecharFormPeca()"><i class="fas fa-times"></i></button></div>
   <form id="form-sb" onsubmit="salvarPeca(event, ${atual?`'${atual.id}'`:'null'})"><div class="om-form-grid">
   <div><label>Código *</label><input class="form-control" name="codigo" value="${v('codigo')}" required maxlength="60" placeholder="Ex.: ROL-6205"></div>
   <div class="om-span-2"><label>Descrição *</label><input class="form-control" name="descricao" value="${v('descricao')}" required maxlength="200" placeholder="Ex.: Rolamento 6205 ZZ"></div>
@@ -3160,9 +3187,12 @@ function novaPeca(id=null,origem='sobressalentes'){
   <div><label>Fornecedor (opcional)</label><input class="form-control" name="fornecedor" value="${v('fornecedor')}" maxlength="120"></div>
   <div><label>Preço estimado R$ (opcional)</label><input class="form-control" name="preco" type="number" min="0" step="0.01" value="${v('preco')}" placeholder="0,00"></div>
   <div class="om-span-2"><label>Observações</label><textarea class="form-control" name="observacoes" maxlength="1500" placeholder="Marca, medida, prazo de compra...">${v('observacoes')}</textarea></div>
-  </div><div class="om-actions"><button class="btn btn-primary" type="submit"><i class="fas fa-save"></i> Salvar peça</button><button class="btn btn-outline-light" type="button" onclick="fecharFormPeca()">Cancelar</button></div></form></section>`;
-  area.scrollIntoView({behavior:'smooth',block:'start'});
-  area.querySelector('input[name="codigo"]')?.focus();
+  </div><div class="om-actions"><button class="btn btn-primary" type="submit"><i class="fas fa-save"></i> Salvar peça</button><button class="btn btn-outline-light" type="button" onclick="fecharFormPeca()">Cancelar</button></div></form></section></section>`;
+  modal.addEventListener('click',event=>{if(event.target===modal)fecharFormPeca();});
+  document.body.appendChild(modal);
+  document.body.style.overflow='hidden';
+  document.addEventListener('keydown',teclaFormPeca);
+  modal.querySelector('input[name="codigo"]')?.focus({preventScroll:true});
 }
 function registrarMovEstoque(peca,tipo,quantidade,motivo,om,extra){
   const movs=lerMovEstoque();
@@ -3227,11 +3257,17 @@ function salvarPeca(event,id){
     }else if(!id&&dados.estoque>0){
       registrarMovEstoque(pecaSalva,'entrada',dados.estoque,'Estoque inicial no cadastro','');
     }
+    const origemForm=formPecaEstado?.origem||'sobressalentes';
     fecharFormPeca();renderizarSobressalentes();renderizarItensSistema();
+    // As listas foram redesenhadas: devolve o foco ao botão Editar do
+    // item salvo (ou ao botão de novo, se ele saiu da lista da origem).
+    const botoes=[...document.querySelectorAll('button[onclick]')];
+    const alvo=botoes.find(b=>String(b.getAttribute('onclick')||'').includes(`novaPeca('${pecaSalva.id}'`))
+      ||botoes.find(b=>String(b.getAttribute('onclick')||'').trim()===(origemForm==='itens'?"novaPeca(null,'itens')":'novaPeca()'));
+    if(alvo&&typeof alvo.focus==='function')alvo.focus({preventScroll:true});
     alert(id?'Item atualizado com sucesso.':'Item cadastrado com sucesso.');
   }
 }
-function fecharFormPeca(){['sb-form-area','is-form-area'].forEach(id=>{const el=document.getElementById(id);if(el)el.innerHTML='';});}
 function excluirPeca(id){
   const peca=lerSobressalentes().find(p=>p.id===id);
   if(!peca) return;
