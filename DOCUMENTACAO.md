@@ -92,10 +92,10 @@ Atualizada em 20/12/2026, a pedido de Davidson: para não perder nem esquecer co
 
 ### Como usar
 
-1. Clique em Novo equipamento.
+1. Clique em Novo equipamento (abre em janela suspensa na frente da lista, com X para fechar; clique fora ou Esc também fecham, com rolagem interna e retorno à mesma posição da lista ao fechar/salvar).
 2. Preencha tag/código, nome, área/local, criticidade (Alta, Média ou Baixa), fabricante/modelo, ano e observações. Só a tag é obrigatória.
 3. Salve. Use a busca e os filtros de área e criticidade para achar um equipamento.
-4. No ícone de olho da linha, abra a visualização rápida em janela suspensa com X para fechar (também fecha clicando fora ou com Esc), sem perder a posição da lista; o botão Editar da janela abre o formulário (tag, nome, área, criticidade, fabricante/modelo, ano, observações e ordens recentes). No ícone de histórico, abra a ficha e veja as ordens daquele equipamento; nos outros ícones, edite ou exclua.
+4. No ícone de olho da linha, abra a visualização rápida em janela suspensa com X para fechar (também fecha clicando fora ou com Esc), sem perder a posição da lista; o botão Editar da janela abre o formulário em janela suspensa na frente da lista, igual ao ícone de editar da linha (tag, nome, área, criticidade, fabricante/modelo, ano e observações). No ícone de histórico, abra a ficha e veja as ordens daquele equipamento; nos outros ícones, edite ou exclua.
 5. Para cadastrar muitos de uma vez, clique em Importar e cole uma linha por equipamento: tag;nome;área;criticidade. Aceita colar do Excel com tabulação e colunas extras ;fabricante/modelo;ano;observações.
 6. Exportar CSV baixa a lista de equipamentos.
 

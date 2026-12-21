@@ -2086,6 +2086,7 @@ select.form-control option{background:#0b1220;color:#f8fafc}
 .om-form-topo h3{margin:0}
 .om-form-topo .item-detalhe-fechar{flex:0 0 auto}
 .item-detalhe-janela.pl-form-janela{width:min(980px,100%)}
+.item-detalhe-janela.eq-form-janela{width:min(860px,100%)}
 @media(max-width:640px){.om-form-modal{padding:8px;align-items:flex-end}.item-detalhe-janela.om-form-janela{max-height:calc(100dvh - 16px)}.om-form-janela .om-form{padding:0 16px 18px;max-height:calc(100dvh - 16px)}}
 /* Fechamento do dia do técnico (10 horas) e conflito de apontamento */
 .om-apontamento-dia{background:#0b1220;border:1px solid #263449;border-radius:12px;padding:12px 14px;margin-bottom:13px;color:#e5e7eb;font-size:.92rem}

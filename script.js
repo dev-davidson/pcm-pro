@@ -1785,11 +1785,39 @@ function renderizarEquipamentos(){
     <td><button class="om-icon-btn" title="Visualização rápida" onclick="verEquipamentoRapido('${e.id}')"><i class="fas fa-eye"></i></button><button class="om-icon-btn" title="Histórico de ordens" onclick="abrirEquipamento('${e.id}')"><i class="fas fa-history"></i></button><button class="om-icon-btn" title="Editar" onclick="novoEquipamento('${e.id}')"><i class="fas fa-edit"></i></button><button class="om-icon-btn" title="Excluir" onclick="excluirEquipamento('${e.id}')"><i class="fas fa-trash"></i></button></td>
   </tr>`).join('');
 }
+// Formulário do equipamento em janela suspensa na frente da lista
+// (editar e novo equipamento), mesmo padrão aprovado em Ordens/Planos:
+// modal com X, clique fora/Esc fecham, rolagem interna e, ao
+// fechar/salvar, a posição e o foco da lista são restaurados — sem
+// abrir lá embaixo. A área de Importar continua na página e usa o
+// mesmo fechar (limpa a área), sem modal.
+let formEquipamentoEstado=null;
+function teclaFormEquipamento(event){ if(event.key==='Escape')fecharFormEquipamento(); }
+function fecharFormEquipamento(){
+  const modal=document.getElementById('eq-form-modal');
+  if(modal)modal.remove();
+  document.removeEventListener('keydown',teclaFormEquipamento);
+  const area=document.getElementById('eq-form-area'); if(area)area.innerHTML='';
+  if(formEquipamentoEstado){
+    document.body.style.overflow=formEquipamentoEstado.overflowAnterior||'';
+    const {scrollX,scrollY,elementoAnterior}=formEquipamentoEstado;
+    formEquipamentoEstado=null;
+    window.scrollTo(scrollX,scrollY);
+    if(elementoAnterior&&document.contains(elementoAnterior)&&typeof elementoAnterior.focus==='function')elementoAnterior.focus({preventScroll:true});
+  }
+}
 function novoEquipamento(id=null){
-  const area = document.getElementById('eq-form-area');
+  fecharFormEquipamento();
   const atual = id ? lerEquipamentos().find(e=>e.id===id) : null;
   const v = (k)=>escapeHtml(atual?.[k] ?? '');
-  area.innerHTML = `<section class="om-form" id="eq-editor"><div class="d-flex justify-content-between align-items-center flex-wrap gap-2"><h3><i class="fas fa-industry"></i> ${atual?'Editar equipamento':'Novo equipamento'}</h3><button class="btn btn-sm btn-outline-light" onclick="fecharFormEquipamento()">Fechar</button></div>
+  formEquipamentoEstado={overflowAnterior:document.body.style.overflow||'',scrollX:window.scrollX||0,scrollY:window.scrollY||0,elementoAnterior:document.activeElement||null};
+  const modal=document.createElement('div');
+  modal.id='eq-form-modal';
+  modal.className='item-detalhe-modal om-form-modal eq-form-modal';
+  modal.setAttribute('role','dialog');
+  modal.setAttribute('aria-modal','true');
+  modal.setAttribute('aria-labelledby','eq-form-titulo');
+  modal.innerHTML = `<section class="item-detalhe-janela om-form-janela eq-form-janela"><section class="om-form" id="eq-editor"><div class="om-form-topo"><h3 id="eq-form-titulo"><i class="fas fa-industry"></i> ${atual?'Editar equipamento':'Novo equipamento'}${atual&&atual.tag?' · '+escapeHtml(atual.tag):''}</h3><button type="button" class="item-detalhe-fechar" aria-label="Fechar formulário do equipamento" title="Fechar" onclick="fecharFormEquipamento()"><i class="fas fa-times"></i></button></div>
   <form id="form-eq" onsubmit="salvarEquipamento(event, ${atual?`'${atual.id}'`:'null'})"><div class="om-form-grid">
   <div><label>Tag / Código *</label><input class="form-control" name="tag" value="${v('tag')}" required maxlength="60" placeholder="Ex.: PR-01"></div>
   <div class="om-span-2"><label>Nome / Descrição</label><input class="form-control" name="nome" value="${v('nome')}" maxlength="160" placeholder="Ex.: Prensa Hidráulica 100t"></div>
@@ -1798,9 +1826,12 @@ function novoEquipamento(id=null){
   <div><label>Fabricante / Modelo</label><input class="form-control" name="fabricanteModelo" value="${v('fabricanteModelo')}" maxlength="120" placeholder="Opcional"></div>
   <div><label>Ano</label><input class="form-control" name="ano" type="number" min="1900" max="2100" step="1" value="${v('ano')}" placeholder="Opcional"></div>
   <div class="om-span-2"><label>Observações</label><textarea class="form-control" name="observacoes" maxlength="1500" placeholder="Dados técnicos, particularidades, acesso...">${v('observacoes')}</textarea></div>
-  </div><div class="om-actions"><button class="btn btn-primary" type="submit"><i class="fas fa-save"></i> Salvar equipamento</button><button class="btn btn-outline-light" type="button" onclick="fecharFormEquipamento()">Cancelar</button></div></form></section>`;
-  area.scrollIntoView({behavior:'smooth',block:'start'});
-  area.querySelector('input[name="tag"]')?.focus();
+  </div><div class="om-actions"><button class="btn btn-primary" type="submit"><i class="fas fa-save"></i> Salvar equipamento</button><button class="btn btn-outline-light" type="button" onclick="fecharFormEquipamento()">Cancelar</button></div></form></section></section>`;
+  modal.addEventListener('click',event=>{if(event.target===modal)fecharFormEquipamento();});
+  document.body.appendChild(modal);
+  document.body.style.overflow='hidden';
+  document.addEventListener('keydown',teclaFormEquipamento);
+  modal.querySelector('input[name="tag"]')?.focus({preventScroll:true});
 }
 function salvarEquipamento(event,id){
   event.preventDefault();
@@ -1825,7 +1856,6 @@ function salvarEquipamento(event,id){
   }
   if(salvarEquipamentos(lista)){ fecharFormEquipamento(); renderizarEquipamentos(); alert(id?'Equipamento atualizado com sucesso.':'Equipamento cadastrado com sucesso.'); }
 }
-function fecharFormEquipamento(){ document.getElementById('eq-form-area').innerHTML=''; }
 function excluirEquipamento(id){
   const eq = lerEquipamentos().find(e=>e.id===id);
   if(!eq) return;
@@ -1866,6 +1896,7 @@ function abrirEquipamento(id){
   area.scrollIntoView({behavior:'smooth',block:'start'});
 }
 function abrirImportarEquipamentos(){
+  fecharFormEquipamento();
   const area = document.getElementById('eq-form-area');
   area.innerHTML = `<section class="om-form eq-importar" id="eq-importar"><div class="d-flex justify-content-between align-items-center flex-wrap gap-2"><h3><i class="fas fa-file-import"></i> Importar equipamentos</h3><button class="btn btn-sm btn-outline-light" onclick="fecharFormEquipamento()">Fechar</button></div>
   <p class="text-muted">Cole uma linha por equipamento, no formato <strong>tag;nome;área;criticidade</strong> (aceita também tabulação, como ao colar do Excel, e colunas extras <strong>;fabricante/modelo;ano;observações</strong>). Tag que já existe é atualizada; linha sem tag é ignorada.</p>
