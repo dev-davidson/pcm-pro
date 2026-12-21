@@ -3160,12 +3160,71 @@ function fecharFormPeca(){
     if(elementoAnterior&&document.contains(elementoAnterior)&&typeof elementoAnterior.focus==='function')elementoAnterior.focus({preventScroll:true});
   }
 }
+// Código do item travado após criado (decisão de Davidson, 21/12/2026):
+// editar não muda o código num clique distraído. Para liberar, clica em
+// "Desbloquear código" e digita exatamente o código atual; cancelar ou
+// errar mantém travado. Se liberar e mudar, os vínculos existentes
+// (itens em ordens, movimentações, peças de planos, baixas) acompanham
+// o novo código, sem quebrar estoque/histórico.
+function desbloquearCodigoPeca(){
+  const estado=formPecaEstado;
+  if(!estado||!estado.codigoOriginal||estado.codigoLiberado)return;
+  const digitado=prompt(`O código “${estado.codigoOriginal}” está travado para não ser alterado sem querer.\n\nPara liberar a edição, digite exatamente o código atual:`);
+  if(digitado===null)return; // cancelou: continua travado
+  if(String(digitado).trim().toUpperCase()!==String(estado.codigoOriginal).trim().toUpperCase()){
+    alert('Código digitado diferente do atual. O código continua travado.');
+    return;
+  }
+  estado.codigoLiberado=true;
+  const campo=document.querySelector('#form-sb input[name="codigo"]');
+  if(campo){campo.readOnly=false;campo.classList.remove('sb-codigo-travado');campo.focus({preventScroll:true});campo.select();}
+  const botao=document.getElementById('sb-desbloquear-codigo');
+  if(botao){botao.disabled=true;botao.innerHTML='<i class="fas fa-lock-open"></i> Código liberado';}
+  const nota=document.getElementById('sb-codigo-nota');
+  if(nota)nota.textContent='Código liberado para edição. Ao salvar com outro código, ordens, movimentações e planos ligados passam a usar o novo código.';
+}
+function trocarCodigoEmTextoPecas(texto,codigoAntigo,codigoNovo){
+  return String(texto||'').split(/\r?\n/).map(linha=>{
+    const m=linha.match(/^(\s*)([A-Za-z0-9][A-Za-z0-9._\/-]*)(.*)$/);
+    if(!m||normalizarTextoEq(m[2])!==normalizarTextoEq(codigoAntigo))return linha;
+    return m[1]+codigoNovo+m[3];
+  }).join('\n');
+}
+function atualizarVinculosCodigoPeca(pecaId,codigoAntigo,codigoNovo){
+  if(normalizarTextoEq(codigoAntigo)===normalizarTextoEq(codigoNovo))return;
+  const mesmo=(codigo,itemId)=>itemId===pecaId||normalizarTextoEq(codigo)===normalizarTextoEq(codigoAntigo);
+  const movs=lerMovEstoque(); let mudouMov=false;
+  movs.forEach(m=>{if(mesmo(m.codigo,m.pecaId)){m.codigo=codigoNovo;mudouMov=true;}});
+  if(mudouMov)salvarMovEstoque(movs);
+  const ordens=lerOrdens(); let mudouOrdem=false;
+  ordens.forEach(o=>{
+    if(Array.isArray(o.itensVinculados))o.itensVinculados.forEach(i=>{if(mesmo(i.codigo,i.itemId)){i.codigo=codigoNovo;mudouOrdem=true;}});
+    if(Array.isArray(o.pecasBaixadas))o.pecasBaixadas.forEach(b=>{if(mesmo(b.codigo,b.pecaId)){b.codigo=codigoNovo;mudouOrdem=true;}});
+    if(o.estoqueBaixaRecusadaQtd&&typeof o.estoqueBaixaRecusadaQtd==='object'){
+      Object.keys(o.estoqueBaixaRecusadaQtd).forEach(k=>{
+        if(normalizarTextoEq(k)===normalizarTextoEq(codigoAntigo)){
+          o.estoqueBaixaRecusadaQtd[codigoNovo]=o.estoqueBaixaRecusadaQtd[k];
+          delete o.estoqueBaixaRecusadaQtd[k];mudouOrdem=true;
+        }
+      });
+    }
+    const materiais=trocarCodigoEmTextoPecas(o.materiais,codigoAntigo,codigoNovo);
+    if(materiais!==String(o.materiais||'')){o.materiais=materiais;mudouOrdem=true;}
+  });
+  if(mudouOrdem)salvarOrdens(ordens);
+  const planos=lerPlanos(); let mudouPlano=false;
+  planos.forEach(pl=>{
+    const pecas=trocarCodigoEmTextoPecas(pl.pecasNecessarias,codigoAntigo,codigoNovo);
+    if(pecas!==String(pl.pecasNecessarias||'')){pl.pecasNecessarias=pecas;mudouPlano=true;}
+  });
+  if(mudouPlano)salvarPlanos(planos);
+}
 function novaPeca(id=null,origem='sobressalentes'){
   fecharFormPeca();
   const atual=id?lerSobressalentes().find(p=>p.id===id):null;
   const v=(k)=>escapeHtml(atual?.[k]??'');
   const opcoesEq=lerEquipamentos().map(e=>`<option value="${escapeHtml(e.tag)}">${escapeHtml(e.tag)}${e.nome?' — '+escapeHtml(e.nome):''}</option>`).join('');
-  formPecaEstado={overflowAnterior:document.body.style.overflow||'',scrollX:window.scrollX||0,scrollY:window.scrollY||0,elementoAnterior:document.activeElement||null,origem};
+  formPecaEstado={overflowAnterior:document.body.style.overflow||'',scrollX:window.scrollX||0,scrollY:window.scrollY||0,elementoAnterior:document.activeElement||null,origem,codigoOriginal:atual?String(atual.codigo||''):null,codigoLiberado:!atual};
   const modal=document.createElement('div');
   modal.id='sb-form-modal';
   modal.className='item-detalhe-modal om-form-modal sb-form-modal';
@@ -3174,7 +3233,7 @@ function novaPeca(id=null,origem='sobressalentes'){
   modal.setAttribute('aria-labelledby','sb-form-titulo');
   modal.innerHTML=`<section class="item-detalhe-janela om-form-janela sb-form-janela"><section class="om-form" id="sb-editor"><div class="om-form-topo"><h3 id="sb-form-titulo"><i class="fas fa-boxes"></i> ${atual?'Editar item':(origem==='itens'?'Novo item do sistema':'Nova peça')}${atual&&atual.codigo?' · '+escapeHtml(atual.codigo):''}</h3><button type="button" class="item-detalhe-fechar" aria-label="Fechar formulário do item" title="Fechar" onclick="fecharFormPeca()"><i class="fas fa-times"></i></button></div>
   <form id="form-sb" onsubmit="salvarPeca(event, ${atual?`'${atual.id}'`:'null'})"><div class="om-form-grid">
-  <div><label>Código *</label><input class="form-control" name="codigo" value="${v('codigo')}" required maxlength="60" placeholder="Ex.: ROL-6205"></div>
+  <div><label>Código *${atual?' <i class="fas fa-lock" title="Código travado"></i>':''}</label><input class="form-control${atual?' sb-codigo-travado':''}" name="codigo" value="${v('codigo')}" required maxlength="60" placeholder="Ex.: ROL-6205"${atual?' readonly aria-readonly="true" title="Código travado — use Desbloquear código para alterar"':''}>${atual?'<button type="button" id="sb-desbloquear-codigo" class="btn btn-sm btn-outline-light sb-desbloquear-codigo" onclick="desbloquearCodigoPeca()"><i class="fas fa-lock"></i> Desbloquear código</button><small class="text-muted" id="sb-codigo-nota">Código travado: só libera digitando o código atual.</small>':''}</div>
   <div class="om-span-2"><label>Descrição *</label><input class="form-control" name="descricao" value="${v('descricao')}" required maxlength="200" placeholder="Ex.: Rolamento 6205 ZZ"></div>
   <div class="om-span-full"><label>Narrativa completa (para compra sem erro)</label><textarea class="form-control" name="narrativa" maxlength="3000" placeholder="Ex.: Redutor modelo XXX, fator de redução 1:20, código do fabricante XXXX, marca XXX, eixo de saída...">${v('narrativa')}</textarea><small class="text-muted">Modelo, fator de redução, código do fabricante, marca e especificação: fica guardada no item para a compra; na ordem saem só código e descrição.</small></div>
   <div><label>Marca / fabricante</label><input class="form-control" name="marca" value="${v('marca')}" maxlength="120"></div>
@@ -3192,7 +3251,7 @@ function novaPeca(id=null,origem='sobressalentes'){
   document.body.appendChild(modal);
   document.body.style.overflow='hidden';
   document.addEventListener('keydown',teclaFormPeca);
-  modal.querySelector('input[name="codigo"]')?.focus({preventScroll:true});
+  modal.querySelector(atual?'input[name="descricao"]':'input[name="codigo"]')?.focus({preventScroll:true});
 }
 function registrarMovEstoque(peca,tipo,quantidade,motivo,om,extra){
   const movs=lerMovEstoque();
@@ -3237,6 +3296,11 @@ function salvarPeca(event,id){
   dados.preco=numEstoque(dados.preco);
   if(dados.estoque<0||dados.minimo<0||dados.preco<0){alert('Estoque, mínimo e preço não podem ser negativos.');return;}
   const lista=lerSobressalentes();
+  // Código travado: sem desbloquear digitando o atual, o salvar mantém
+  // o código original mesmo se o campo for mexido por fora.
+  const existenteForm=id?lista.find(p=>p.id===id):null;
+  const codigoAntigo=existenteForm?String(existenteForm.codigo||''):null;
+  if(id&&codigoAntigo&&!formPecaEstado?.codigoLiberado)dados.codigo=codigoAntigo;
   const duplicada=lista.find(p=>normalizarTextoEq(p.codigo)===normalizarTextoEq(dados.codigo)&&p.id!==id);
   if(duplicada){alert(`Já existe uma peça com o código “${duplicada.codigo}”. O código precisa ser único.`);return;}
   const agora=new Date().toISOString();
@@ -3252,6 +3316,8 @@ function salvarPeca(event,id){
     lista.unshift(pecaSalva);
   }
   if(salvarSobressalentes(lista)){
+    if(id&&codigoAntigo&&normalizarTextoEq(codigoAntigo)!==normalizarTextoEq(dados.codigo))
+      atualizarVinculosCodigoPeca(id,codigoAntigo,dados.codigo);
     if(id&&estoqueAnterior!==null&&estoqueAnterior!==dados.estoque){
       registrarMovEstoque(pecaSalva,'ajuste',dados.estoque-estoqueAnterior,`Ajuste no cadastro: de ${fmtQtdEstoque(estoqueAnterior)} para ${fmtQtdEstoque(dados.estoque)} ${dados.unidade}`,'');
     }else if(!id&&dados.estoque>0){
@@ -3437,7 +3503,9 @@ function importarPecas(){
       preco:Math.max(0,numEstoque(cols[8])),observacoes:cols.slice(9).join('; ')||''};
     const existente=porCodigo.get(normalizarTextoEq(codigo));
     if(existente){
-      Object.assign(existente,dados,{atualizadaEm:agora});
+      // Código é a chave e não é renomeado na importação: atualiza os
+      // demais campos mantendo o código já cadastrado.
+      Object.assign(existente,dados,{codigo:existente.codigo,atualizadaEm:agora});
       atualizadas++;
     }else{
       const nova={id:`sb_${Date.now()}_${Math.random().toString(36).slice(2,8)}_${novas}`,narrativa:'',marca:'',sobressalente:true,...dados,criadaEm:agora,atualizadaEm:agora};
@@ -6145,7 +6213,8 @@ function impAplicarPrevia(previa){
       const i=existente?lista.findIndex(p=>p.id===existente.id):-1;
       if(i>=0){
         const antes=numEstoque(lista[i].estoque);
-        lista[i]={...impMesclar(lista[i],dados),atualizadaEm:agora};atualizados++;
+        // Código é a chave e não é renomeado na importação.
+        lista[i]={...impMesclar(lista[i],dados),codigo:lista[i].codigo,atualizadaEm:agora};atualizados++;
         if(dados.estoque!==null&&dados.estoque!==antes)
           movs.push({peca:lista[i],tipo:'ajuste',qtd:dados.estoque-antes,motivo:`Ajuste por importação de planilha: de ${fmtQtdEstoque(antes)} para ${fmtQtdEstoque(dados.estoque)} ${lista[i].unidade||'un'}`});
       }else{

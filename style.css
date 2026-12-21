@@ -2134,6 +2134,10 @@ select.form-control option{background:#0b1220;color:#f8fafc}
 
 /* Formulário do item (Sobressalentes/Itens) em janela suspensa */
 .item-detalhe-janela.sb-form-janela{width:min(980px,100%)}
+/* Código do item travado após criado: só libera digitando o código atual */
+.sb-codigo-travado{background:#1e293b!important;color:#94a3b8!important;cursor:not-allowed;border-style:dashed}
+.sb-desbloquear-codigo{margin-top:6px}
+#sb-codigo-nota{display:block;margin-top:4px}
 
 /* Texto escrito em MAIÚSCULAS (pedido de Davidson, 21/12/2026):
    campos de texto mostram em maiúsculas enquanto digita (o JS também
