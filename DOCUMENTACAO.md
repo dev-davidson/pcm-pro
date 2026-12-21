@@ -6,6 +6,7 @@ Atualizada em 20/12/2026, a pedido de Davidson: para não perder nem esquecer co
 
 - Fluxo do dia a dia: cadastre os Equipamentos, cadastre os Planos e os Técnicos, gere as ordens vencidas, distribua na Programação Semanal, execute e conclua as Ordens dando baixa nos Sobressalentes, feche os Indicadores e confira o Dashboard. O Mapa de 52 Semanas mostra o ano das preventivas.
 - Regra de tempos em todo o sistema: abaixo de 60, minutos (ex.: 49 min); de 60 em diante, horas:minutos (ex.: 17:34 h:min).
+- **Texto em maiúsculas:** tudo que é escrito no app — ordens, planos, equipamentos, técnicos, itens do sistema/narrativa, análises PCM, anotações e colunas do Mapa 52 Semanas — aparece em maiúsculas enquanto digita e salva em maiúsculas. Dados já existentes também aparecem em maiúsculas nas listas, detalhes, folha/PDF da ordem, CSVs, Word das análises e planilha exportada, e a importação por planilha grava o texto em maiúsculas. Não mudam: login/senha, e-mail/URL, datas e números (e os códigos Python/Dashboard Executivo, que não são texto do PCM).
 - Os dados ficam salvos neste navegador/aparelho, ligados ao nome do login. O backup completo, em Configurações, é a cópia que leva tudo para outro aparelho.
 - Mecânica é azul e Elétrica é laranja em Planos, Programação Semanal e Mapa de 52 Semanas.
 - Data digitada no app: digite só os números que as barras entram sozinhas — 20122026 vira 20/12/2026 (dia, depois mês, depois ano; em data e hora, continua com HH:MM). Vale para abertura/prevista/início/término da ordem, última manutenção do plano, remarcar na Programação, datas das análises (incl. corretivas, preventivas e 5W2H), indicadores e filtro do histórico. Colar a data pronta (20/12/2026 ou 2026-12-20) também funciona e apagar não trava na barra. As colunas de colar do Mapa 52 e o seletor de mês do relatório mensal ficam como estão.
@@ -128,9 +129,9 @@ Atualizada em 20/12/2026, a pedido de Davidson: para não perder nem esquecer co
 
 - Quem manda na periodicidade é o FT, em dias: próxima data = data da última manutenção + FT, mesmo se o nome do plano diz “quinzenal”.
 - Mecânica é azul e Elétrica é laranja.
-- Gerar ordem não duplica: se já existe ordem aberta do mesmo plano para a mesma data prevista, o app avisa e não cria outra, inclusive no lote.
+- Gerar ordem não duplica o ciclo: se já existe ordem do mesmo plano para a mesma data prevista — aberta, concluída ou encerrada — o app avisa, mostra a existente e não cria outra, inclusive no lote Gerar vencidos/próximos.
 - A ordem gerada nasce Preventiva, Planejada, com equipamento, área, checklist marcável (as tarefas do plano), HH prevista, data prevista e equipe preenchidos; prioridade Alta se o plano está vencido ou o equipamento é de criticidade alta.
-- Ao concluir/encerrar a ordem gerada, a data da última manutenção do plano anda para a data de término da ordem e a próxima data recalcula sozinha.
+- Ao concluir/encerrar a ordem do plano, a data da última manutenção anda para a data de término do apontamento (só para frente) e a próxima data recalcula sozinha pelo FT. O plano continua cadastrado para o próximo ciclo — na lista e na visualização rápida aparece “Última ordem OM-… encerrada em DD/MM · próximo ciclo”, para não parecer pendência do ciclo já feito; com FT grande e próxima data longe, o status fica Em dia.
 - Mesmo código + mesmo equipamento não cadastra duas vezes; na importação, esse plano é atualizado e linha sem código, equipamento ou FT é ignorada.
 
 ### Cuidados
@@ -205,7 +206,7 @@ Atualizada em 20/12/2026, a pedido de Davidson: para não perder nem esquecer co
 
 ### Como usar
 
-1. Clique em Novo técnico e preencha nome, chapa/matrícula, equipe (Mecânica/Elétrica), função, turno, telefone, se está ativo e observações. Só o nome é obrigatório; a chapa, quando informada, é única.
+1. Clique em Novo técnico (ou no lápis de um técnico da lista): o formulário abre em **janela suspensa na frente da lista**, com X para fechar (também fecha clicando fora ou com Esc), rolagem interna e, ao fechar/salvar, a posição e o foco da lista são restaurados — igual a Ordens, Planos e Equipamentos. Preencha nome, chapa/matrícula, equipe (Mecânica/Elétrica), função, turno, telefone, se está ativo e observações. Só o nome é obrigatório; a chapa, quando informada, é única.
 2. Busque por nome, chapa, função ou turno e filtre por equipe e ativos/inativos. Os cards mostram total, ativos de cada equipe e inativos. No olho da linha, abra a visualização rápida em janela suspensa com X para fechar (também fecha clicando fora ou com Esc), sem perder a posição da lista; o botão Editar da janela abre o formulário.
 3. Na ordem, responsável e executante têm campos separados de nome e chapa, sugerindo os técnicos ativos do cadastro: escolher pelo nome preenche a chapa, escolher pela chapa preenche o nome, e o vínculo fica gravado. A assinatura do executante preenche sozinha nesta sequência: chapa - nome (ex.: 12345 - João Silva) na tela; na folha/PDF o rodapé traz só a assinatura do técnico, com o nome dele impresso abaixo da linha, sem duplicar nome/chapa nas outras seções. Texto livre antigo continua valendo.
 4. Na Programação Semanal, o app mostra quantos técnicos ativos há em cada equipe e o botão **Usar cadastro** joga esse número no padrão da equipe; o ajuste de um dia (férias/afastamento) não é sobrescrito.

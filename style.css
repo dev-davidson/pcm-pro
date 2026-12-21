@@ -2128,3 +2128,17 @@ select.form-control option{background:#0b1220;color:#f8fafc}
 .zerar-acoes{display:flex;gap:10px;justify-content:flex-end;margin-top:18px;flex-wrap:wrap}
 .zerar-acoes .btn{min-width:140px}
 @media(max-width:640px){.zerar-acoes{flex-direction:column-reverse}.zerar-acoes .btn{width:100%}}
+
+/* Formulário do técnico em janela suspensa (editar/novo na frente da lista) */
+.item-detalhe-janela.tec-form-janela{width:min(860px,100%)}
+
+/* Texto escrito em MAIÚSCULAS (pedido de Davidson, 21/12/2026):
+   campos de texto mostram em maiúsculas enquanto digita (o JS também
+   grava em maiúsculas) e os dados já existentes aparecem em
+   maiúsculas nas listas e detalhes. Fora da regra: login/senha,
+   e-mail, URL, datas/números e códigos Python. */
+input:not([type="password"]):not([type="email"]):not([type="url"]):not([type="date"]):not([type="datetime-local"]):not([type="time"]):not([type="month"]):not([type="week"]):not([type="number"]):not([type="file"]):not([type="color"]):not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not(#login-usuario):not(.mascara-data),
+textarea{text-transform:uppercase}
+#login-usuario,#login-senha{text-transform:none}
+.om-form select,.form-section select{text-transform:uppercase}
+.table tbody td,.vr-campo strong,.vr-texto,.vr-lista li,.anotacao-texto,.eq-detalhe p,.mapa52-previa tbody td{text-transform:uppercase}
