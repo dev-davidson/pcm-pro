@@ -4278,10 +4278,12 @@ function renderizarOrdens(){
  document.getElementById('om-total-abertas').textContent=abertas.length;
  const elAb=document.getElementById('om-abertas-equipes'); if(elAb)elAb.textContent=quebra(abertas,sub=>sub.length);
  document.getElementById('om-total-execucao').textContent=lista.filter(o=>o.status==='Em execução').length;
- document.getElementById('om-total-concluidas').textContent=lista.filter(o=>['Concluída','Encerrada'].includes(o.status)).length;
+ const nConcluidas=lista.filter(o=>o.status==='Concluída').length; const nEncerradas=lista.filter(o=>o.status==='Encerrada').length;
+ document.getElementById('om-total-concluidas').textContent=nConcluidas;
+ document.getElementById('om-total-encerradas').textContent=nEncerradas;
  document.getElementById('om-hh-abertas').textContent=fmtHHDecimal(abertas.reduce((s,o)=>s+hhTotalOrdem(o),0));
  const elHH=document.getElementById('om-hh-equipes'); if(elHH)elHH.textContent=quebra(abertas,sub=>fmtHHDecimal(sub.reduce((s,o)=>s+hhTotalOrdem(o),0))+' HH');
- let filtradas=lista.filter(o=>(!status||o.status===status)&&(!tipo||o.tipo===tipo)&&(!equipe||progEquipeOrdem(o)===equipe)&&(!vencimento||(vencimento==='vencidas'?ordemVencida(o,hojeISO):!ordemVencida(o,hojeISO)))&&(!busca||[o.numero,o.numeroExterno,o.equipamento,o.descricao,o.setor,o.responsavel,planoOrdemTexto(o),progEquipeOrdem(o)].some(x=>String(x||'').toLowerCase().includes(busca))));
+ let filtradas=lista.filter(o=>(!status||(status==='concluidas-encerradas'?['Concluída','Encerrada'].includes(o.status):o.status===status))&&(!tipo||o.tipo===tipo)&&(!equipe||progEquipeOrdem(o)===equipe)&&(!vencimento||(vencimento==='vencidas'?ordemVencida(o,hojeISO):!ordemVencida(o,hojeISO)))&&(!busca||[o.numero,o.numeroExterno,o.equipamento,o.descricao,o.setor,o.responsavel,planoOrdemTexto(o),progEquipeOrdem(o)].some(x=>String(x||'').toLowerCase().includes(busca))));
  if(vencimento==='vencidas')filtradas=filtradas.slice().sort((a,b)=>String(a.dataPrevista).localeCompare(String(b.dataPrevista)));
  atualizarAlertaVencidas();
  const tbody=document.getElementById('om-tabela'); if(!filtradas.length){tbody.innerHTML=`<tr><td colspan="8" class="om-empty">Nenhuma ordem em ${escapeHtml(periodoRotulo())} para os filtros selecionados. Troque o mês no seletor do topo para ver outros meses.</td></tr>`;return;}

@@ -2114,3 +2114,8 @@ select.form-control option{background:#0b1220;color:#f8fafc}
 .remarcar-aviso{color:#fca5a5;font-weight:800}
 .remarcar-acoes{display:flex;flex-wrap:wrap;gap:9px;margin-top:14px}
 @media(max-width:640px){.remarcar-campos{grid-template-columns:1fr}.remarcar-lista{max-height:40vh}}
+
+/* Ordens: 5 cards (abertas, execução, concluídas, encerradas, HH) */
+#page-ordens .om-stats{grid-template-columns:repeat(5,minmax(0,1fr))}
+@media(max-width:1200px){#page-ordens .om-stats{grid-template-columns:repeat(3,minmax(0,1fr))}#page-ordens .om-stats .om-stat:last-child{grid-column:span 2}}
+@media(max-width:800px){#page-ordens .om-stats{grid-template-columns:repeat(2,minmax(0,1fr)) !important}#page-ordens .om-stats .om-stat:last-child{grid-column:span 2}}
