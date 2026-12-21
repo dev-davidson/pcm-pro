@@ -3576,6 +3576,66 @@ function abrirAnexoOM(id){
 }
 function fmtHHDecimal(v){ return (Number(v)||0).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:2}); }
 function atualizarHHTotalFormOM(){ const hh=Number(document.querySelector('#form-om [name="hhPrevista"]')?.value||0); const q=Math.max(1,Math.floor(Number(document.querySelector('#form-om [name="qtdTecnicos"]')?.value)||1)); const el=document.getElementById('om-hh-total-preview'); if(el)el.textContent=`HH total: ${fmtHHDecimal(hh)}h x ${q} técnico${q>1?'s':''} = ${fmtHHDecimal(hh*q)} HH`; }
+// HH realizada automática: ao preencher início e término, o tempo gasto
+// pelo técnico é calculado e preenche o campo (horas decimais, como o
+// campo já aceita: 1 = 1:00 h:min, 0,75 = 45 min). O tempo aparece na
+// regra dele: abaixo de 60 em minutos, de 60 em diante em horas:minutos.
+// Ajuste manual no campo é respeitado até mudar início/término de novo.
+function calcularTempoExecucaoOrdem(inicio,fim){
+  if(!inicio||!fim) return null;
+  const a=new Date(inicio), b=new Date(fim);
+  if(Number.isNaN(a.getTime())||Number.isNaN(b.getTime())) return {valido:false,minutos:null,horas:null};
+  const minutos=Math.round((b-a)/60000);
+  if(minutos<0) return {valido:false,minutos,horas:null};
+  return {valido:true,minutos,horas:Math.round((minutos/60)*10000)/10000};
+}
+function atualizarHHRealizadaFormOM(){
+  const form=document.getElementById('form-om'); if(!form) return;
+  const inicio=form.querySelector('[name="dataHoraInicio"]')?.value||'';
+  const fim=form.querySelector('[name="dataHoraFim"]')?.value||'';
+  const hh=form.querySelector('[name="hhRealizada"]'); if(!hh) return;
+  const previews=[document.getElementById('om-hh-realizada-preview'),document.getElementById('om-tempo-gasto-preview')].filter(Boolean);
+  const mostrar=(texto,aviso)=>previews.forEach(el=>{el.textContent=texto;el.classList.toggle('om-hh-aviso',!!aviso);});
+  if(!inicio||!fim){
+    mostrar(inicio||fim?'Preencha início e término para calcular a HH realizada.':'');
+    return;
+  }
+  const calc=calcularTempoExecucaoOrdem(inicio,fim);
+  if(!calc||!calc.valido){
+    // Término antes do início: avisa e não grava valor errado no campo.
+    mostrar('⚠ Término antes do início: confira as datas. A HH realizada não foi alterada.',true);
+    return;
+  }
+  const par=inicio+'|'+fim;
+  const tempo=formatarHorasMinutos(calc.minutos);
+  if(hh.dataset.hhParCalculado===par){
+    // Início/término não mudaram desde o último cálculo: ajuste manual
+    // (ou valor já salvo) fica como está, sem sobrescrever.
+    const difere=Math.abs((Number(hh.value)||0)-calc.horas)>0.0001;
+    mostrar(difere
+      ?`Tempo gasto: ${tempo} · HH realizada mantida como está (mude início/término para recalcular)`
+      :`Tempo gasto: ${tempo} · HH realizada preenchida automaticamente`);
+    return;
+  }
+  hh.value=String(calc.horas);
+  hh.dataset.hhParCalculado=par;
+  delete hh.dataset.hhManual;
+  mostrar(`Tempo gasto: ${tempo} · HH realizada preenchida automaticamente`);
+}
+function marcarHHRealizadaManualOM(input){
+  if(input) input.dataset.hhManual='1';
+  atualizarHHRealizadaFormOM();
+}
+function inicializarHHRealizadaFormOM(){
+  const form=document.getElementById('form-om'); if(!form) return;
+  const hh=form.querySelector('[name="hhRealizada"]');
+  const inicio=form.querySelector('[name="dataHoraInicio"]')?.value||'';
+  const fim=form.querySelector('[name="dataHoraFim"]')?.value||'';
+  // Ordem já salva com HH lançada: abrir o formulário não sobrescreve o
+  // valor guardado; só recalcula quando início/término mudarem.
+  if(hh&&String(hh.value).trim()!==''&&inicio&&fim) hh.dataset.hhParCalculado=inicio+'|'+fim;
+  atualizarHHRealizadaFormOM();
+}
 function proximoNumeroOM(){
  const ano=new Date().getFullYear(); const lista=lerOrdens();
  const numeros=lista.map(o=>Number(String(o.numero||'').split('-').pop())).filter(Number.isFinite);
@@ -3695,7 +3755,7 @@ function novaOrdemManutencao(id=null){
  <div><label>Data prevista</label><input class="form-control" name="dataPrevista" type="date" value="${v('dataPrevista')}"></div>
  <div><label>HH prevista — tempo do serviço (h)</label><input class="form-control" name="hhPrevista" type="number" min="0" step="0.01" value="${v('hhPrevista')}" placeholder="0,00" oninput="atualizarHHTotalFormOM()"></div>
  <div><label>Quantidade de técnicos</label><input class="form-control" name="qtdTecnicos" type="number" min="1" step="1" value="${atual?qtdTecnicosOrdem(atual):1}" oninput="atualizarHHTotalFormOM()"><small class="om-hh-total" id="om-hh-total-preview"></small></div>
- <div><label>HH realizada</label><input class="form-control" name="hhRealizada" type="number" min="0" step="0.01" value="${v('hhRealizada')}" placeholder="Preencher na conclusão"></div>
+ <div><label>HH realizada</label><input class="form-control" name="hhRealizada" type="number" min="0" step="any" value="${v('hhRealizada')}" placeholder="Calcula pelo início/término" oninput="marcarHHRealizadaManualOM(this)"><small class="om-hh-total" id="om-hh-realizada-preview"></small></div>
  <div class="om-span-2"><label>Descrição do serviço *</label><textarea class="form-control" name="descricao" required maxlength="2000">${escapeHtml(atual?descricaoSemChecklist(atual.descricao):'')}</textarea></div>
  ${secaoChecklistFormOM(atual)}
  <div><label>Falha / necessidade identificada</label><textarea class="form-control" name="falha" maxlength="1500">${v('falha')}</textarea></div>
@@ -3704,19 +3764,20 @@ function novaOrdemManutencao(id=null){
  <div class="om-span-2"><label>Apontamento do técnico — atividade / observação</label><textarea class="form-control" name="observacaoAtividade" maxlength="2000" placeholder="Transcrever o apontamento registrado à mão pelo técnico">${v('observacaoAtividade')}</textarea></div>
  <div><label>Nome do técnico</label><input class="form-control" name="tecnicoNome" value="${v('tecnicoNome')}" maxlength="120" list="om-tecnicos-sugestoes" placeholder="Escolha do cadastro ou digite" oninput="atualizarAssinaturaExecutanteOrdem(false)" onchange="preencherTecnicoOrdem(this.value)"><input type="hidden" name="tecnicoId" value="${v('tecnicoId')}">${datalistTecnicosOrdem()}</div>
  <div><label>Chapa / matrícula</label><input class="form-control" name="tecnicoChapa" value="${v('tecnicoChapa')}" maxlength="40" list="om-tecnicos-chapas" placeholder="Chapa do técnico" oninput="atualizarAssinaturaExecutanteOrdem(false)" onchange="preencherTecnicoPorChapaOrdem(this.value)"></div>
- <div><label>Data e hora de início</label><input class="form-control" name="dataHoraInicio" type="datetime-local" value="${v('dataHoraInicio')}"></div>
- <div><label>Data e hora de término</label><input class="form-control" name="dataHoraFim" type="datetime-local" value="${v('dataHoraFim')}"></div>
+ <div><label>Data e hora de início</label><input class="form-control" name="dataHoraInicio" type="datetime-local" value="${v('dataHoraInicio')}" oninput="atualizarHHRealizadaFormOM()" onchange="atualizarHHRealizadaFormOM()"></div>
+ <div><label>Data e hora de término</label><input class="form-control" name="dataHoraFim" type="datetime-local" value="${v('dataHoraFim')}" oninput="atualizarHHRealizadaFormOM()" onchange="atualizarHHRealizadaFormOM()"><small class="om-hh-total" id="om-tempo-gasto-preview"></small></div>
  <div class="om-span-2"><label>Serviço executado / observações de encerramento</label><textarea class="form-control" name="execucao" maxlength="2000">${v('execucao')}</textarea></div>
  <div><label>Assinatura do executante (chapa - nome)</label><input class="form-control" name="assinaturaExecutante" value="${escapeHtml(assinaturaAtual)}" maxlength="160" placeholder="Preenche sozinho: chapa - nome" data-assinatura-automatica="${assinaturaAtual?'1':''}" oninput="this.dataset.assinaturaAutomatica=''"></div>
  <div><label>Confirmação do executante</label><label class="om-assinatura-check"><input type="checkbox" name="assinaturaConfirmada" ${atual?.assinaturaConfirmada?'checked':''}> Confirmo a execução desta ordem</label><small class="om-hh-total">${atual?.assinaturaConfirmadaEm?'Confirmado em '+escapeHtml(new Date(atual.assinaturaConfirmadaEm).toLocaleString('pt-BR')):''}</small></div>
  ${secaoAnexosFormOM()}
  </div><div class="om-actions"><button class="btn btn-primary" type="submit"><i class="fas fa-save"></i> Salvar ordem</button><button class="btn btn-outline-light" type="button" onclick="fecharFormOM()">Cancelar</button></div></form></section>`;
- atualizarHHTotalFormOM(); atualizarProgressoChecklistForm(); renderizarAnexosFormOM(); renderizarItensFormOM();
+ atualizarHHTotalFormOM(); inicializarHHRealizadaFormOM(); atualizarProgressoChecklistForm(); renderizarAnexosFormOM(); renderizarItensFormOM();
  area.scrollIntoView({behavior:'smooth',block:'start'});
 }
 function salvarOrdemManutencao(event,id){
  event.preventDefault(); const form=event.target; const fd=new FormData(form); const dados=Object.fromEntries(fd.entries());
- const hhPrevista=Number(dados.hhPrevista||0), hhRealizada=Number(dados.hhRealizada||0);
+ const hhPrevista=Number(dados.hhPrevista||0); let hhRealizada=Number(dados.hhRealizada||0);
+ if(!(hhRealizada>0)){const calcHH=calcularTempoExecucaoOrdem(dados.dataHoraInicio,dados.dataHoraFim); if(calcHH&&calcHH.valido) hhRealizada=calcHH.horas;}
  const qtdTecnicos=Math.floor(Number(dados.qtdTecnicos));
  if(!Number.isFinite(qtdTecnicos)||qtdTecnicos<1){alert('A quantidade de técnicos deve ser pelo menos 1.');return;}
  if(hhPrevista<0||hhRealizada<0||!Number.isFinite(hhPrevista)||!Number.isFinite(hhRealizada)){alert('As horas não podem ser negativas.');return;}
