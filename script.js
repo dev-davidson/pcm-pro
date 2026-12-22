@@ -803,11 +803,25 @@ function ajustarTopbarOverflow(){
   painel.replaceChildren();
   botaoMais.hidden=true;
   if(!toolbar.clientWidth) return;
+  // Até 1500px (tablet retrato/paisagem e notebook) a barra quebra em
+  // 2 linhas compactas de botões, sem esconder nada no "Mais".
+  if(window.innerWidth<=1500){ botaoMais.hidden=true; return; }
+  // Grupos não encolhem na barra (CSS flex:none): o scrollWidth mede a
+  // largura real e o excedente vai para o "Mais" em vez de vazar/cortar.
+  // Sai primeiro o grupo do fim, mas o grupo prioritário (Copiar para
+  // e-mail) e o grupo Dia só saem se forem os únicos restantes.
   let guard=0;
-  while(toolbar.scrollWidth>toolbar.clientWidth+1 && toolbar.children.length>1 && guard++<30){
-    // Grupo do fim sai primeiro: os principais (começo) ficam visíveis.
-    painel.insertBefore(toolbar.lastElementChild,painel.firstChild);
+  while(toolbar.scrollWidth>toolbar.clientWidth+1 && toolbar.children.length>=1 && guard++<30){
+    const filhos=Array.from(toolbar.children);
+    const candidato=[...filhos].reverse().find(f=>!f.querySelector('.pd-copiar-principal')&&!f.classList.contains('pd-grupo-dia'))||filhos[filhos.length-1];
+    painel.appendChild(candidato);
     botaoMais.hidden=false;
+  }
+  // Painel do "Mais" na ordem original dos grupos.
+  if(toolbar._topbarFilhos){
+    Array.from(painel.children)
+      .sort((a,b)=>toolbar._topbarFilhos.indexOf(a)-toolbar._topbarFilhos.indexOf(b))
+      .forEach(filho=>painel.appendChild(filho));
   }
 }
 function atualizarTopbarAcoes(pageId){
@@ -858,6 +872,8 @@ window.addEventListener('resize',()=>{
   clearTimeout(topbarResizeTimer);
   topbarResizeTimer=setTimeout(()=>ajustarTopbarOverflow(),120);
 });
+window.addEventListener('load',()=>agendarAjusteTopbar());
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>agendarAjusteTopbar());
 
 function alternarPagina(pageId) {
 document.querySelectorAll('.page').forEach(page => page.classList.remove('active'));
@@ -5618,14 +5634,14 @@ function pdAtualizarStatusHistorico(){
   if(!status)return;
   if(!pdLinhasPreenchidas().length){
     status.textContent=salvo
-      ?`Dia ${pdDataBR(estado.data)} salvo no histórico. A tabela aberta está vazia (rascunho) — reabra o dia salvo na lista para voltar ao que foi salvo.`
-      :'Tabelas vazias. Importe o Excel das preventivas, puxe as corretivas das Anotações ou adicione linhas e clique em Salvar programação.';
+      ?`Dia ${pdDataBR(estado.data)} salvo no histórico; tabela aberta vazia (rascunho).`
+      :'Tabelas vazias: suba o Excel, puxe das Anotações ou adicione linhas.';
   }else if(pdEstadoIgualAoSalvo()){
-    status.textContent=`✓ Programação de ${pdDataBR(estado.data)} salva no histórico. Amanhã, clique em Nova programação: este dia continua guardado.`;
+    status.textContent=`✓ Programação de ${pdDataBR(estado.data)} salva no histórico.`;
   }else if(salvo){
-    status.textContent=`Alterações de ${pdDataBR(estado.data)} ainda não salvas no histórico (o rascunho está salvo neste aparelho). Clique em Salvar programação para atualizar este dia.`;
+    status.textContent=`Alterações de ${pdDataBR(estado.data)} não salvas no histórico (rascunho salvo no aparelho). Clique em Salvar.`;
   }else{
-    status.textContent=`Programação de ${pdDataBR(estado.data)} ainda não salva no histórico (o rascunho está salvo neste aparelho). Clique em Salvar programação.`;
+    status.textContent=`Programação de ${pdDataBR(estado.data)} não salva no histórico (rascunho salvo no aparelho). Clique em Salvar.`;
   }
 }
 function pdLinhaTabelaHTML(l,i){
@@ -5808,11 +5824,11 @@ function pdAtualizarSemana(){
   const titulo=document.getElementById('pd-semana-titulo');
   if(!titulo)return;
   const dados=pdDadosSemana();
-  titulo.textContent=`Semana de ${pdDataBR(dados.segunda)} a ${pdDataBR(dados.domingo)} (segunda a sexta + emergencial no fim de semana)`;
+  titulo.textContent=`Semana de ${pdDataBR(dados.segunda)} a ${pdDataBR(dados.domingo)}`;
   const resumo=document.getElementById('pd-semana-resumo');
   if(resumo)resumo.textContent=dados.dias.length
-    ?`${dados.dias.length} dia(s) salvo(s) nesta semana · ${dados.totalPreventivas} preventiva(s) · ${dados.totalCorretivas} corretiva(s) · HH total da semana: ${dados.totalTexto}`
-    :'Nenhum dia salvo nesta semana ainda. Salve a programação do dia para ela entrar no fechamento.';
+    ?`${dados.dias.length} dia(s) salvo(s) · ${dados.totalPreventivas} prev. · ${dados.totalCorretivas} corr. · ${dados.totalTexto} HH`
+    :'Nenhum dia salvo nesta semana.';
   const chips=document.getElementById('pd-semana-dias');
   if(chips)chips.innerHTML=dados.dias.map(d=>
     `<span class="pd-semana-dia${d.data===dados.diaAberto?' pd-semana-dia-aberto':''}">${escapeHtml(d.diaSemana)}${d.emergencial?' (EMERGENCIAL)':''} ${escapeHtml(d.dataBR.slice(0,5))} · ${d.secoes[0].linhas.length} prev. · ${d.secoes[1].linhas.length} corr. · ${escapeHtml(d.totalTexto)} HH</span>`).join('');

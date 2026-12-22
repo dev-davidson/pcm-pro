@@ -2253,34 +2253,110 @@ textarea{text-transform:uppercase}
 .om-form .om-actions{margin-top:16px;padding-top:14px;border-top:1px solid #263449}
 @media(max-width:700px){.app-toolbar{position:static}.app-grupo{flex:1 1 100%}.app-grupo-botoes .btn{flex:1 1 auto}.app-grupo-busca .form-control{flex:1 1 100%}}
 
-/* Barra superior fixa do app — igual página web (22/12/2026, correção de Davidson):
-   menu lateral + topbar com busca/período/usuário e os botões da tela aberta.
-   A barra de ações de cada tela é movida para cá pelo JS (sem duplicar). */
-.main-header{flex-direction:column;align-items:stretch;gap:8px;padding-bottom:10px}
-.topbar-linha{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
-.topbar-acoes-linha{position:relative;display:flex;align-items:center;gap:12px;border-top:1px solid #263449;padding-top:8px;min-height:44px}
-.topbar-titulo{color:#f8fafc;font-weight:800;font-size:1rem;white-space:nowrap}
+/* Barra superior fixa do app — igual página web (22/12/2026, desenho de Davidson;
+   correção responsiva após prints do tablet na mesma noite):
+   menu lateral + topbar compacta (2 linhas) com busca/período/usuário e os
+   botões da tela aberta. Grupos só com botões/campos, sem encolher: o que
+   não cabe vai para o "Mais" (JS mede scrollWidth real). Status, resumo e
+   chips ficam na página, fora da barra. */
+html,body{overflow-x:clip}
+.main-content{min-width:0}
+.pages{min-width:0}
+.main-header{flex-direction:column;align-items:stretch;gap:6px;padding-top:calc(10px + env(safe-area-inset-top));padding-bottom:8px}
+.topbar-linha{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:nowrap;min-width:0}
+.header-left{display:flex;align-items:center;gap:10px;flex:1 1 auto;min-width:0}
+.search-bar{flex:1 1 auto;min-width:0;max-width:420px}
+.search-bar input{width:100%;min-width:0}
+.header-right{display:flex;align-items:center;gap:12px;flex:0 0 auto;min-width:0}
+.date-time{white-space:nowrap}
+.user-info{flex:0 0 auto}
+.user-name{max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.topbar-acoes-linha{position:relative;display:flex;align-items:center;gap:10px;border-top:1px solid #263449;padding-top:6px;min-height:42px;min-width:0}
+.topbar-titulo{color:#f8fafc;font-weight:800;font-size:.98rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px;flex:0 1 auto}
 .topbar-acoes{flex:1 1 auto;min-width:0;display:flex}
 .topbar-acoes:empty{display:none}
-.topbar-toolbar{position:static !important;flex:1 1 auto;min-width:0;flex-wrap:nowrap !important;overflow:hidden;background:transparent !important;border:0 !important;border-radius:0 !important;padding:0 !important;margin:0 !important;box-shadow:none !important;align-items:center}
-.topbar-toolbar .app-grupo,.topbar-toolbar .pd-grupo{flex:0 1 auto;min-width:0;padding:4px 8px}
-.topbar-toolbar .app-grupo-busca{flex:1 1 300px}
-.topbar-toolbar .pd-grupo-dia{flex:1 1 420px}
-.topbar-toolbar .pd-grupo-semana{flex:0 1 340px}
-.topbar-toolbar .app-grupo-largo{flex:1 1 auto}
-.topbar-toolbar .btn{white-space:nowrap}
-.topbar-toolbar .app-grupo-botoes,.topbar-toolbar .pd-grupo-botoes{flex-wrap:nowrap}
-.topbar-toolbar .app-grupo-busca .form-control{min-width:90px}
-.topbar-toolbar .pd-colar-details{flex:0 1 auto}
-.topbar-mais{flex:0 0 auto;white-space:nowrap}
-.topbar-mais-painel{position:absolute;top:calc(100% + 8px);right:0;z-index:120;display:flex;flex-direction:column;gap:10px;max-width:min(560px,calc(100vw - 32px));max-height:70vh;overflow:auto;background:#05070d;border:1px solid #263449;border-radius:14px;padding:10px;box-shadow:0 18px 45px rgba(0,0,0,.55)}
+.topbar-toolbar{position:static !important;flex:1 1 auto;min-width:0;flex-wrap:nowrap !important;overflow:hidden;background:transparent !important;border:0 !important;border-radius:0 !important;padding:0 !important;margin:0 !important;box-shadow:none !important;align-items:center;gap:4px}
+/* Grupo na barra: linha única só de botões/campos, sem caixa alta nem título */
+.topbar-toolbar .app-grupo,.topbar-toolbar .pd-grupo{flex:0 0 auto;max-width:100%;flex-direction:row;align-items:center;background:transparent;border:0;border-left:1px solid #263449;border-radius:0;padding:2px 4px 2px 10px;min-width:0}
+.topbar-toolbar .app-grupo:first-child,.topbar-toolbar .pd-grupo:first-child{border-left:0;padding-left:2px}
+.topbar-toolbar .app-grupo-titulo,.topbar-toolbar .pd-grupo-titulo{display:none}
+.topbar-toolbar .app-grupo-botoes,.topbar-toolbar .pd-grupo-botoes{flex-wrap:nowrap;gap:6px}
+.topbar-toolbar .btn{white-space:nowrap;padding:6px 10px;font-size:.88rem;min-height:38px;display:inline-flex;align-items:center;gap:6px}
+.topbar-toolbar .btn-sm{padding:5px 9px;font-size:.84rem}
+.topbar-toolbar .form-control,.topbar-toolbar select{height:38px;padding:5px 9px;font-size:.88rem}
+/* Buscar é o único grupo que encolhe; os demais vão inteiros para o Mais */
+.topbar-toolbar .app-grupo-busca{flex:1 1 260px;min-width:170px}
+.topbar-toolbar .app-grupo-busca .form-control{flex:1 1 130px;min-width:90px;width:auto}
+.topbar-toolbar .app-grupo-busca select{flex:0 1 160px;min-width:110px}
+.topbar-toolbar .app-grupo-largo{flex:0 0 auto}
+.topbar-toolbar .pd-grupo-dia,.topbar-toolbar .pd-grupo-semana{flex:0 0 auto}
+.topbar-toolbar .pd-data-linha{display:flex;gap:6px;align-items:center;flex:0 0 auto}
+.topbar-toolbar .pd-data-linha input{width:128px;flex:0 0 auto}
+.topbar-toolbar .pd-historico-select{width:150px;min-width:0;flex:0 0 auto}
+.topbar-toolbar .pg-hh-input{width:64px}
+.topbar-toolbar .mapa52-actions input,.topbar-toolbar input[type=number]{width:82px}
+.topbar-toolbar small{display:none}
+/* Colar colunas: resumo vira botão; abrir mostra painel suspenso, sem esticar a barra */
+.topbar-toolbar .pd-colar-details{flex:0 0 auto;position:relative;background:transparent;border:0;padding:2px 4px}
+.topbar-toolbar .pd-colar-details summary{white-space:nowrap;border:1px solid #475569;border-radius:8px;padding:7px 10px;font-size:.88rem;color:#e2e8f0;list-style:none}
+.topbar-toolbar .pd-colar-details summary::-webkit-details-marker{display:none}
+.pd-colar-painel{display:flex;flex-direction:column;gap:6px}
+.topbar-toolbar .pd-colar-painel{position:absolute;top:calc(100% + 8px);right:0;z-index:130;width:min(430px,calc(100vw - 32px));background:#05070d;border:1px solid #263449;border-radius:14px;padding:12px;box-shadow:0 18px 45px rgba(0,0,0,.55)}
+.topbar-mais{flex:0 0 auto;white-space:nowrap;min-height:38px}
+.topbar-mais-painel{position:absolute;top:calc(100% + 8px);right:0;z-index:120;display:flex;flex-direction:column;gap:10px;width:min(560px,calc(100vw - 24px));max-height:72vh;overflow:auto;background:#05070d;border:1px solid #263449;border-radius:14px;padding:12px;box-shadow:0 18px 45px rgba(0,0,0,.55)}
 .topbar-mais-painel[hidden]{display:none !important}
-.topbar-mais-painel .app-grupo,.topbar-mais-painel .pd-grupo,.topbar-mais-painel .pd-colar-details{flex:1 1 auto}
+.topbar-mais-painel .app-grupo,.topbar-mais-painel .pd-grupo{flex:1 1 auto;min-width:0}
 .topbar-mais-painel .app-grupo-botoes,.topbar-mais-painel .pd-grupo-botoes{flex-wrap:wrap}
+.topbar-mais-painel .form-control,.topbar-mais-painel select{max-width:100%}
+.topbar-mais-painel .pd-historico-select{flex:1 1 220px;min-width:0}
+.topbar-mais-painel .pd-colar-details{flex:1 1 auto}
+.topbar-mais-painel .pd-colar-painel{position:static;width:auto;box-shadow:none;border:0;padding:6px 0 0}
+/* Título da tela já está na barra superior: página fica só com a descrição curta */
+.pages .om-header{margin-bottom:8px}
+.pages .om-header h2,.pages .om-header .om-kicker{display:none}
+.pages .om-header p{font-size:.92rem}
+/* Status/resumo da Programação do Dia: 1-2 linhas na página, fora da barra */
+.pd-info-linha{display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center;margin-bottom:12px;color:#94a3b8;font-size:.9rem}
+.pd-info-linha .pd-status-historico{flex:0 1 auto}
+.pd-info-linha .pd-semana-info{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:center;min-width:0;flex:1 1 320px;color:#cbd5e1}
+.pd-info-linha .pd-semana-info strong{color:#f8fafc;font-size:.92rem}
+.pd-info-linha .pd-semana-dias{display:inline-flex;margin-top:0}
+.om-stat{min-width:0}
+.om-stat strong{overflow-wrap:anywhere}
+/* Tablet/notebook: botões quebram em 2 linhas compactas, nada escondido */
+@media(max-width:1500px){
+  .topbar-toolbar{flex-wrap:wrap !important;overflow:visible;row-gap:2px}
+  .topbar-toolbar .app-grupo-botoes,.topbar-toolbar .pd-grupo-botoes{flex-wrap:wrap}
+  .topbar-mais{display:none !important}
+}
+@media(max-width:1280px){
+  .topbar-toolbar .btn i:not(:only-child){display:none}
+  .topbar-toolbar .btn{padding:6px 9px}
+}
+@media(max-width:1100px){
+  .date-time{display:none}
+  .topbar-titulo{max-width:170px}
+}
+@media(max-width:1024px){
+  .pages{padding:16px}
+  .main-header{padding-left:calc(14px + env(safe-area-inset-left));padding-right:calc(14px + env(safe-area-inset-right))}
+}
+@media(max-width:900px){
+  .user-name{display:none}
+  .periodo-botao{padding:8px 11px;font-size:.86rem}
+  .pd-stats{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .om-stat{padding:13px}
+  .om-stat strong{font-size:1.25rem}
+}
+@media(max-width:1024px){
+  .topbar-titulo{display:none}
+}
 @media(max-width:700px){
-  .topbar-titulo{font-size:.92rem}
   .topbar-acoes-linha{gap:8px}
-  .topbar-toolbar .app-grupo-titulo,.topbar-toolbar .pd-grupo-titulo{display:none}
-  .topbar-toolbar .app-grupo,.topbar-toolbar .pd-grupo{padding:2px 4px}
+  .search-bar{max-width:none}
+  .periodo-botao #periodo-rotulo{max-width:104px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .user-info{display:none}
+  .pd-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .pd-info-linha{font-size:.86rem}
 }
 @media print{.topbar-acoes-linha{display:none !important}}
