@@ -2155,7 +2155,13 @@ textarea{text-transform:uppercase}
 
 /* Programação do Dia: relatório diário para e-mail (layout preto na tela;
    a saída copiada/baixada é neutra, sem marca do app) */
-.pd-stats{grid-template-columns:repeat(4,minmax(0,1fr))}
+.pd-stats{grid-template-columns:repeat(5,minmax(0,1fr))}
+.pd-tabela-bloco{margin-top:18px}
+.pd-tabela-topo{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:8px}
+.pd-tabela-topo h3{color:#f8fafc;font-size:1.15rem;margin:0}
+.pd-tabela-topo span{color:#94a3b8;flex:1 1 260px}
+.pd-total-geral{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;background:#0b1220;border:1px solid #334155;border-radius:12px;padding:12px 14px;margin-top:16px;color:#cbd5e1}
+.pd-total-geral strong{color:#f8fafc;font-size:1.15rem}
 .pd-historico-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:#0b1220;border:1px solid #263449;border-radius:12px;padding:12px;margin-bottom:16px}
 .pd-historico-rotulo{color:#e2e8f0;font-weight:700;margin:0}
 .pd-historico-select{width:auto;min-width:min(340px,100%);flex:0 1 380px;background:#0b1220;color:#f8fafc;border-color:#334155}
@@ -2188,6 +2194,7 @@ textarea{text-transform:uppercase}
 .pd-total-celula{text-align:right}
 .pd-acoes-tabela{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:14px}
 @media(max-width:1100px){.pd-importar{grid-template-columns:1fr 1fr}.pd-campo-colar{grid-column:span 2}}
+@media(max-width:1100px){.pd-stats{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:700px){.pd-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.pd-importar{grid-template-columns:1fr}.pd-campo-colar{grid-column:auto}}
 
 .pd-saida-acoes{align-items:center;flex-wrap:wrap;justify-content:flex-end}

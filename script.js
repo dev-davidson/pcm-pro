@@ -5274,7 +5274,11 @@ reader.readAsText(file);
 // Rotina diária de Davidson (22/12/2026): ele exporta o Excel do sistema
 // interno da empresa e sobe aqui. Do arquivo vêm número da ordem e
 // atividade — e HH/técnico também, quando ele já digita no Excel (mais
-// rápido); o que faltar, ele completa nesta tela. Cada dia salvo fica no
+// rápido); o que faltar, ele completa nesta tela. DUAS tabelas (22/12/2026):
+// PREVENTIVAS recebe esse Excel do ERP; CORRETIVAS puxa a aba Anotações
+// (cada anotação é uma corretiva, atividade = texto da anotação) e ele
+// completa número da ordem/HH/técnico na mão. Copiar/baixar leva as DUAS
+// tabelas juntas, com subtotal de cada e total geral. Cada dia salvo fica no
 // histórico por data: hoje salvo, amanhã ele abre programação nova e o
 // dia anterior continua guardado para consultar/editar.
 // A saída é NEUTRA de propósito: vai por e-mail para coordenadores e
@@ -5287,16 +5291,28 @@ let pdHistorico=null;
 let pdUsuarioHistorico='';
 function chaveProgramacaoDia(){ return `pcm_programacao_dia_${usuarioAtual}`; }
 function chaveProgramacaoDiaHistorico(){ return `pcm_programacao_dia_historico_${usuarioAtual}`; }
-function pdNovaLinha(ordem,atividade,hh,tecnico){
+function pdTipoLinha(l){
+  // Linha antiga (antes das duas tabelas) não tem tipo: é preventiva,
+  // que era a tabela única vinda do Excel do ERP.
+  const t=typeof l==='string'?l:(l&&l.tipo);
+  return /^corret/.test(String(t||'').trim().toLowerCase())?'corretiva':'preventiva';
+}
+function pdNovaLinha(ordem,atividade,hh,tecnico,tipo,anotacaoId){
   return {id:Date.now()+Math.random(),ordem:String(ordem||''),atividade:String(atividade||''),
-    hh:String(hh??''),tecnico:String(tecnico||'')};
+    hh:String(hh??''),tecnico:String(tecnico||''),tipo:pdTipoLinha(tipo),
+    anotacaoId:(anotacaoId===undefined||anotacaoId===null||anotacaoId==='')?null:anotacaoId};
+}
+function pdCopiarLinha(l){
+  return pdNovaLinha(l.ordem,l.atividade,l.hh,l.tecnico,pdTipoLinha(l),l.anotacaoId);
 }
 function pdNormalizarEstado(v){
   const base=(v&&typeof v==='object'&&!Array.isArray(v))?v:{};
   const linhas=(Array.isArray(base.linhas)?base.linhas:[])
     .filter(l=>l&&typeof l==='object')
     .map(l=>({id:l.id||Date.now()+Math.random(),ordem:String(l.ordem||''),
-      atividade:String(l.atividade||''),hh:String(l.hh??''),tecnico:String(l.tecnico||'')}));
+      atividade:String(l.atividade||''),hh:String(l.hh??''),tecnico:String(l.tecnico||''),
+      tipo:pdTipoLinha(l),
+      anotacaoId:(l.anotacaoId===undefined||l.anotacaoId===null||l.anotacaoId==='')?null:l.anotacaoId}));
   return {data:/^\d{4}-\d{2}-\d{2}$/.test(String(base.data||''))?base.data:dataLocalISO(),
     linhas,atualizadaEm:base.atualizadaEm||''};
 }
@@ -5369,7 +5385,7 @@ function pdLinhasComparaveis(linhas){
   return (Array.isArray(linhas)?linhas:[]).filter(pdLinhaPreenchida)
     .map(l=>{
       const hh=pdHHNumero(l.hh);
-      return [maiusculasTexto(String(l.ordem||'').trim()),
+      return [pdTipoLinha(l),maiusculasTexto(String(l.ordem||'').trim()),
         maiusculasTexto(String(l.atividade||'').trim()),
         Number.isFinite(hh)?pdHHTexto(hh):String(l.hh??'').trim(),
         maiusculasTexto(String(l.tecnico||'').trim())].join('|');
@@ -5394,7 +5410,7 @@ function pdSomarDiasISO(iso,dias){
 function pdGravarDiaNoHistorico(){
   const estado=pdEstadoAtual();
   const linhas=estado.linhas.filter(pdLinhaPreenchida)
-    .map(l=>pdNovaLinha(l.ordem,l.atividade,l.hh,l.tecnico));
+    .map(l=>pdCopiarLinha(l));
   if(!linhas.length)return null;
   const agora=new Date().toISOString();
   const dia={data:estado.data,linhas,atualizadaEm:agora,salvaEm:agora};
@@ -5419,6 +5435,21 @@ function salvarProgramacaoDia(){
 }
 function pdLinhaPreenchida(l){ return !!(String(l?.ordem||'').trim()||String(l?.atividade||'').trim()); }
 function pdLinhasPreenchidas(){ return pdEstadoAtual().linhas.filter(pdLinhaPreenchida); }
+function pdLinhasDoTipo(tipo,linhas){
+  return (Array.isArray(linhas)?linhas:pdEstadoAtual().linhas)
+    .filter(l=>pdLinhaPreenchida(l)&&pdTipoLinha(l)===tipo);
+}
+function pdSomarHHLinhas(linhas){
+  return (linhas||[]).reduce((t,l)=>{const n=pdHHNumero(l.hh);return t+(Number.isFinite(n)?n:0);},0);
+}
+function pdSubtotalHH(tipo){ return pdSomarHHLinhas(pdLinhasDoTipo(tipo)); }
+function pdGarantirLinhasVazias(){
+  const estado=pdEstadoAtual();
+  ['preventiva','corretiva'].forEach(tipo=>{
+    if(!estado.linhas.some(l=>pdTipoLinha(l)===tipo))
+      estado.linhas.push(pdNovaLinha('','','','',tipo));
+  });
+}
 function pdHHNumero(v){
   const texto=String(v??'').trim();
   if(!texto)return NaN;
@@ -5432,9 +5463,7 @@ function pdHHTexto(v){
   if(!Number.isFinite(n))return '';
   return String(Math.round(n*100)/100).replace('.',',');
 }
-function pdTotalHH(){
-  return pdLinhasPreenchidas().reduce((t,l)=>{const n=pdHHNumero(l.hh);return t+(Number.isFinite(n)?n:0);},0);
-}
+function pdTotalHH(){ return pdSomarHHLinhas(pdLinhasPreenchidas()); }
 function pdDataBR(iso){
   const m=String(iso||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);
   return m?`${m[3]}/${m[2]}/${m[1]}`:String(iso||'');
@@ -5451,6 +5480,11 @@ function pdAtualizarResumo(){
   if(el('pd-sem-hh'))el('pd-sem-hh').textContent=String(semHH);
   if(el('pd-sem-tecnico'))el('pd-sem-tecnico').textContent=String(semTecnico);
   if(el('pd-total-rodape'))el('pd-total-rodape').textContent=pdHHTexto(total);
+  const prev=pdLinhasDoTipo('preventiva'),corr=pdLinhasDoTipo('corretiva');
+  if(el('pd-total-preventivas'))el('pd-total-preventivas').textContent=String(prev.length);
+  if(el('pd-total-corretivas'))el('pd-total-corretivas').textContent=String(corr.length);
+  if(el('pd-subtotal-preventivas'))el('pd-subtotal-preventivas').textContent=pdHHTexto(pdSomarHHLinhas(prev));
+  if(el('pd-subtotal-corretivas'))el('pd-subtotal-corretivas').textContent=pdHHTexto(pdSomarHHLinhas(corr));
   pdAtualizarStatusHistorico();
   if(typeof pdAtualizarPrevia==='function')pdAtualizarPrevia();
 }
@@ -5477,7 +5511,7 @@ function pdAtualizarStatusHistorico(){
   if(!pdLinhasPreenchidas().length){
     status.textContent=salvo
       ?`Dia ${pdDataBR(estado.data)} salvo no histórico. A tabela aberta está vazia (rascunho) — reabra o dia salvo na lista para voltar ao que foi salvo.`
-      :'Tabela vazia. Importe o Excel ou adicione linhas e clique em Salvar programação.';
+      :'Tabelas vazias. Importe o Excel das preventivas, puxe as corretivas das Anotações ou adicione linhas e clique em Salvar programação.';
   }else if(pdEstadoIgualAoSalvo()){
     status.textContent=`✓ Programação de ${pdDataBR(estado.data)} salva no histórico. Amanhã, clique em Nova programação: este dia continua guardado.`;
   }else if(salvo){
@@ -5486,9 +5520,19 @@ function pdAtualizarStatusHistorico(){
     status.textContent=`Programação de ${pdDataBR(estado.data)} ainda não salva no histórico (o rascunho está salvo neste aparelho). Clique em Salvar programação.`;
   }
 }
+function pdLinhaTabelaHTML(l,i){
+  const rotulo=pdTipoLinha(l)==='corretiva'?'corretiva':'preventiva';
+  return `<tr>
+    <td class="pd-col-ordem"><input class="form-control pd-input" value="${escapeHtml(l.ordem)}" placeholder="Nº DA ORDEM" aria-label="Número da ordem da linha ${rotulo} ${i+1}" oninput="pdEditarLinha(${i},'ordem',this.value)"></td>
+    <td class="pd-col-atividade"><input class="form-control pd-input" value="${escapeHtml(l.atividade)}" placeholder="ATIVIDADE" aria-label="Atividade da linha ${rotulo} ${i+1}" oninput="pdEditarLinha(${i},'atividade',this.value)"></td>
+    <td class="pd-col-hh"><input class="form-control pd-input pd-input-hh" value="${escapeHtml(l.hh)}" placeholder="EX.: 2,5" inputmode="decimal" aria-label="HH da linha ${rotulo} ${i+1}" oninput="pdEditarLinha(${i},'hh',this.value)"></td>
+    <td class="pd-col-tecnico"><input class="form-control pd-input" value="${escapeHtml(l.tecnico)}" placeholder="TÉCNICO" list="pd-tecnicos-lista" aria-label="Técnico da linha ${rotulo} ${i+1}" oninput="pdEditarLinha(${i},'tecnico',this.value)"></td>
+    <td class="pd-col-acoes"><button type="button" class="btn btn-outline-danger btn-sm" title="Remover linha" aria-label="Remover linha ${rotulo} ${i+1}" onclick="pdRemoverLinha(${i})"><i class="fas fa-trash"></i></button></td>
+  </tr>`;
+}
 function renderizarProgramacaoDia(){
   const estado=pdEstadoAtual();
-  if(!estado.linhas.length)estado.linhas=[pdNovaLinha()];
+  pdGarantirLinhasVazias();
   const campoData=document.getElementById('pd-data');
   if(campoData&&campoData.value!==estado.data)campoData.value=estado.data;
   const lista=document.getElementById('pd-tecnicos-lista');
@@ -5497,23 +5541,20 @@ function renderizarProgramacaoDia(){
       .map(t=>maiusculasTexto(String(t.nome||'').trim())).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
     lista.innerHTML=nomes.map(n=>`<option value="${escapeHtml(n)}"></option>`).join('');
   }
-  const corpo=document.getElementById('pd-tabela');
-  if(!corpo)return;
-  corpo.innerHTML=estado.linhas.map((l,i)=>`<tr>
-    <td class="pd-col-ordem"><input class="form-control pd-input" value="${escapeHtml(l.ordem)}" placeholder="Nº DA ORDEM" aria-label="Número da ordem da linha ${i+1}" oninput="pdEditarLinha(${i},'ordem',this.value)"></td>
-    <td class="pd-col-atividade"><input class="form-control pd-input" value="${escapeHtml(l.atividade)}" placeholder="ATIVIDADE" aria-label="Atividade da linha ${i+1}" oninput="pdEditarLinha(${i},'atividade',this.value)"></td>
-    <td class="pd-col-hh"><input class="form-control pd-input pd-input-hh" value="${escapeHtml(l.hh)}" placeholder="EX.: 2,5" inputmode="decimal" aria-label="HH da linha ${i+1}" oninput="pdEditarLinha(${i},'hh',this.value)"></td>
-    <td class="pd-col-tecnico"><input class="form-control pd-input" value="${escapeHtml(l.tecnico)}" placeholder="TÉCNICO" list="pd-tecnicos-lista" aria-label="Técnico da linha ${i+1}" oninput="pdEditarLinha(${i},'tecnico',this.value)"></td>
-    <td class="pd-col-acoes"><button type="button" class="btn btn-outline-danger btn-sm" title="Remover linha" aria-label="Remover linha ${i+1}" onclick="pdRemoverLinha(${i})"><i class="fas fa-trash"></i></button></td>
-  </tr>`).join('');
+  [['preventiva','pd-tabela-preventivas'],['corretiva','pd-tabela-corretivas']].forEach(([tipo,id])=>{
+    const corpo=document.getElementById(id);
+    if(!corpo)return;
+    corpo.innerHTML=estado.linhas
+      .map((l,i)=>pdTipoLinha(l)===tipo?pdLinhaTabelaHTML(l,i):'').join('');
+  });
   pdAtualizarResumo();
 }
 function pdCarregarData(data){
   const salvo=pdDiaSalvo(data);
   pdEstado=salvo
-    ?{data,linhas:salvo.linhas.map(l=>pdNovaLinha(l.ordem,l.atividade,l.hh,l.tecnico)),
+    ?{data,linhas:salvo.linhas.map(l=>pdCopiarLinha(l)),
       atualizadaEm:salvo.atualizadaEm||salvo.salvaEm||''}
-    :{data,linhas:[pdNovaLinha()],atualizadaEm:''};
+    :{data,linhas:[pdNovaLinha('','','','','preventiva'),pdNovaLinha('','','','','corretiva')],atualizadaEm:''};
   pdUsuarioEstado=usuarioAtual;
   salvarProgramacaoDia();
   renderizarProgramacaoDia();
@@ -5555,7 +5596,7 @@ function pdAbrirDiaHistorico(data){
 function pdSalvarProgramacao(){
   const estado=pdEstadoAtual();
   if(!pdLinhasPreenchidas().length){
-    alert('A tabela está vazia: importe o Excel ou adicione as linhas antes de salvar a programação.');
+    alert('As tabelas estão vazias: importe o Excel das preventivas, puxe as corretivas das Anotações ou adicione as linhas antes de salvar a programação.');
     return false;
   }
   const jaExistia=!!pdDiaSalvo(estado.data);
@@ -5593,7 +5634,7 @@ function pdExcluirDiaSalvo(){
   if(!confirm(`Excluir do histórico a programação salva de ${pdDataBR(estado.data)} (${salvo.linhas.length} linha(s))?\n\nOs outros dias salvos não são mexidos. Não tem volta pelo app; só o backup completo restaura.`))return false;
   delete pdHistoricoAtual().dias[estado.data];
   pdSalvarHistoricoLocal();
-  pdEstado={data:estado.data,linhas:[pdNovaLinha()],atualizadaEm:''};
+  pdEstado={data:estado.data,linhas:[pdNovaLinha('','','','','preventiva'),pdNovaLinha('','','','','corretiva')],atualizadaEm:''};
   pdUsuarioEstado=usuarioAtual;
   salvarProgramacaoDia();
   renderizarProgramacaoDia();
@@ -5636,14 +5677,23 @@ function pdDadosSemana(){
       ordem:maiusculasTexto(String(l.ordem||'').trim()),
       atividade:maiusculasTexto(String(l.atividade||'').trim()),
       hh:pdHHTexto(l.hh),
-      tecnico:maiusculasTexto(String(l.tecnico||'').trim())
+      tecnico:maiusculasTexto(String(l.tecnico||'').trim()),
+      tipo:pdTipoLinha(l)
     }));
     const totalHH=pdTotalHHDia(salvo);
-    return {data,dataBR:pdDataBR(data),diaSemana:PD_DIAS_SEMANA[i],emergencial:i>=5,linhas,totalHH,totalTexto:pdHHTexto(totalHH)};
+    return {data,dataBR:pdDataBR(data),diaSemana:PD_DIAS_SEMANA[i],emergencial:i>=5,
+      linhas,secoes:pdSecoesSaida(linhas),totalHH,totalTexto:pdHHTexto(totalHH)};
   }).filter(Boolean);
   const totalHH=dias.reduce((t,d)=>t+d.totalHH,0);
   const totalLinhas=dias.reduce((t,d)=>t+d.linhas.length,0);
+  const totalPreventivas=dias.reduce((t,d)=>t+d.secoes[0].linhas.length,0);
+  const totalCorretivas=dias.reduce((t,d)=>t+d.secoes[1].linhas.length,0);
+  const hhPreventivas=dias.reduce((t,d)=>t+d.secoes[0].subtotalHH,0);
+  const hhCorretivas=dias.reduce((t,d)=>t+d.secoes[1].subtotalHH,0);
   return {...semana,diaAberto:estado.data,dias,totalLinhas,totalHH,totalTexto:pdHHTexto(totalHH),
+    totalPreventivas,totalCorretivas,
+    hhPreventivas,hhCorretivas,
+    hhPreventivasTexto:pdHHTexto(hhPreventivas),hhCorretivasTexto:pdHHTexto(hhCorretivas),
     titulo:`Programação de Manutenção - Semana de ${pdDataBR(semana.segunda)} a ${pdDataBR(semana.domingo)}`};
 }
 function pdAtualizarSemana(){
@@ -5653,11 +5703,11 @@ function pdAtualizarSemana(){
   titulo.textContent=`Semana de ${pdDataBR(dados.segunda)} a ${pdDataBR(dados.domingo)} (segunda a sexta + emergencial no fim de semana)`;
   const resumo=document.getElementById('pd-semana-resumo');
   if(resumo)resumo.textContent=dados.dias.length
-    ?`${dados.dias.length} dia(s) salvo(s) nesta semana · ${dados.totalLinhas} ordem(ns) · HH total da semana: ${dados.totalTexto}`
+    ?`${dados.dias.length} dia(s) salvo(s) nesta semana · ${dados.totalPreventivas} preventiva(s) · ${dados.totalCorretivas} corretiva(s) · HH total da semana: ${dados.totalTexto}`
     :'Nenhum dia salvo nesta semana ainda. Salve a programação do dia para ela entrar no fechamento.';
   const chips=document.getElementById('pd-semana-dias');
   if(chips)chips.innerHTML=dados.dias.map(d=>
-    `<span class="pd-semana-dia${d.data===dados.diaAberto?' pd-semana-dia-aberto':''}">${escapeHtml(d.diaSemana)}${d.emergencial?' (EMERGENCIAL)':''} ${escapeHtml(d.dataBR.slice(0,5))} · ${d.linhas.length} linha(s) · ${escapeHtml(d.totalTexto)} HH</span>`).join('');
+    `<span class="pd-semana-dia${d.data===dados.diaAberto?' pd-semana-dia-aberto':''}">${escapeHtml(d.diaSemana)}${d.emergencial?' (EMERGENCIAL)':''} ${escapeHtml(d.dataBR.slice(0,5))} · ${d.secoes[0].linhas.length} prev. · ${d.secoes[1].linhas.length} corr. · ${escapeHtml(d.totalTexto)} HH</span>`).join('');
   const semDias=!dados.dias.length&&!pdLinhasPreenchidas().length;
   ['pd-semana-excel','pd-semana-pdf','pd-semana-fechar'].forEach(id=>{
     const btn=document.getElementById(id);
@@ -5681,71 +5731,66 @@ function pdBaixarSemanaExcel(dados){
     return false;
   }
   try{
-    // Aba única com coluna Data: a semana inteira numa tabela só, fácil
-    // de filtrar/ordenar, com subtotal por dia e total da semana.
+    // Aba única com colunas Data e Tipo: preventivas e corretivas de
+    // cada dia juntas, subtotal por tabela/dia e total da semana.
+    // Reimportando, a coluna Tipo devolve cada linha à tabela certa.
     const linhas=[[dados.titulo],
-      [`${dados.dias.length} dia(s) · ${dados.totalLinhas} ordem(ns) programada(s) · HH total da semana: ${dados.totalTexto}`],[],
-      ['Data','Ordem','Atividade','HH','Técnico']];
-    const subtotais=[];
+      [`${dados.dias.length} dia(s) · ${dados.totalPreventivas} preventiva(s) · ${dados.totalCorretivas} corretiva(s) · HH total da semana: ${dados.totalTexto} (preventivas ${dados.hhPreventivasTexto} · corretivas ${dados.hhCorretivasTexto})`],[],
+      ['Data','Tipo','Ordem','Atividade','HH','Técnico']];
+    const tiposLinha=['titulo','resumo','vazia','cabecalho'];
     dados.dias.forEach(d=>{
-      d.linhas.forEach(l=>linhas.push([`${d.diaSemana} ${d.dataBR}`,l.ordem,l.atividade,
-        l.hh?Number(l.hh.replace(',','.')):'',l.tecnico]));
-      subtotais.push(linhas.length);
-      linhas.push([`Subtotal ${d.diaSemana} ${d.dataBR}`,'','',Number(d.totalTexto.replace(',','.'))||0,'']);
+      d.secoes.forEach(secao=>{
+        secao.linhas.forEach(l=>{
+          linhas.push([`${d.diaSemana} ${d.dataBR}`,secao.titulo.slice(0,-1),l.ordem,l.atividade,
+            l.hh?Number(l.hh.replace(',','.')):'',l.tecnico]);
+          tiposLinha.push('dado');
+        });
+        linhas.push([`Subtotal ${secao.titulo} ${d.diaSemana} ${d.dataBR}`,'','','',
+          Number(secao.subtotalTexto.replace(',','.'))||0,'']);
+        tiposLinha.push('subtotal');
+      });
+      linhas.push([`Subtotal ${d.diaSemana} ${d.dataBR}`,'','','',
+        Number(d.totalTexto.replace(',','.'))||0,'']);
+      tiposLinha.push('subtotal-dia');
     });
-    linhas.push(['Total da semana','','',Number(dados.totalTexto.replace(',','.'))||0,'']);
+    linhas.push(['Total da semana','','','',Number(dados.totalTexto.replace(',','.'))||0,'']);
+    tiposLinha.push('total');
     const wb=XLSX.utils.book_new();
     wb.Props={Title:dados.titulo,Subject:'',Author:'',Creator:'',Company:'',Keywords:'',Category:''};
     const ws=XLSX.utils.aoa_to_sheet(linhas);
-    ws['!cols']=[{wch:24},{wch:18},{wch:62},{wch:10},{wch:30}];
+    ws['!cols']=[{wch:24},{wch:14},{wch:18},{wch:58},{wch:10},{wch:30}];
     ws['!rows']=[{hpt:24},{hpt:16},{hpt:6},{hpt:20}];
-    ws['!merges']=[{s:{r:0,c:0},e:{r:0,c:4}},{s:{r:1,c:0},e:{r:1,c:4}}];
-    ws['!autofilter']={ref:`A4:E${linhas.length-1}`};
+    ws['!merges']=[{s:{r:0,c:0},e:{r:0,c:5}},{s:{r:1,c:0},e:{r:1,c:5}}];
+    ws['!autofilter']={ref:`A4:F${linhas.length-1}`};
     ws['!freeze']={xSplit:0,ySplit:4,topLeftCell:'A5',activePane:'bottomLeft',state:'frozen'};
     ws['!sheetViews']=[{showGridLines:false}];
     ws['!printTitleRows']='1:4';
     ws.pageSetup={orientation:'portrait',paperSize:9,fitToPage:true,fitToWidth:1,fitToHeight:0};
     ws.sheetProperties={pageSetUpPr:{fitToPage:true}};
     const borda={top:{style:'thin',color:{rgb:'C9D2DE'}},bottom:{style:'thin',color:{rgb:'C9D2DE'}},left:{style:'thin',color:{rgb:'C9D2DE'}},right:{style:'thin',color:{rgb:'C9D2DE'}}};
-    const estiloTitulo={font:{name:'Calibri',sz:15,bold:true,color:{rgb:'FFFFFF'}},fill:{fgColor:{rgb:'1E3A5F'}},alignment:{vertical:'center'}};
-    const estiloResumo={font:{name:'Calibri',sz:11,color:{rgb:'44546A'}},alignment:{vertical:'center'}};
-    const estiloCab={font:{name:'Calibri',sz:11,bold:true,color:{rgb:'FFFFFF'}},fill:{fgColor:{rgb:'1E3A5F'}},alignment:{vertical:'center'},border:{top:{style:'thin',color:{rgb:'1E3A5F'}},bottom:{style:'thin',color:{rgb:'1E3A5F'}},left:{style:'thin',color:{rgb:'1E3A5F'}},right:{style:'thin',color:{rgb:'1E3A5F'}}}};
-    if(ws.A1)ws.A1.s=estiloTitulo;
-    if(ws.A2)ws.A2.s=estiloResumo;
-    ['A4','B4','C4','D4','E4'].forEach(ref=>{if(ws[ref])ws[ref].s=estiloCab;});
-    let indiceLinha=0;
-    dados.dias.forEach(d=>{
-      d.linhas.forEach(()=>{
-        const r=5+indiceLinha,fundo=indiceLinha%2?'EEF2F7':'FFFFFF';
-        ['A','B','C','D','E'].forEach(col=>{
-          const celula=ws[col+r];if(!celula)return;
-          celula.s={font:{name:'Calibri',sz:11,bold:col==='B',color:{rgb:'1F2937'}},
-            fill:{fgColor:{rgb:fundo}},border:borda,
-            alignment:{vertical:'center',wrapText:col==='C',horizontal:col==='D'?'right':'left'}};
-        });
-        if(ws['D'+r])ws['D'+r].z='0,00';
-        indiceLinha++;
-      });
-      indiceLinha++; // linha do subtotal, estilizada abaixo
-    });
-    subtotais.forEach(i=>{
+    const cols=['A','B','C','D','E','F'];
+    let zebra=0;
+    tiposLinha.forEach((tipoLinha,i)=>{
       const r=i+1;
-      ['A','B','C','D','E'].forEach(col=>{
+      cols.forEach(col=>{
         const celula=ws[col+r];if(!celula)return;
-        celula.s={font:{name:'Calibri',sz:11,bold:true,color:{rgb:'1F2937'}},
-          fill:{fgColor:{rgb:'EEF2F7'}},border:borda,
-          alignment:{vertical:'center',horizontal:col==='D'?'right':'left'}};
+        if(tipoLinha==='titulo')celula.s={font:{name:'Calibri',sz:15,bold:true,color:{rgb:'FFFFFF'}},fill:{fgColor:{rgb:'1E3A5F'}},alignment:{vertical:'center'}};
+        else if(tipoLinha==='resumo')celula.s={font:{name:'Calibri',sz:11,color:{rgb:'44546A'}},alignment:{vertical:'center'}};
+        else if(tipoLinha==='cabecalho')celula.s={font:{name:'Calibri',sz:11,bold:true,color:{rgb:'FFFFFF'}},fill:{fgColor:{rgb:'1E3A5F'}},alignment:{vertical:'center'},border:borda};
+        else if(tipoLinha==='dado'){
+          const fundo=zebra%2?'EEF2F7':'FFFFFF';
+          celula.s={font:{name:'Calibri',sz:11,bold:col==='C',color:{rgb:'1F2937'}},
+            fill:{fgColor:{rgb:fundo}},border:borda,
+            alignment:{vertical:'center',wrapText:col==='D',horizontal:col==='E'?'right':'left'}};
+        }else if(tipoLinha==='subtotal'||tipoLinha==='subtotal-dia'||tipoLinha==='total'){
+          celula.s={font:{name:'Calibri',sz:11,bold:true,color:{rgb:'1F2937'}},
+            fill:{fgColor:{rgb:tipoLinha==='dado'?'FFFFFF':(tipoLinha==='subtotal'?'EEF2F7':'DBE5F1')}},border:borda,
+            alignment:{vertical:'center',horizontal:col==='E'?'right':'left'}};
+        }
       });
-      if(ws['D'+r])ws['D'+r].z='0,00';
+      if(tipoLinha==='dado')zebra++;
+      if(ws['E'+r]&&tipoLinha!=='cabecalho')ws['E'+r].z='0,00';
     });
-    const rTotal=linhas.length;
-    ['A','B','C','D','E'].forEach(col=>{
-      const celula=ws[col+rTotal];if(!celula)return;
-      celula.s={font:{name:'Calibri',sz:11,bold:true,color:{rgb:'1F2937'}},
-        fill:{fgColor:{rgb:'DBE5F1'}},border:borda,
-        alignment:{vertical:'center',horizontal:col==='D'?'right':'left'}};
-    });
-    if(ws['D'+rTotal])ws['D'+rTotal].z='0,00';
     XLSX.utils.book_append_sheet(wb,ws,'Semana');
     XLSX.writeFile(wb,`programacao-manutencao-semana-${dados.segunda}.xlsx`);
     return true;
@@ -5773,29 +5818,42 @@ function baixarProgramacaoSemanaPDF(){
   doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.setFontSize(14);
   doc.text(dados.titulo,14,13);
   doc.setFont('helvetica','normal');doc.setFontSize(10);doc.setTextColor(199,213,232);
-  doc.text(`${dados.dias.length} dia(s)  ·  ${dados.totalLinhas} ordem(ns) programada(s)  ·  HH total da semana: ${dados.totalTexto}`,14,20.5);
+  doc.text(`${dados.dias.length} dia(s)  ·  ${dados.totalPreventivas} preventiva(s)  ·  ${dados.totalCorretivas} corretiva(s)  ·  HH total da semana: ${dados.totalTexto}`,14,20.5);
   let y=33;
   dados.dias.forEach(d=>{
-    if(y>258){doc.addPage();y=16;}
-    doc.setFont('helvetica','bold');doc.setFontSize(11.5);doc.setTextColor(30,58,95);
+    if(y>240){doc.addPage();y=16;}
+    doc.setFont('helvetica','bold');doc.setFontSize(12);doc.setTextColor(30,58,95);
     doc.text(`${d.diaSemana} - ${d.dataBR}`,14,y);
-    doc.autoTable({startY:y+2.5,
-      head:[['Ordem','Atividade','HH','Técnico']],
-      body:[...d.linhas.map(l=>[l.ordem,l.atividade,l.hh,l.tecnico]),
-        [{content:'Subtotal do dia',colSpan:2,styles:{fontStyle:'bold',fillColor:[219,229,241]}},
-         {content:d.totalTexto,styles:{fontStyle:'bold',halign:'right',fillColor:[219,229,241]}},
-         {content:'',styles:{fillColor:[219,229,241]}}]],
-      theme:'grid',
-      styles:{font:'helvetica',fontSize:10,cellPadding:2.6,textColor:[31,41,55],lineColor:[201,210,222],valign:'middle'},
-      headStyles:{fillColor:marinho,textColor:255,fontStyle:'bold'},
-      alternateRowStyles:{fillColor:[238,242,247]},
-      columnStyles:{0:{cellWidth:30,fontStyle:'bold'},2:{cellWidth:18,halign:'right'},3:{cellWidth:46}},
-      margin:{left:14,right:14,top:16,bottom:16}});
-    y=(doc.lastAutoTable?.finalY||y)+9;
+    y+=3;
+    d.secoes.forEach(secao=>{
+      if(y>252){doc.addPage();y=16;}
+      doc.setFont('helvetica','bold');doc.setFontSize(11);doc.setTextColor(30,58,95);
+      doc.text(secao.titulo,14,y+3);
+      const corpo=secao.linhas.length
+        ?secao.linhas.map(l=>[l.ordem,l.atividade,l.hh,l.tecnico])
+        :[[{content:`Nenhuma ${secao.tipo} programada.`,colSpan:4,styles:{textColor:[100,116,139]}}]];
+      doc.autoTable({startY:y+5,
+        head:[['Ordem','Atividade','HH','Técnico']],
+        body:[...corpo,
+          [{content:`Subtotal ${secao.titulo}`,colSpan:2,styles:{fontStyle:'bold',fillColor:[238,242,247]}},
+           {content:secao.subtotalTexto,styles:{fontStyle:'bold',halign:'right',fillColor:[238,242,247]}},
+           {content:'',styles:{fillColor:[238,242,247]}}]],
+        theme:'grid',
+        styles:{font:'helvetica',fontSize:10,cellPadding:2.6,textColor:[31,41,55],lineColor:[201,210,222],valign:'middle'},
+        headStyles:{fillColor:marinho,textColor:255,fontStyle:'bold'},
+        alternateRowStyles:{fillColor:[238,242,247]},
+        columnStyles:{0:{cellWidth:30,fontStyle:'bold'},2:{cellWidth:18,halign:'right'},3:{cellWidth:46}},
+        margin:{left:14,right:14,top:16,bottom:16}});
+      y=(doc.lastAutoTable?.finalY||y)+7;
+    });
+    if(y>278){doc.addPage();y=16;}
+    doc.setFont('helvetica','bold');doc.setFontSize(10.5);doc.setTextColor(30,58,95);
+    doc.text(`Subtotal do dia: ${d.totalTexto} HH`,14,y);
+    y+=10;
   });
   if(y>282){doc.addPage();y=16;}
   doc.setFont('helvetica','bold');doc.setFontSize(11.5);doc.setTextColor(30,58,95);
-  doc.text(`Total da semana: ${dados.totalTexto} HH`,14,y);
+  doc.text(`Total da semana: ${dados.totalTexto} HH (preventivas ${dados.hhPreventivasTexto} · corretivas ${dados.hhCorretivasTexto})`,14,y);
   const totalPaginas=doc.getNumberOfPages?doc.getNumberOfPages():1;
   for(let p=1;p<=totalPaginas;p++){
     doc.setPage(p);
@@ -5813,7 +5871,7 @@ function pdFecharSemana(){
   //    nada é apagado.
   if(!pdBaixarSemanaExcel(dados))return false;
   // 2) Confirmação explícita, com o que vai sair do histórico.
-  const listaDias=dados.dias.map(d=>`${d.diaSemana} ${d.dataBR} (${d.linhas.length} linha(s))`).join('\n');
+  const listaDias=dados.dias.map(d=>`${d.diaSemana} ${d.dataBR} (${d.secoes[0].linhas.length} preventiva(s) + ${d.secoes[1].linhas.length} corretiva(s))`).join('\n');
   if(!confirm(`Excel da semana baixado (programacao-manutencao-semana-${dados.segunda}.xlsx).\n\nFechar a semana de ${pdDataBR(dados.segunda)} a ${pdDataBR(dados.domingo)} e remover do histórico estes ${dados.dias.length} dia(s)?\n\n${listaDias}\n\nHH total da semana: ${dados.totalTexto}. Dias de outras semanas não são mexidos. Depois, abre a segunda-feira ${pdDataBR(dados.proximaSegunda)} para a nova semana. Sem o Excel baixado/backup, não tem volta pelo app.`)){
     renderizarProgramacaoDia();
     return false;
@@ -5840,11 +5898,13 @@ function pdEditarLinha(indice,campo,valor){
   salvarProgramacaoDia();
   pdAtualizarResumo();
 }
-function pdAdicionarLinha(){
-  pdEstadoAtual().linhas.push(pdNovaLinha());
+function pdAdicionarLinha(tipo){
+  const t=pdTipoLinha(tipo);
+  pdEstadoAtual().linhas.push(pdNovaLinha('','','','',t));
   salvarProgramacaoDia();
   renderizarProgramacaoDia();
-  const entradas=document.querySelectorAll('#pd-tabela .pd-col-ordem input');
+  const entradas=document.querySelectorAll(
+    `#pd-tabela-${t==='corretiva'?'corretivas':'preventivas'} .pd-col-ordem input`);
   const ultima=entradas[entradas.length-1];
   if(ultima)ultima.focus();
 }
@@ -5852,7 +5912,7 @@ function pdRemoverLinha(indice){
   const estado=pdEstadoAtual();
   if(indice<0||indice>=estado.linhas.length)return;
   estado.linhas.splice(indice,1);
-  if(!estado.linhas.length)estado.linhas=[pdNovaLinha()];
+  pdGarantirLinhasVazias();
   salvarProgramacaoDia();
   renderizarProgramacaoDia();
 }
@@ -5860,11 +5920,70 @@ function pdLimparTabela(){
   if(!pdLinhasPreenchidas().length)return;
   const salvo=pdDiaSalvo(pdEstadoAtual().data);
   if(!confirm(salvo
-    ?`Limpar a tabela aberta? Só o rascunho é apagado: a programação salva de ${pdDataBR(salvo.data)} continua no histórico e pode ser reaberta na lista de dias salvos.`
-    :'Limpar a tabela da programação do dia? O rascunho salvo neste aparelho será apagado.'))return;
-  pdEstadoAtual().linhas=[pdNovaLinha()];
+    ?`Limpar as tabelas abertas (preventivas e corretivas)? Só o rascunho é apagado: a programação salva de ${pdDataBR(salvo.data)} continua no histórico e pode ser reaberta na lista de dias salvos.`
+    :'Limpar as tabelas da programação do dia (preventivas e corretivas)? O rascunho salvo neste aparelho será apagado.'))return;
+  pdEstadoAtual().linhas=[pdNovaLinha('','','','','preventiva'),pdNovaLinha('','','','','corretiva')];
   salvarProgramacaoDia();
   renderizarProgramacaoDia();
+}
+
+// ---- Corretivas vindas da aba Anotações ----
+// Cada anotação é uma corretiva do dia: a atividade é o texto da
+// anotação; número da ordem, HH e técnico ele completa na mão aqui.
+// Puxar de novo NÃO duplica: a linha guarda o id da anotação, então
+// re-puxar só atualiza a atividade se a anotação foi editada e
+// preserva ordem/HH/técnico já preenchidos.
+function pdAnotacoesDoDia(dataISO){
+  const alvo=pdDataBR(dataISO);
+  return lerListaLocalStorage(`pcm_anotacoes_${usuarioAtual}`)
+    .filter(a=>a&&String(a.texto||'').trim()&&String(a.data||'').trim()===alvo);
+}
+function pdPuxarAnotacoes(){
+  const estado=pdEstadoAtual();
+  let anotacoes=pdAnotacoesDoDia(estado.data);
+  if(!anotacoes.length){
+    const todas=lerListaLocalStorage(`pcm_anotacoes_${usuarioAtual}`)
+      .filter(a=>a&&String(a.texto||'').trim());
+    if(!todas.length){
+      alert('Não há anotações na aba Anotações para puxar. Escreva as corretivas lá (uma anotação por corretiva) e clique em Puxar das Anotações.');
+      return false;
+    }
+    if(!confirm(`Não achei anotação com a data de ${pdDataBR(estado.data)} na aba Anotações.\n\nPuxar todas as ${todas.length} anotação(ões) que estão lá para a tabela Corretivas deste dia?`))return false;
+    anotacoes=todas;
+  }
+  let novas=0,atualizadas=0,jaEstavam=0;
+  anotacoes.forEach(a=>{
+    const texto=maiusculasTexto(String(a.texto||'').trim());
+    let linha=estado.linhas.find(l=>pdTipoLinha(l)==='corretiva'
+      &&l.anotacaoId!==null&&l.anotacaoId!==undefined
+      &&String(l.anotacaoId)===String(a.id));
+    if(!linha){
+      // Corretiva digitada na mão com a mesma atividade: vincula em vez
+      // de duplicar, preservando ordem/HH/técnico já preenchidos.
+      linha=estado.linhas.find(l=>pdTipoLinha(l)==='corretiva'
+        &&(l.anotacaoId===null||l.anotacaoId===undefined)
+        &&maiusculasTexto(String(l.atividade||'').trim())===texto);
+      if(linha)linha.anotacaoId=a.id;
+    }
+    if(linha){
+      if(maiusculasTexto(String(linha.atividade||'').trim())!==texto){
+        linha.atividade=texto;atualizadas++;
+      }else jaEstavam++;
+    }else{
+      estado.linhas.push(pdNovaLinha('',texto,'','','corretiva',a.id));
+      novas++;
+    }
+  });
+  // Linha corretiva vazia de enfeite sai quando já há corretiva de verdade.
+  if(pdLinhasDoTipo('corretiva').length)
+    estado.linhas=estado.linhas.filter(l=>pdLinhaPreenchida(l)||pdTipoLinha(l)!=='corretiva');
+  pdGarantirLinhasVazias();
+  salvarProgramacaoDia();
+  renderizarProgramacaoDia();
+  alert(novas||atualizadas
+    ?`Corretivas puxadas das Anotações: ${novas} nova(s)${atualizadas?`, ${atualizadas} com atividade atualizada`:''}${jaEstavam?`, ${jaEstavam} já estava(m) na tabela`:''}. Complete número da ordem, HH e técnico de cada uma.`
+    :`As ${jaEstavam} anotação(ões) deste dia já estavam na tabela Corretivas — nada foi duplicado.`);
+  return true;
 }
 // ---- Leitura do Excel/colado: ordem + atividade (+ HH/técnico) ----
 // Cabeçalhos comuns são reconhecidos sem acento/caixa, em qualquer posição.
@@ -5905,6 +6024,12 @@ function pdEhCabecalhoTecnico(v){
     ||/\b(tecnico|tecnicos|executante|executor|executores)\b/.test(c)
     ||c==='responsavel'||/^responsavel\b/.test(c)&&!/\bordem\b/.test(c);
 }
+function pdEhCabecalhoTipo(v){
+  const c=pdNormCabecalho(v);
+  return ['tipo','tipo ordem','tipo da ordem','tipo manutencao','tipo de manutencao',
+    'natureza','classe'].includes(c);
+}
+function pdCelulaTipo(v){ return pdTipoLinha(String(v??'')); }
 function pdCelulaHH(v){
   if(v===null||v===undefined)return '';
   if(v instanceof Date&&!Number.isNaN(v.getTime())){
@@ -5929,7 +6054,7 @@ function pdExtrairLinhasMatriz(matriz){
     .map(l=>Array.isArray(l)?l:[l])
     .filter(l=>l.some(c=>String(c??'').trim()!==''));
   if(!linhas.length)return [];
-  let colOrdem=-1,colAtividade=-1,colHH=-1,colTecnico=-1,inicio=0;
+  let colOrdem=-1,colAtividade=-1,colHH=-1,colTecnico=-1,colTipo=-1,inicio=0;
   for(let i=0;i<Math.min(linhas.length,15);i++){
     const co=linhas[i].findIndex(c=>pdEhCabecalhoOrdem(c));
     const ca=linhas[i].findIndex((c,j)=>j!==co&&pdEhCabecalhoAtividade(c));
@@ -5937,6 +6062,7 @@ function pdExtrairLinhasMatriz(matriz){
       colOrdem=co;colAtividade=ca;inicio=i+1;
       colHH=linhas[i].findIndex((c,j)=>j!==co&&j!==ca&&pdEhCabecalhoHH(c));
       colTecnico=linhas[i].findIndex((c,j)=>j!==co&&j!==ca&&j!==colHH&&pdEhCabecalhoTecnico(c));
+      colTipo=linhas[i].findIndex((c,j)=>j!==co&&j!==ca&&j!==colHH&&j!==colTecnico&&pdEhCabecalhoTipo(c));
       break;
     }
   }
@@ -5965,9 +6091,13 @@ function pdExtrairLinhasMatriz(matriz){
       ordem:pdCelulaTexto(l[colOrdem]),
       atividade:pdCelulaTexto(l[colAtividade]),
       hh:colHH>=0?pdCelulaHH(l[colHH]):'',
-      tecnico:colTecnico>=0?pdCelulaTexto(l[colTecnico]):''
+      tecnico:colTecnico>=0?pdCelulaTexto(l[colTecnico]):'',
+      tipo:colTipo>=0?pdCelulaTipo(l[colTipo]):'preventiva'
     }))
     .filter(l=>(l.ordem||l.atividade)
+      &&!/^(subtotal|total)\b/.test(pdNormCabecalho(l.ordem))
+      &&!/^(subtotal|total)\b/.test(pdNormCabecalho(l.atividade))
+      &&!['PREVENTIVAS','CORRETIVAS','PREVENTIVA','CORRETIVA'].includes(l.ordem)
       &&!pdEhCabecalhoOrdem(l.ordem)
       &&!(pdEhCabecalhoOrdem(l.ordem)&&pdEhCabecalhoAtividade(l.atividade)));
 }
@@ -6019,7 +6149,7 @@ function pdExtrairSemanaMatriz(matriz){
     .map(l=>Array.isArray(l)?l:[l])
     .filter(l=>l.some(c=>String(c??'').trim()!==''));
   if(!linhas.length)return null;
-  let colData=-1,colOrdem=-1,colAtividade=-1,colHH=-1,colTecnico=-1,inicio=0;
+  let colData=-1,colOrdem=-1,colAtividade=-1,colHH=-1,colTecnico=-1,colTipo=-1,inicio=0;
   for(let i=0;i<Math.min(linhas.length,15);i++){
     const cd=linhas[i].findIndex(c=>pdEhCabecalhoData(c));
     if(cd<0)continue;
@@ -6029,11 +6159,12 @@ function pdExtrairSemanaMatriz(matriz){
     colData=cd;colOrdem=co;colAtividade=ca;inicio=i+1;
     colHH=linhas[i].findIndex((c,j)=>j!==cd&&j!==co&&j!==ca&&pdEhCabecalhoHH(c));
     colTecnico=linhas[i].findIndex((c,j)=>j!==cd&&j!==co&&j!==ca&&j!==colHH&&pdEhCabecalhoTecnico(c));
+    colTipo=linhas[i].findIndex((c,j)=>j!==cd&&j!==co&&j!==ca&&j!==colHH&&j!==colTecnico&&pdEhCabecalhoTipo(c));
     break;
   }
   if(colData<0)return null;
   const porData=new Map();
-  let ultimaData='';
+  let ultimaData='',tipoSecao='preventiva';
   linhas.slice(inicio).forEach(l=>{
     const brutoData=l[colData];
     const ordem=pdCelulaTexto(l[colOrdem]);
@@ -6044,6 +6175,14 @@ function pdExtrairSemanaMatriz(matriz){
     // semana são só conferência — não viram linha de programação.
     if(/^subtotal\b/.test(rotuloData)||/^total\b/.test(rotuloData)
       ||/^subtotal\b/.test(rotuloOrdem)||/^total\b/.test(rotuloOrdem))return;
+    // Linha de seção (PREVENTIVAS/CORRETIVAS) sem coluna Tipo: vale
+    // para as linhas seguintes do mesmo dia.
+    const rotuloSecao=[rotuloData,rotuloOrdem,pdNormCabecalho(atividade)]
+      .find(r=>['preventivas','corretivas','preventiva','corretiva'].includes(r));
+    if(rotuloSecao&&(!ordem||['PREVENTIVAS','CORRETIVAS'].includes(ordem))&&!pdParseDataCelula(brutoData)){
+      tipoSecao=rotuloSecao.startsWith('corret')?'corretiva':'preventiva';
+      return;
+    }
     if(!ordem&&!atividade)return;
     if(pdEhCabecalhoOrdem(ordem)&&pdEhCabecalhoAtividade(atividade))return;
     let data=pdParseDataCelula(brutoData);
@@ -6058,7 +6197,8 @@ function pdExtrairSemanaMatriz(matriz){
     if(!porData.has(data))porData.set(data,[]);
     porData.get(data).push({ordem,atividade,
       hh:colHH>=0?pdCelulaHH(l[colHH]):'',
-      tecnico:colTecnico>=0?pdCelulaTexto(l[colTecnico]):''});
+      tecnico:colTecnico>=0?pdCelulaTexto(l[colTecnico]):'',
+      tipo:colTipo>=0?pdCelulaTipo(l[colTipo]):tipoSecao});
   });
   const dias=[...porData.entries()]
     .sort((a,b)=>a[0].localeCompare(b[0]))
@@ -6091,7 +6231,7 @@ function pdAplicarImportacaoSemana(semana,origem){
     const agora=new Date().toISOString();
     paraGravar.forEach(d=>{
       historico.dias[d.data]={data:d.data,
-        linhas:d.linhas.map(l=>pdNovaLinha(l.ordem,l.atividade,l.hh,l.tecnico)),
+        linhas:d.linhas.map(l=>pdCopiarLinha(l)),
         atualizadaEm:agora,salvaEm:agora};
     });
     if(!pdSalvarHistoricoLocal()){
@@ -6130,28 +6270,48 @@ function pdAplicarImportacao(novas,origem){
     alert('Não achei número da ordem e atividade para importar. Confira se a planilha tem essas duas colunas (HH e técnico são opcionais: se vierem na planilha, entram junto; senão você preenche aqui).');
     return false;
   }
-  const atuais=pdLinhasPreenchidas();
-  if(atuais.length&&!confirm(`Substituir a tabela atual por ${novas.length} linha(s) de ${origem}?\n\nO HH e o técnico já preenchidos são mantidos nas ordens com o mesmo número.`))return false;
+  // Excel do ERP = preventivas: substitui SÓ a tabela Preventivas e
+  // preserva as Corretivas já montadas. Arquivo com coluna Tipo e
+  // corretivas dentro (o Excel do dia baixado) substitui as duas.
+  const temCorretiva=novas.some(n=>pdTipoLinha(n)==='corretiva');
+  const atuaisPrev=pdLinhasDoTipo('preventiva');
+  const atuaisCorr=pdLinhasDoTipo('corretiva');
+  const atuais=temCorretiva?pdLinhasPreenchidas():atuaisPrev;
+  if(atuais.length&&!confirm(temCorretiva
+    ?`Substituir as tabelas Preventivas e Corretivas por ${novas.length} linha(s) de ${origem}?
+
+O HH e o técnico já preenchidos são mantidos nas ordens com o mesmo número e tipo.`
+    :`Substituir a tabela Preventivas por ${novas.length} linha(s) de ${origem}?
+
+As Corretivas já montadas ficam como estão. O HH e o técnico já preenchidos são mantidos nas ordens com o mesmo número.`))return false;
   // HH/técnico da planilha entram; célula vazia na planilha preserva o
-  // que já estava preenchido no app para a ordem de mesmo número.
+  // que já estava preenchido no app para a ordem de mesmo número/tipo.
   const fila=new Map();
-  atuais.forEach(l=>{
-    const chave=normalizarTextoEq(l.ordem);
+  pdLinhasPreenchidas().forEach(l=>{
+    const chave=pdTipoLinha(l)+'|'+normalizarTextoEq(l.ordem);
     if(!fila.has(chave))fila.set(chave,[]);
     fila.get(chave).push(l);
   });
-  pdEstadoAtual().linhas=novas.map(n=>{
-    const anteriores=fila.get(normalizarTextoEq(n.ordem))||[];
+  const importadas=novas.map(n=>{
+    const tipo=pdTipoLinha(n);
+    const anteriores=fila.get(tipo+'|'+normalizarTextoEq(n.ordem))||[];
     const anterior=anteriores.shift();
     return pdNovaLinha(n.ordem,n.atividade,
       String(n.hh||'').trim()?n.hh:(anterior?anterior.hh:''),
-      String(n.tecnico||'').trim()?n.tecnico:(anterior?anterior.tecnico:''));
+      String(n.tecnico||'').trim()?n.tecnico:(anterior?anterior.tecnico:''),
+      tipo,anterior?anterior.anotacaoId:null);
   });
+  pdEstadoAtual().linhas=temCorretiva
+    ?importadas
+    :[...importadas,...atuaisCorr.map(pdCopiarLinha)];
+  pdGarantirLinhasVazias();
   salvarProgramacaoDia();
   renderizarProgramacaoDia();
   const comHH=novas.filter(n=>String(n.hh||'').trim()).length;
   const comTecnico=novas.filter(n=>String(n.tecnico||'').trim()).length;
-  alert(`${novas.length} linha(s) importada(s) de ${origem} (${comHH} com HH e ${comTecnico} com técnico da planilha). Confira e complete o que faltar na tabela.`);
+  const qtdPrev=importadas.filter(l=>pdTipoLinha(l)==='preventiva').length;
+  const qtdCorr=importadas.length-qtdPrev;
+  alert(`${novas.length} linha(s) importada(s) de ${origem} (${qtdPrev} preventiva(s)${qtdCorr?` e ${qtdCorr} corretiva(s)`:''}; ${comHH} com HH e ${comTecnico} com técnico da planilha)${temCorretiva?'':'. As Corretivas já montadas foram mantidas'}. Confira e complete o que faltar nas tabelas.`);
   return true;
 }
 function pdImportarArquivo(event){
@@ -6214,59 +6374,81 @@ function pdImportarColado(){
   if(ok&&area)area.value='';
 }
 // ---- Saída NEUTRA para e-mail (sem marca do app) ----
+function pdSecoesSaida(linhas){
+  return [['preventiva','Preventivas'],['corretiva','Corretivas']].map(([tipo,titulo])=>{
+    const doTipo=(linhas||[]).filter(l=>pdTipoLinha(l)===tipo);
+    const subtotal=pdSomarHHLinhas(doTipo);
+    return {tipo,titulo,linhas:doTipo,subtotalHH:subtotal,subtotalTexto:pdHHTexto(subtotal)};
+  });
+}
 function pdDadosSaida(){
   const estado=pdEstadoAtual();
   const linhas=pdLinhasPreenchidas().map(l=>({
     ordem:maiusculasTexto(String(l.ordem||'').trim()),
     atividade:maiusculasTexto(String(l.atividade||'').trim()),
     hh:pdHHTexto(l.hh),
-    tecnico:maiusculasTexto(String(l.tecnico||'').trim())
+    tecnico:maiusculasTexto(String(l.tecnico||'').trim()),
+    tipo:pdTipoLinha(l)
   }));
-  const total=pdTotalHH();
+  const total=pdSomarHHLinhas(linhas.map(l=>({hh:l.hh})));
   return {dataISO:estado.data,dataBR:pdDataBR(estado.data),
     titulo:`Programação de Manutenção - ${pdDataBR(estado.data)}`,
-    linhas,totalHH:total,totalTexto:pdHHTexto(total)};
+    linhas,secoes:pdSecoesSaida(linhas),totalHH:total,totalTexto:pdHHTexto(total)};
 }
 function pdValidarSaida(){
   const dados=pdDadosSaida();
   if(!dados.linhas.length){
-    alert('A tabela está vazia. Importe o Excel do sistema ou adicione as linhas antes de gerar o relatório.');
+    alert('As tabelas estão vazias. Importe o Excel das preventivas, puxe as corretivas das Anotações ou adicione as linhas antes de gerar o relatório.');
     return null;
   }
   const semHH=dados.linhas.filter(l=>!l.hh).length;
   const semTecnico=dados.linhas.filter(l=>!l.tecnico).length;
   if((semHH||semTecnico)&&!confirm(
-    `Ainda há ${semHH} linha(s) sem HH e ${semTecnico} linha(s) sem técnico.\n\nGerar o relatório mesmo assim?`))return null;
+    `Ainda há ${semHH} linha(s) sem HH e ${semTecnico} linha(s) sem técnico (preventivas + corretivas).\n\nGerar o relatório com as duas tabelas mesmo assim?`))return null;
   return dados;
 }
 function pdTabelaEmailHTML(dados){
-  // Visual profissional e neutro, como uma planilha bem montada.
-  // Tabela ÚNICA (sem tabela dentro de tabela): clientes de e-mail do
-  // Android desmontam tabela aninhada e colam o texto corrido. Todo o
-  // estilo vai inline em cada célula + atributos antigos (border,
-  // bgcolor, width, align) para o cliente que ignora CSS. Sem marca.
+  // Visual profissional e neutro, como uma planilha bem montada, com as
+  // DUAS tabelas juntas: Preventivas e Corretivas, subtotal de cada e
+  // total geral. Tabela ÚNICA (sem tabela dentro de tabela): clientes
+  // de e-mail do Android desmontam tabela aninhada e colam o texto
+  // corrido. Todo o estilo vai inline em cada célula + atributos
+  // antigos (border, bgcolor, width, align). Sem marca do app.
   const fonte="font-family:Calibri,Arial,Helvetica,sans-serif;";
   const cel=`border:1px solid #c9d2de;padding:7px 10px;${fonte}font-size:13px;color:#1f2937;vertical-align:top;`;
   const cab=`border:1px solid #1e3a5f;padding:8px 10px;${fonte}font-size:13px;font-weight:bold;color:#ffffff;background-color:#1e3a5f;text-align:left;`;
   const tituloCel=`${fonte}background-color:#1e3a5f;color:#ffffff;padding:12px 14px;border:1px solid #1e3a5f;`;
-  const linhas=dados.linhas.map((l,i)=>{
+  const secaoCel=`${fonte}background-color:#dbe5f1;color:#1e3a5f;padding:8px 10px;border:1px solid #c9d2de;font-size:13px;font-weight:bold;letter-spacing:.04em;`;
+  const subCel=`${cel}background-color:#eef2f7;font-weight:bold;`;
+  const totalCel=`${cel}background-color:#dbe5f1;font-weight:bold;`;
+  const linhaHTML=(l,i)=>{
     const fundo=i%2?'#eef2f7':'#ffffff';
     return `<tr>`
       +`<td bgcolor="${fundo}" style="${cel}background-color:${fundo};font-weight:bold;white-space:nowrap;">${escapeHtml(l.ordem)}</td>`
       +`<td bgcolor="${fundo}" style="${cel}background-color:${fundo};">${escapeHtml(l.atividade)}</td>`
       +`<td bgcolor="${fundo}" align="right" style="${cel}background-color:${fundo};text-align:right;white-space:nowrap;">${escapeHtml(l.hh)}</td>`
       +`<td bgcolor="${fundo}" style="${cel}background-color:${fundo};">${escapeHtml(l.tecnico)}</td></tr>`;
-  }).join('');
-  const resumo=`${dados.linhas.length} ordem(ns) programada(s) &nbsp;\u00b7&nbsp; HH total: ${escapeHtml(dados.totalTexto)}`;
-  const totalCel=`${cel}background-color:#dbe5f1;font-weight:bold;`;
+  };
+  const secaoHTML=secao=>{
+    const corpo=secao.linhas.length
+      ?secao.linhas.map(linhaHTML).join('')
+      :`<tr><td colspan="4" bgcolor="#ffffff" style="${cel}background-color:#ffffff;color:#64748b;">Nenhuma ${secao.tipo} programada.</td></tr>`;
+    return `<tr><td colspan="4" bgcolor="#dbe5f1" style="${secaoCel}">${escapeHtml(secao.titulo.toUpperCase())}</td></tr>`
+      +`<tr><th bgcolor="#1e3a5f" width="16%" style="${cab}">Ordem</th><th bgcolor="#1e3a5f" style="${cab}">Atividade</th><th bgcolor="#1e3a5f" width="10%" align="right" style="${cab}text-align:right;">HH</th><th bgcolor="#1e3a5f" width="26%" style="${cab}">Técnico</th></tr>`
+      +corpo
+      +`<tr><td colspan="2" bgcolor="#eef2f7" style="${subCel}">Subtotal ${escapeHtml(secao.titulo)}</td>`
+      +`<td bgcolor="#eef2f7" align="right" style="${subCel}text-align:right;">${escapeHtml(secao.subtotalTexto)}</td>`
+      +`<td bgcolor="#eef2f7" style="${subCel}"></td></tr>`;
+  };
+  const [prev,corr]=dados.secoes;
+  const resumo=`${prev.linhas.length} preventiva(s) &nbsp;·&nbsp; ${corr.linhas.length} corretiva(s) &nbsp;·&nbsp; HH total: ${escapeHtml(dados.totalTexto)}`;
   return `<table border="1" cellpadding="0" cellspacing="0" width="100%" style="border-collapse:collapse;border:1px solid #c9d2de;width:100%;max-width:920px;${fonte}">`
     +`<colgroup><col style="width:16%"><col><col style="width:10%"><col style="width:26%"></colgroup>`
     +`<tbody>`
     +`<tr><td colspan="4" bgcolor="#1e3a5f" style="${tituloCel}font-size:17px;font-weight:bold;">${escapeHtml(dados.titulo)}</td></tr>`
     +`<tr><td colspan="4" bgcolor="#1e3a5f" style="${tituloCel}border-top:none;padding-top:0;font-size:12px;color:#c7d5e8;">${resumo}</td></tr>`
-    +`<tr><th bgcolor="#1e3a5f" width="16%" style="${cab}">Ordem</th><th bgcolor="#1e3a5f" style="${cab}">Atividade</th><th bgcolor="#1e3a5f" width="10%" align="right" style="${cab}text-align:right;">HH</th><th bgcolor="#1e3a5f" width="26%" style="${cab}">T\u00e9cnico</th></tr>`
-    +linhas
-    +`<tr><td colspan="2" bgcolor="#dbe5f1" style="${totalCel}">Total</td>`
+    +dados.secoes.map(secaoHTML).join('')
+    +`<tr><td colspan="2" bgcolor="#dbe5f1" style="${totalCel}">Total geral</td>`
     +`<td bgcolor="#dbe5f1" align="right" style="${totalCel}text-align:right;">${escapeHtml(dados.totalTexto)}</td>`
     +`<td bgcolor="#dbe5f1" style="${totalCel}"></td></tr>`
     +`</tbody></table>`;
@@ -6277,12 +6459,20 @@ function pdAtualizarPrevia(){
   const dados=pdDadosSaida();
   previa.innerHTML=dados.linhas.length
     ?pdTabelaEmailHTML(dados)
-    :'<p class="pd-previa-vazia">Importe o Excel do sistema ou adicione linhas para ver a prévia do relatório.</p>';
+    :'<p class="pd-previa-vazia">Importe o Excel das preventivas e puxe as corretivas das Anotações para ver a prévia do relatório com as duas tabelas.</p>';
 }
 function pdTabelaEmailTexto(dados){
-  const linhas=dados.linhas.map(l=>[l.ordem,l.atividade,l.hh,l.tecnico].join('\t'));
-  return [dados.titulo,'',['Ordem','Atividade','HH','Técnico'].join('\t'),
-    ...linhas,['Total','',dados.totalTexto,''].join('\t')].join('\n');
+  const partes=[dados.titulo,''];
+  dados.secoes.forEach(secao=>{
+    partes.push(secao.titulo.toUpperCase());
+    partes.push(['Ordem','Atividade','HH','Técnico'].join('\t'));
+    if(secao.linhas.length)
+      secao.linhas.forEach(l=>partes.push([l.ordem,l.atividade,l.hh,l.tecnico].join('\t')));
+    else partes.push(`Nenhuma ${secao.tipo} programada.`);
+    partes.push([`Subtotal ${secao.titulo}`,'',secao.subtotalTexto,''].join('\t'),'');
+  });
+  partes.push(['Total geral','',dados.totalTexto,''].join('\t'));
+  return partes.join('\n');
 }
 function pdCopiarSelecionandoPrevia(dados){
   // Caminho principal (Android/tablet): seleciona a tabela da prévia já
@@ -6356,75 +6546,87 @@ function baixarProgramacaoDiaExcel(){
     alert('A biblioteca de planilha ainda não carregou. Conecte na internet uma vez e recarregue o app; depois ela fica guardada para uso offline.');
     return;
   }
+  // As DUAS tabelas juntas, com coluna Tipo (reimportando, cada linha
+  // volta para a tabela certa), subtotal de cada e total geral.
+  const [prev,corr]=dados.secoes;
   const linhas=[[dados.titulo],
-    [`${dados.linhas.length} ordem(ns) programada(s) · HH total: ${dados.totalTexto}`],[],
-    ['Ordem','Atividade','HH','Técnico'],
-    ...dados.linhas.map(l=>[l.ordem,l.atividade,l.hh?Number(l.hh.replace(',','.')):'',l.tecnico]),
-    ['Total','',Number(dados.totalTexto.replace(',','.'))||0,'']];
+    [`${prev.linhas.length} preventiva(s) · ${corr.linhas.length} corretiva(s) · HH total: ${dados.totalTexto}`],[],
+    ['Tipo','Ordem','Atividade','HH','Técnico']];
+  const tiposLinha=['titulo','resumo','vazia','cabecalho'];
+  dados.secoes.forEach(secao=>{
+    secao.linhas.forEach(l=>{
+      linhas.push([secao.titulo.slice(0,-1),l.ordem,l.atividade,
+        l.hh?Number(l.hh.replace(',','.')):'',l.tecnico]);
+      tiposLinha.push('dado');
+    });
+    linhas.push([`Subtotal ${secao.titulo}`,'','',
+      Number(secao.subtotalTexto.replace(',','.'))||0,'']);
+    tiposLinha.push('subtotal');
+  });
+  linhas.push(['Total geral','','',Number(dados.totalTexto.replace(',','.'))||0,'']);
+  tiposLinha.push('total');
   const wb=XLSX.utils.book_new();
   wb.Props={Title:dados.titulo,Subject:'',Author:'',Creator:'',Company:'',Keywords:'',Category:''};
   const ws=XLSX.utils.aoa_to_sheet(linhas);
-  ws['!cols']=[{wch:18},{wch:68},{wch:10},{wch:30}];
+  ws['!cols']=[{wch:16},{wch:18},{wch:62},{wch:10},{wch:30}];
   ws['!rows']=[{hpt:24},{hpt:16},{hpt:6},{hpt:20}];
-  ws['!merges']=[{s:{r:0,c:0},e:{r:0,c:3}},{s:{r:1,c:0},e:{r:1,c:3}}];
-  ws['!autofilter']={ref:`A4:D${3+dados.linhas.length}`};
+  ws['!merges']=[{s:{r:0,c:0},e:{r:0,c:4}},{s:{r:1,c:0},e:{r:1,c:4}}];
+  ws['!autofilter']={ref:`A4:E${linhas.length-1}`};
   ws['!freeze']={xSplit:0,ySplit:4,topLeftCell:'A5',activePane:'bottomLeft',state:'frozen'};
   ws['!sheetViews']=[{showGridLines:false}];
   ws['!printTitleRows']='1:4';
   ws.pageSetup={orientation:'portrait',paperSize:9,fitToPage:true,fitToWidth:1,fitToHeight:0};
   ws.sheetProperties={pageSetUpPr:{fitToPage:true}};
-  // Formatos e estilos onde a biblioteca gravar: título/cabeçalho/total.
-  const estiloTitulo={font:{name:'Calibri',sz:15,bold:true,color:{rgb:'FFFFFF'}},fill:{fgColor:{rgb:'1E3A5F'}},alignment:{vertical:'center'}};
-  const estiloResumo={font:{name:'Calibri',sz:11,color:{rgb:'44546A'}},alignment:{vertical:'center'}};
-  const estiloCab={font:{name:'Calibri',sz:11,bold:true,color:{rgb:'FFFFFF'}},fill:{fgColor:{rgb:'1E3A5F'}},alignment:{vertical:'center'},border:{top:{style:'thin',color:{rgb:'1E3A5F'}},bottom:{style:'thin',color:{rgb:'1E3A5F'}},left:{style:'thin',color:{rgb:'1E3A5F'}},right:{style:'thin',color:{rgb:'1E3A5F'}}}};
   const borda={top:{style:'thin',color:{rgb:'C9D2DE'}},bottom:{style:'thin',color:{rgb:'C9D2DE'}},left:{style:'thin',color:{rgb:'C9D2DE'}},right:{style:'thin',color:{rgb:'C9D2DE'}}};
-  if(ws.A1)ws.A1.s=estiloTitulo;
-  if(ws.A2)ws.A2.s=estiloResumo;
-  ['A4','B4','C4','D4'].forEach(ref=>{if(ws[ref])ws[ref].s=estiloCab;});
-  dados.linhas.forEach((l,i)=>{
-    const r=5+i,fundo=i%2?'EEF2F7':'FFFFFF';
-    ['A','B','C','D'].forEach(col=>{
+  let zebra=0;
+  tiposLinha.forEach((tipoLinha,i)=>{
+    const r=i+1;
+    ['A','B','C','D','E'].forEach(col=>{
       const celula=ws[col+r];if(!celula)return;
-      celula.s={font:{name:'Calibri',sz:11,bold:col==='A',color:{rgb:'1F2937'}},
-        fill:{fgColor:{rgb:fundo}},border:borda,
-        alignment:{vertical:'center',wrapText:col==='B',horizontal:col==='C'?'right':'left'}};
+      if(tipoLinha==='titulo')celula.s={font:{name:'Calibri',sz:15,bold:true,color:{rgb:'FFFFFF'}},fill:{fgColor:{rgb:'1E3A5F'}},alignment:{vertical:'center'}};
+      else if(tipoLinha==='resumo')celula.s={font:{name:'Calibri',sz:11,color:{rgb:'44546A'}},alignment:{vertical:'center'}};
+      else if(tipoLinha==='cabecalho')celula.s={font:{name:'Calibri',sz:11,bold:true,color:{rgb:'FFFFFF'}},fill:{fgColor:{rgb:'1E3A5F'}},alignment:{vertical:'center'},border:borda};
+      else if(tipoLinha==='dado'){
+        const fundo=zebra%2?'EEF2F7':'FFFFFF';
+        celula.s={font:{name:'Calibri',sz:11,bold:col==='B',color:{rgb:'1F2937'}},
+          fill:{fgColor:{rgb:fundo}},border:borda,
+          alignment:{vertical:'center',wrapText:col==='C',horizontal:col==='D'?'right':'left'}};
+      }else{
+        celula.s={font:{name:'Calibri',sz:11,bold:true,color:{rgb:'1F2937'}},
+          fill:{fgColor:{rgb:tipoLinha==='subtotal'?'EEF2F7':'DBE5F1'}},border:borda,
+          alignment:{vertical:'center',horizontal:col==='D'?'right':'left'}};
+      }
     });
-    if(ws['C'+r])ws['C'+r].z='0,00';
+    if(tipoLinha==='dado')zebra++;
+    if(ws['D'+r]&&tipoLinha!=='cabecalho')ws['D'+r].z='0,00';
   });
-  const rTotal=5+dados.linhas.length;
-  ['A','B','C','D'].forEach(col=>{
-    const celula=ws[col+rTotal];if(!celula)return;
-    celula.s={font:{name:'Calibri',sz:11,bold:true,color:{rgb:'1F2937'}},
-      fill:{fgColor:{rgb:'DBE5F1'}},border:borda,
-      alignment:{vertical:'center',horizontal:col==='C'?'right':'left'}};
-  });
-  if(ws['C'+rTotal])ws['C'+rTotal].z='0,00';
   XLSX.utils.book_append_sheet(wb,ws,'Programação');
   XLSX.writeFile(wb,`programacao-manutencao-${dados.dataISO}.xlsx`);
 }
 function baixarProgramacaoDiaModelo(){
   // Planilha modelo NEUTRA (sem marca) para preencher no Excel — inclusive
   // HH e técnico, que é mais rápido digitar lá — e subir de volta nesta
-  // tela. Mesmo visual simples da saída: cabeçalho azul-marinho, colunas
-  // Nº da Ordem | Atividade | HH | Técnico e exemplos genéricos.
+  // tela (tabela Preventivas). Mesmo visual simples da saída: cabeçalho
+  // azul-marinho, colunas Nº da Ordem | Atividade | HH | Técnico | Tipo
+  // e exemplos genéricos.
   if(typeof XLSX==='undefined'){
     alert('A biblioteca de planilha ainda não carregou. Conecte na internet uma vez e recarregue o app; depois ela fica guardada para uso offline.');
     return;
   }
   const exemplos=[
-    ['100001','TROCAR ROLAMENTO DO MOTOR',2.5,'JOÃO SILVA'],
-    ['100002','INSPECIONAR CORREIAS DO TRANSPORTADOR',1,'MARIA SOUZA'],
-    ['100003','LUBRIFICAR REDUTOR',4,'PEDRO ALVES']
+    ['100001','TROCAR ROLAMENTO DO MOTOR',2.5,'JOÃO SILVA','Preventiva'],
+    ['100002','INSPECIONAR CORREIAS DO TRANSPORTADOR',1,'MARIA SOUZA','Preventiva'],
+    ['100003','LUBRIFICAR REDUTOR',4,'PEDRO ALVES','Preventiva']
   ];
-  const linhas=[['Nº da Ordem','Atividade','HH','Técnico'],...exemplos];
+  const linhas=[['Nº da Ordem','Atividade','HH','Técnico','Tipo'],...exemplos];
   // Linhas em branco já formatadas para continuar preenchendo abaixo.
-  for(let i=0;i<12;i++)linhas.push(['','','','']);
+  for(let i=0;i<12;i++)linhas.push(['','','','','']);
   const wb=XLSX.utils.book_new();
   wb.Props={Title:'Programação de Manutenção - Modelo',Subject:'',Author:'',Creator:'',Company:'',Keywords:'',Category:''};
   const ws=XLSX.utils.aoa_to_sheet(linhas);
-  ws['!cols']=[{wch:18},{wch:68},{wch:10},{wch:30}];
+  ws['!cols']=[{wch:18},{wch:62},{wch:10},{wch:30},{wch:14}];
   ws['!rows']=[{hpt:22}];
-  ws['!autofilter']={ref:`A1:D${linhas.length}`};
+  ws['!autofilter']={ref:`A1:E${linhas.length}`};
   ws['!freeze']={xSplit:0,ySplit:1,topLeftCell:'A2',activePane:'bottomLeft',state:'frozen'};
   ws['!sheetViews']=[{showGridLines:false}];
   ws['!printTitleRows']='1:1';
@@ -6432,10 +6634,10 @@ function baixarProgramacaoDiaModelo(){
   ws.sheetProperties={pageSetUpPr:{fitToPage:true}};
   const borda={top:{style:'thin',color:{rgb:'C9D2DE'}},bottom:{style:'thin',color:{rgb:'C9D2DE'}},left:{style:'thin',color:{rgb:'C9D2DE'}},right:{style:'thin',color:{rgb:'C9D2DE'}}};
   const estiloCab={font:{name:'Calibri',sz:11,bold:true,color:{rgb:'FFFFFF'}},fill:{fgColor:{rgb:'1E3A5F'}},alignment:{vertical:'center'},border:{top:{style:'thin',color:{rgb:'1E3A5F'}},bottom:{style:'thin',color:{rgb:'1E3A5F'}},left:{style:'thin',color:{rgb:'1E3A5F'}},right:{style:'thin',color:{rgb:'1E3A5F'}}}};
-  ['A1','B1','C1','D1'].forEach(ref=>{if(ws[ref])ws[ref].s=estiloCab;});
+  ['A1','B1','C1','D1','E1'].forEach(ref=>{if(ws[ref])ws[ref].s=estiloCab;});
   for(let i=0;i<linhas.length-1;i++){
     const r=2+i,fundo=i%2?'EEF2F7':'FFFFFF';
-    ['A','B','C','D'].forEach(col=>{
+    ['A','B','C','D','E'].forEach(col=>{
       const ref=col+r;
       if(!ws[ref])ws[ref]={t:'s',v:''};
       ws[ref].s={font:{name:'Calibri',sz:11,bold:col==='A',color:{rgb:'1F2937'}},
@@ -6448,10 +6650,10 @@ function baixarProgramacaoDiaModelo(){
   const instrucoes=[
     ['Programação de Manutenção - Modelo'],
     [''],
-    ['Como usar: preencha uma linha por ordem na aba Programação, com Nº da Ordem, Atividade, HH e Técnico.'],
+    ['Como usar: preencha uma linha por ordem na aba Programação, com Nº da Ordem, Atividade, HH, Técnico e Tipo (Preventiva ou Corretiva). Este modelo é o das preventivas do ERP; as corretivas do dia vêm da aba Anotações do app, pelo botão Puxar das Anotações.'],
     ['Apague ou substitua as 3 linhas de exemplo antes de subir a planilha.'],
     ['HH em horas decimais: 2,5 = 2h30; 1 = 1h; 0,75 = 45min.'],
-    ['Não mude o nome das colunas. Depois de preencher, salve o arquivo e suba de volta em Subir Excel da programação: ordem, atividade, HH e técnico já entram preenchidos.'],
+    ['Não mude o nome das colunas. Depois de preencher, salve o arquivo e suba de volta em Subir Excel da programação: as linhas entram na tabela Preventivas (linha com Tipo Corretiva entra na tabela Corretivas), já com ordem, atividade, HH e técnico preenchidos.'],
     ['Se alguma linha ficar sem HH ou sem técnico, dá para completar depois na tela.']
   ];
   const wsInst=XLSX.utils.aoa_to_sheet(instrucoes);
@@ -6474,27 +6676,41 @@ function baixarProgramacaoDiaPDF(){
   const doc=new jsPDF({orientation:'portrait',unit:'mm',format:'a4'});
   doc.setProperties({title:dados.titulo,subject:'',author:'',keywords:'',creator:''});
   const marinho=[30,58,95];
+  const [prev,corr]=dados.secoes;
   doc.setFillColor(...marinho);doc.rect(0,0,210,28,'F');
   doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.setFontSize(15);
   doc.text(dados.titulo,14,13);
   doc.setFont('helvetica','normal');doc.setFontSize(10);doc.setTextColor(199,213,232);
-  doc.text(`${dados.linhas.length} ordem(ns) programada(s)  ·  HH total: ${dados.totalTexto}`,14,20.5);
-  doc.autoTable({startY:33,
-    head:[['Ordem','Atividade','HH','Técnico']],
-    body:[...dados.linhas.map(l=>[l.ordem,l.atividade,l.hh,l.tecnico]),
-      [{content:'Total',colSpan:2,styles:{fontStyle:'bold',fillColor:[219,229,241]}},
-       {content:dados.totalTexto,styles:{fontStyle:'bold',halign:'right',fillColor:[219,229,241]}},
-       {content:'',styles:{fillColor:[219,229,241]}}]],
-    theme:'grid',
-    styles:{font:'helvetica',fontSize:10,cellPadding:2.6,textColor:[31,41,55],lineColor:[201,210,222],valign:'middle'},
-    headStyles:{fillColor:marinho,textColor:255,fontStyle:'bold'},
-    alternateRowStyles:{fillColor:[238,242,247]},
-    columnStyles:{0:{cellWidth:30,fontStyle:'bold'},2:{cellWidth:18,halign:'right'},3:{cellWidth:46}},
-    margin:{left:14,right:14,top:33,bottom:16},
-    didDrawPage:(d)=>{
-      doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(120,130,145);
-      doc.text(`Página ${d.pageNumber}`,196,290,{align:'right'});
-    }});
+  doc.text(`${prev.linhas.length} preventiva(s)  ·  ${corr.linhas.length} corretiva(s)  ·  HH total: ${dados.totalTexto}`,14,20.5);
+  let y=33;
+  dados.secoes.forEach(secao=>{
+    if(y>245){doc.addPage();y=16;}
+    doc.setFont('helvetica','bold');doc.setFontSize(12);doc.setTextColor(30,58,95);
+    doc.text(secao.titulo,14,y);
+    const corpo=secao.linhas.length
+      ?secao.linhas.map(l=>[l.ordem,l.atividade,l.hh,l.tecnico])
+      :[[{content:`Nenhuma ${secao.tipo} programada.`,colSpan:4,styles:{textColor:[100,116,139]}}]];
+    doc.autoTable({startY:y+2.5,
+      head:[['Ordem','Atividade','HH','Técnico']],
+      body:[...corpo,
+        [{content:`Subtotal ${secao.titulo}`,colSpan:2,styles:{fontStyle:'bold',fillColor:[238,242,247]}},
+         {content:secao.subtotalTexto,styles:{fontStyle:'bold',halign:'right',fillColor:[238,242,247]}},
+         {content:'',styles:{fillColor:[238,242,247]}}]],
+      theme:'grid',
+      styles:{font:'helvetica',fontSize:10,cellPadding:2.6,textColor:[31,41,55],lineColor:[201,210,222],valign:'middle'},
+      headStyles:{fillColor:marinho,textColor:255,fontStyle:'bold'},
+      alternateRowStyles:{fillColor:[238,242,247]},
+      columnStyles:{0:{cellWidth:30,fontStyle:'bold'},2:{cellWidth:18,halign:'right'},3:{cellWidth:46}},
+      margin:{left:14,right:14,top:16,bottom:16},
+      didDrawPage:(d)=>{
+        doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(120,130,145);
+        doc.text(`Página ${d.pageNumber}`,196,290,{align:'right'});
+      }});
+    y=(doc.lastAutoTable?.finalY||y)+9;
+  });
+  if(y>282){doc.addPage();y=16;}
+  doc.setFont('helvetica','bold');doc.setFontSize(11.5);doc.setTextColor(30,58,95);
+  doc.text(`Total geral: ${dados.totalTexto} HH`,14,y);
   doc.save(`programacao-manutencao-${dados.dataISO}.pdf`);
 }
 
@@ -6742,7 +6958,7 @@ function restaurarBackupCompleto(event){
       const diasRestaurados=pdDiasSalvos();
       pdEstado=diasRestaurados.length
         ?{data:diasRestaurados[0].data,
-          linhas:diasRestaurados[0].linhas.map(l=>pdNovaLinha(l.ordem,l.atividade,l.hh,l.tecnico)),
+          linhas:diasRestaurados[0].linhas.map(l=>pdCopiarLinha(l)),
           atualizadaEm:diasRestaurados[0].atualizadaEm||''}
         :pdNormalizarEstado(null);
       pdUsuarioEstado=usuarioAtual;
