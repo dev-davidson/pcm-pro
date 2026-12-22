@@ -5411,9 +5411,10 @@ function pdLimparTabela(){
   salvarProgramacaoDia();
   renderizarProgramacaoDia();
 }
-// ---- Leitura do Excel/colado: SÓ ordem + atividade ----
-// Cabeçalhos comuns do sistema interno são reconhecidos sem acento/caixa;
-// HH e técnico da planilha são ignorados de propósito (preenchimento manual).
+// ---- Leitura do Excel/colado: ordem + atividade (+ HH/técnico) ----
+// Cabeçalhos comuns são reconhecidos sem acento/caixa, em qualquer posição.
+// HH e técnico vêm da planilha quando as colunas existem (digitar no Excel
+// e subir é mais rápido); sem essas colunas, ele completa aqui no app.
 function pdNormCabecalho(v){
   return normalizarTextoEq(String(v??'').replace(/[ºª°]/g,'o'))
     .replace(/[^a-z0-9]+/g,' ').trim();
@@ -5431,7 +5432,36 @@ function pdEhCabecalhoAtividade(v){
   return ['atividade','descricao','servico','tarefa','trabalho','escopo','descricao atividade',
     'descricao da atividade','descricao servico','descricao do servico','atividade programada',
     'servico programado'].includes(c)
-    ||/\b(atividade|descricao|servico)\b/.test(c)&&!/\bordem\b/.test(c);
+    ||/\b(atividade|descricao|servico)\b/.test(c)&&!/\b(ordem|hh|horas?|tecnico|responsavel|executante)\b/.test(c);
+}
+function pdEhCabecalhoHH(v){
+  const c=pdNormCabecalho(v);
+  return ['hh','h h','hora','horas','tempo','duracao','carga horaria',
+    'hh prevista','hh previsto','hh programada','hh programado',
+    'horas previstas','horas programadas','tempo previsto','tempo programado',
+    'hh da atividade','horas da atividade'].includes(c)
+    ||/^hh\b/.test(c)||/\b(horas?|tempo|duracao)\b/.test(c)&&/\b(previst|programad|atividade|servico)\w*/.test(c);
+}
+function pdEhCabecalhoTecnico(v){
+  const c=pdNormCabecalho(v);
+  return ['tecnico','tecnicos','responsavel','executante','executor','executores',
+    'nome tecnico','nome do tecnico','tecnico responsavel','responsavel tecnico',
+    'tecnico executante','nome responsavel','nome do responsavel'].includes(c)
+    ||/\b(tecnico|tecnicos|executante|executor|executores)\b/.test(c)
+    ||c==='responsavel'||/^responsavel\b/.test(c)&&!/\bordem\b/.test(c);
+}
+function pdCelulaHH(v){
+  if(v===null||v===undefined)return '';
+  if(v instanceof Date&&!Number.isNaN(v.getTime())){
+    // Célula de hora/duração do Excel (ex.: 2:30) chega como Date.
+    const horas=v.getHours()+v.getMinutes()/60+v.getSeconds()/3600;
+    return horas?pdHHTexto(horas):'';
+  }
+  if(typeof v==='number')return v?pdHHTexto(v):'';
+  const texto=String(v).trim();
+  if(!texto)return '';
+  const n=pdHHNumero(texto.replace(/\s*h\s*$/i,''));
+  return Number.isFinite(n)&&n>0?pdHHTexto(n):texto.toUpperCase();
 }
 function pdCelulaTexto(v){
   if(v===null||v===undefined)return '';
@@ -5444,15 +5474,21 @@ function pdExtrairLinhasMatriz(matriz){
     .map(l=>Array.isArray(l)?l:[l])
     .filter(l=>l.some(c=>String(c??'').trim()!==''));
   if(!linhas.length)return [];
-  let colOrdem=-1,colAtividade=-1,inicio=0;
+  let colOrdem=-1,colAtividade=-1,colHH=-1,colTecnico=-1,inicio=0;
   for(let i=0;i<Math.min(linhas.length,15);i++){
-    const cab=linhas[i].map(pdNormCabecalho);
-    const co=cab.findIndex((c,j)=>pdEhCabecalhoOrdem(linhas[i][j]));
-    const ca=cab.findIndex((c,j)=>j!==co&&pdEhCabecalhoAtividade(linhas[i][j]));
-    if(co>=0&&ca>=0){colOrdem=co;colAtividade=ca;inicio=i+1;break;}
+    const co=linhas[i].findIndex(c=>pdEhCabecalhoOrdem(c));
+    const ca=linhas[i].findIndex((c,j)=>j!==co&&pdEhCabecalhoAtividade(c));
+    if(co>=0&&ca>=0){
+      colOrdem=co;colAtividade=ca;inicio=i+1;
+      colHH=linhas[i].findIndex((c,j)=>j!==co&&j!==ca&&pdEhCabecalhoHH(c));
+      colTecnico=linhas[i].findIndex((c,j)=>j!==co&&j!==ca&&j!==colHH&&pdEhCabecalhoTecnico(c));
+      break;
+    }
   }
   if(colOrdem<0){
-    // Sem cabeçalho reconhecível: as duas primeiras colunas com dados.
+    // Sem cabeçalho reconhecível: ordem e atividade nas duas primeiras
+    // colunas com dados; a 3ª vira HH se os valores forem numéricos/de
+    // tempo (senão, técnico) e a 4ª, técnico — formato colado do Excel.
     const largura=Math.max(...linhas.map(l=>l.length));
     const contagens=Array.from({length:largura},(_,j)=>
       linhas.filter(l=>String(l[j]??'').trim()!=='').length);
@@ -5460,10 +5496,21 @@ function pdExtrairLinhasMatriz(matriz){
       .sort((a,b)=>a[1]-b[1]).map(([,j])=>j);
     if(cols.length<2)return [];
     [colOrdem,colAtividade]=cols;
+    if(cols.length>=3){
+      const valores=linhas.map(l=>l[cols[2]]).filter(v=>String(v??'').trim()!=='');
+      const numericos=valores.filter(v=>Number.isFinite(pdHHNumero(
+        typeof v==='number'?v:String(v).replace(/\s*h\s*$/i,'')))).length;
+      if(valores.length&&numericos>=Math.ceil(valores.length/2)){
+        colHH=cols[2];
+        if(cols.length>=4)colTecnico=cols[3];
+      }else colTecnico=cols[2];
+    }
   }
   return linhas.slice(inicio).map(l=>({
       ordem:pdCelulaTexto(l[colOrdem]),
-      atividade:pdCelulaTexto(l[colAtividade])
+      atividade:pdCelulaTexto(l[colAtividade]),
+      hh:colHH>=0?pdCelulaHH(l[colHH]):'',
+      tecnico:colTecnico>=0?pdCelulaTexto(l[colTecnico]):''
     }))
     .filter(l=>(l.ordem||l.atividade)
       &&!pdEhCabecalhoOrdem(l.ordem)
@@ -5482,12 +5529,13 @@ function pdExtrairLinhasColadas(texto){
 }
 function pdAplicarImportacao(novas,origem){
   if(!novas.length){
-    alert('Não achei número da ordem e atividade para importar. Confira se a planilha tem essas duas colunas (o HH e o técnico você preenche aqui).');
+    alert('Não achei número da ordem e atividade para importar. Confira se a planilha tem essas duas colunas (HH e técnico são opcionais: se vierem na planilha, entram junto; senão você preenche aqui).');
     return false;
   }
   const atuais=pdLinhasPreenchidas();
   if(atuais.length&&!confirm(`Substituir a tabela atual por ${novas.length} linha(s) de ${origem}?\n\nO HH e o técnico já preenchidos são mantidos nas ordens com o mesmo número.`))return false;
-  // HH/técnico já digitados acompanham a ordem de mesmo número.
+  // HH/técnico da planilha entram; célula vazia na planilha preserva o
+  // que já estava preenchido no app para a ordem de mesmo número.
   const fila=new Map();
   atuais.forEach(l=>{
     const chave=normalizarTextoEq(l.ordem);
@@ -5497,11 +5545,15 @@ function pdAplicarImportacao(novas,origem){
   pdEstadoAtual().linhas=novas.map(n=>{
     const anteriores=fila.get(normalizarTextoEq(n.ordem))||[];
     const anterior=anteriores.shift();
-    return pdNovaLinha(n.ordem,n.atividade,anterior?anterior.hh:'',anterior?anterior.tecnico:'');
+    return pdNovaLinha(n.ordem,n.atividade,
+      String(n.hh||'').trim()?n.hh:(anterior?anterior.hh:''),
+      String(n.tecnico||'').trim()?n.tecnico:(anterior?anterior.tecnico:''));
   });
   salvarProgramacaoDia();
   renderizarProgramacaoDia();
-  alert(`${novas.length} linha(s) importada(s) de ${origem}: só número da ordem e atividade. Agora preencha o HH e o técnico de cada linha.`);
+  const comHH=novas.filter(n=>String(n.hh||'').trim()).length;
+  const comTecnico=novas.filter(n=>String(n.tecnico||'').trim()).length;
+  alert(`${novas.length} linha(s) importada(s) de ${origem} (${comHH} com HH e ${comTecnico} com técnico da planilha). Confira e complete o que faltar na tabela.`);
   return true;
 }
 function pdImportarArquivo(event){
