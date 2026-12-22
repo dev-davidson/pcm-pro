@@ -539,6 +539,7 @@ carregarAnotacoes();
 iniciarRelogio();
 iniciarHeaderRelogio();
 if(typeof atualizarBackupUI==='function')atualizarBackupUI();
+if(typeof agendarAjusteTopbar==='function')agendarAjusteTopbar();
 }
 
 function sair() {
@@ -576,6 +577,7 @@ atualizarDashboard();
 carregarAnotacoes();
 iniciarRelogio();
 iniciarHeaderRelogio();
+if(typeof agendarAjusteTopbar==='function')agendarAjusteTopbar();
 }
 }
 
@@ -754,6 +756,109 @@ alert('Formulário limpo.');
 }
 
 // ==================== DASHBOARD ====================
+
+// ==================== BARRA SUPERIOR DO APP (topbar) ====================
+// Desenho de Davidson (22/12/2026): igual página web — menu lateral com as
+// telas e TODOS os botões da tela aberta na barra superior fixa do app
+// (junto de busca/período/usuário), não numa barra separada dentro da
+// página. Ao trocar de tela no menu, os botões da barra superior trocam
+// junto. Implementação: o nó da barra de ações da tela é MOVIDO (não
+// clonado) para a topbar e devolvido ao lugar de origem ao sair da tela —
+// ids e handlers continuam os mesmos, sem duplicar nada. O que não couber
+// na largura (tablet/celular) vai para o menu "Mais". Botão inseparável do
+// contexto (ícone da linha, Salvar/Cancelar do formulário, Adicionar/Puxar
+// nas tabelas, cards de Configurações) continua no próprio lugar.
+let topbarToolbarAtual=null;
+let topbarAncoraAtual=null;
+let topbarPaginaAtual='';
+
+function topbarRestaurarGrupos(toolbar){
+  if(!toolbar||!toolbar._topbarFilhos) return;
+  toolbar._topbarFilhos.forEach(filho=>toolbar.appendChild(filho));
+}
+function topbarFecharMais(){
+  const painel=document.getElementById('topbar-mais-painel');
+  const botao=document.getElementById('topbar-mais');
+  if(painel) painel.hidden=true;
+  if(botao) botao.setAttribute('aria-expanded','false');
+}
+function alternarTopbarMais(evento){
+  if(evento) evento.stopPropagation();
+  const painel=document.getElementById('topbar-mais-painel');
+  const botao=document.getElementById('topbar-mais');
+  if(!painel||!botao) return;
+  const abrir=painel.hidden;
+  painel.hidden=!abrir;
+  botao.setAttribute('aria-expanded',abrir?'true':'false');
+}
+function ajustarTopbarOverflow(){
+  const toolbar=topbarToolbarAtual;
+  const painel=document.getElementById('topbar-mais-painel');
+  const botaoMais=document.getElementById('topbar-mais');
+  if(!painel||!botaoMais) return;
+  topbarFecharMais();
+  if(!toolbar){ painel.replaceChildren(); botaoMais.hidden=true; return; }
+  // Volta tudo para a barra e mede de novo (troca de tela/redimensionar).
+  topbarRestaurarGrupos(toolbar);
+  painel.replaceChildren();
+  botaoMais.hidden=true;
+  if(!toolbar.clientWidth) return;
+  let guard=0;
+  while(toolbar.scrollWidth>toolbar.clientWidth+1 && toolbar.children.length>1 && guard++<30){
+    // Grupo do fim sai primeiro: os principais (começo) ficam visíveis.
+    painel.insertBefore(toolbar.lastElementChild,painel.firstChild);
+    botaoMais.hidden=false;
+  }
+}
+function atualizarTopbarAcoes(pageId){
+  const slot=document.getElementById('topbar-acoes');
+  if(!slot) return;
+  topbarFecharMais();
+  // Devolve a barra da tela anterior ao lugar de origem dela.
+  if(topbarToolbarAtual){
+    topbarRestaurarGrupos(topbarToolbarAtual);
+    const painel=document.getElementById('topbar-mais-painel');
+    if(painel) painel.replaceChildren();
+    topbarToolbarAtual.classList.remove('topbar-toolbar');
+    if(topbarAncoraAtual&&topbarAncoraAtual.parentNode){
+      topbarAncoraAtual.parentNode.insertBefore(topbarToolbarAtual,topbarAncoraAtual);
+      topbarAncoraAtual.remove();
+    }else{
+      topbarToolbarAtual.remove();
+    }
+    topbarToolbarAtual=null;
+    topbarAncoraAtual=null;
+  }
+  topbarPaginaAtual=pageId;
+  const titulo=document.getElementById('topbar-titulo');
+  const itemMenu=document.querySelector(`[data-page="${pageId}"] span`);
+  if(titulo) titulo.textContent=itemMenu?itemMenu.textContent.trim():'';
+  const pagina=document.getElementById(`page-${pageId}`);
+  const toolbar=pagina?pagina.querySelector('.app-toolbar,.pd-toolbar'):null;
+  const botaoMais=document.getElementById('topbar-mais');
+  if(botaoMais) botaoMais.hidden=true;
+  if(toolbar){
+    if(!toolbar._topbarFilhos) toolbar._topbarFilhos=Array.from(toolbar.children);
+    topbarAncoraAtual=document.createComment(`acoes-topbar-${pageId}`);
+    toolbar.parentNode.insertBefore(topbarAncoraAtual,toolbar);
+    toolbar.classList.add('topbar-toolbar');
+    slot.appendChild(toolbar);
+    topbarToolbarAtual=toolbar;
+  }
+  requestAnimationFrame(()=>ajustarTopbarOverflow());
+}
+document.addEventListener('click',(e)=>{
+  const painel=document.getElementById('topbar-mais-painel');
+  if(painel&&!painel.hidden&&!e.target.closest('#topbar-mais-painel,#topbar-mais')) topbarFecharMais();
+});
+document.addEventListener('keydown',(e)=>{ if(e.key==='Escape') topbarFecharMais(); });
+function agendarAjusteTopbar(){ requestAnimationFrame(()=>ajustarTopbarOverflow()); }
+let topbarResizeTimer=null;
+window.addEventListener('resize',()=>{
+  clearTimeout(topbarResizeTimer);
+  topbarResizeTimer=setTimeout(()=>ajustarTopbarOverflow(),120);
+});
+
 function alternarPagina(pageId) {
 document.querySelectorAll('.page').forEach(page => page.classList.remove('active'));
 document.getElementById(`page-${pageId}`).classList.add('active');
@@ -780,6 +885,7 @@ if (pageId === 'tecnicos') renderizarTecnicos();
 if (pageId === 'sobressalentes') renderizarSobressalentes();
 if (pageId === 'itens-sistema') renderizarItensSistema();
 if (pageId === 'analises') renderizarAnalises();
+atualizarTopbarAcoes(pageId);
 }
 
 function formatarHorasMinutos(minutos) {
@@ -1515,6 +1621,7 @@ timestamp: new Date().toISOString(), usuario: usuarioAtual
 
 salvarResultados(dadosHistorico);
 document.getElementById('gerar-pdf').style.display = 'block';
+if(typeof agendarAjusteTopbar==='function')agendarAjusteTopbar();
 }
 
 function exibirResultados(resultados) {
@@ -5180,6 +5287,7 @@ function imprimirProgramacao(){
 
 // ==================== INICIALIZAÇÃO ====================
 document.addEventListener('DOMContentLoaded', () => {
+atualizarTopbarAcoes(document.querySelector('.page.active')?.id.replace('page-','')||'dashboard');
 criarModalAlterar();
 verificarSessao();
 
