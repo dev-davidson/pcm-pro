@@ -19,7 +19,7 @@
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
-<link rel="stylesheet" href="style.css?v=20261221h">
+<link rel="stylesheet" href="style.css?v=20261221i">
 </head>
 <body>
 
@@ -534,7 +534,7 @@
             <div class="agenda-item">
                 <div class="agenda-hora">07:30–08:00</div>
                 <div class="agenda-titulo">Atualizar base</div>
-                <div class="agenda-desc">Conferir exportação TOTVS, datas, equipes, campos vazios e padronização dos dados</div>
+                <div class="agenda-desc">Conferir exportação do sistema externo, datas, equipes, campos vazios e padronização dos dados</div>
                 <div class="agenda-desc">Códigos ideais - 01, 02</div>
             </div>
 
@@ -694,7 +694,7 @@
             <div class="agenda-item">
                 <div class="agenda-hora">07:30–08:00</div>
                 <div class="agenda-titulo">Atualizar base</div>
-                <div class="agenda-desc">Conferir exportação do TOTVS, padronizar equipes, datas e validar a base.</div>
+                <div class="agenda-desc">Conferir exportação do sistema externo, padronizar equipes, datas e validar a base.</div>
                 <div class="agenda-desc">Códigos ideais - 01, 02</div>
             </div>
 
@@ -775,7 +775,7 @@
             <div class="agenda-item">
                 <div class="agenda-hora">07:30–08:00</div>
                 <div class="agenda-titulo">Atualizar base</div>
-                <div class="agenda-desc">Conferir exportação TOTVS, datas, equipes, HH e garantir que a base esteja limpa para planejamento</div>
+                <div class="agenda-desc">Conferir exportação do sistema externo, datas, equipes, HH e garantir que a base esteja limpa para planejamento</div>
                 <div class="agenda-desc">Códigos ideais - 01, 02</div>
             </div>
 
@@ -929,14 +929,14 @@
 <div id="page-codigos" class="page">
 <div class="documentacao-card">
 <h3><i class="fab fa-python"></i>Biblioteca Python PCM</h3>
-<p>Biblioteca de códigos para análise PCM, TOTVS, Backlog, MTBF, MTTR, Disponibilidade e Programação.</p>
+<p>Biblioteca de códigos para análise PCM, sistema externo, Backlog, MTBF, MTTR, Disponibilidade e Programação.</p>
 
 <!-- CARD 01 -->
 <div class="agenda-dia">
-<h5>01 - CONFERÊNCIA DA PLANILHA TOTVS</h5>
+<h5>01 - CONFERÊNCIA DA PLANILHA DO SISTEMA EXTERNO</h5>
 <div class="agenda-item">
 <div class="agenda-hora">Código 01</div>
-<div class="agenda-titulo">Abrir a planilha do TOTVS e conferir as colunas</div>
+<div class="agenda-titulo">Abrir a planilha do sistema externo e conferir as colunas</div>
 <div class="agenda-desc">Abre o arquivo Pasta2.xlsx e mostra todas as colunas exportadas.</div>
 <pre class="codigo-python">
 import pandas as pd
@@ -953,13 +953,13 @@ df = pd.read_excel(
 
 df.info()
 </pre>
-<div class="agenda-desc"><strong>Resultado:</strong>xxx OMs e xx colunas. ('Estab' até 'Ultimo Reporte'). Serve para conferir se a planilha exportada do TOTVS veio completa.</div>
+<div class="agenda-desc"><strong>Resultado:</strong>xxx OMs e xx colunas. (da primeira à última coluna). Serve para conferir se a planilha exportada do sistema externo veio completa.</div>
 </div>
 </div>
 <!-- ----------------------------------------------------------------------------- -->
 <!-- CARD 02 -->
 <div class="agenda-dia">
-<h5>02 - Conferência da Planilha do TOTVS</h5>
+<h5>02 - Conferência da Planilha do Sistema Externo</h5>
 <div class="agenda-item">
 <div class="agenda-hora">Código 02</div>
 <div class="agenda-titulo">Corrigir nomes de equipe e datas antes de calcular</div>
@@ -986,7 +986,7 @@ print(df[["O.M", "Equipe", "Dt Manut.", "Primeiro Reporte"]].head())
 </div>
 <!-- CARD 03 -->
 <div class="agenda-dia">
-<h5>03 - Conferência da Planilha do TOTVS</h5>
+<h5>03 - Conferência da Planilha do Sistema Externo</h5>
 <div class="agenda-item">
 <div class="agenda-hora">Código 03</div>
 <div class="agenda-titulo">Contar total de OMs abertas e encerradas</div>
@@ -1010,7 +1010,7 @@ print((df["Status O.M"].value_counts(normalize=True) * 100).round(2))
 <!-- ----------------------------------------------------------------------------- -->
 <!-- CARD 04 -->
 <div class="agenda-dia">
-<h5>04 - CONFERÊNCIA DA PLANILHA TOTVS</h5>
+<h5>04 - CONFERÊNCIA DA PLANILHA DO SISTEMA EXTERNO</h5>
 <div class="agenda-item">
 <div class="agenda-hora">Código 04</div>
 <div class="agenda-titulo">Achar OMs fechadas sem horas apontadas (HH = 0)</div>
@@ -1036,7 +1036,7 @@ print(sem_hh_real.to_string(index=False))
 <!-- ----------------------------------------------------------------------------- -->
 <!-- CARD 05 -->
 <div class="agenda-dia">
-<h5>05 - CONFERÊNCIA DA PLANILHA TOTVS</h5>
+<h5>05 - CONFERÊNCIA DA PLANILHA DO SISTEMA EXTERNO</h5>
 <div class="agenda-item">
 <div class="agenda-hora">Código 05</div>
 <div class="agenda-titulo">Contar quantos dias tiveram manutenção no mês.</div>
@@ -1079,7 +1079,7 @@ resultado = filtro[["O.M", "Desc. Manutenção", "Desc. Tipo Manut.", "HXH Total
 
 print(resultado.to_string(index=False))
 </pre>
-<div class="agenda-desc"><strong>Resultado:</strong>14 OMs (ex.: O.M 555027, 555067, 555097...). Puxa rápido o histórico de qualquer equipamento da laminação.</div>
+<div class="agenda-desc"><strong>Resultado:</strong>14 OMs (ex.: ordens 123456, 123457, 123458...). Puxa rápido o histórico de qualquer equipamento da planta.</div>
 </div>
 </div>
 <!-- ----------------------------------------------------------------------------- -->
@@ -1444,7 +1444,7 @@ print(resultado.to_string(index=False))
 <div class="agenda-item">
 <div class="agenda-hora">Código 20</div>
 <div class="agenda-titulo">Analisar horas e desvios por Plano de Manutenção</div>
-<div class="agenda-desc">Agrupa quantidade de OMs, HH Previsto, HH Real e desvio por código de plano (ex.: MMLI, LIMP087).</div>
+<div class="agenda-desc">Agrupa quantidade de OMs, HH Previsto, HH Real e desvio por código de plano (ex.: código de corretiva, PM-002).</div>
 <pre class="codigo-python">
 import pandas as pd
 import sys
@@ -1464,7 +1464,7 @@ resumo_plano["Desvio"] = resumo_plano["HH_Real"] - resumo_plano["HH_Prev"]
 print("\n=== RESUMO DE HH POR PLANO ===")
 print(resumo_plano.head(15).to_string())
 </pre>
-<div class="agenda-desc"><strong>Resultado:</strong> MMLI lidera com 134 OMs, seguido pelos planos LIMP. Mostra quais planos precisam de revisão de tempo.</div>
+<div class="agenda-desc"><strong>Resultado:</strong> O código de corretiva lidera em OMs, seguido pelos planos preventivos. Mostra quais planos precisam de revisão de tempo.</div>
 </div>
 </div>
 <!-- ----------------------------------------------------------------------------- -->
@@ -1638,11 +1638,11 @@ falhas = df[df["Desc. Tipo Manut."].str.contains("CORRET", case=False, na=False)
 mtbf_geral = horas_operacao / len(falhas)
 print(f"Falhas (Corretivas): {len(falhas)} | MTBF Geral: {fmt_h_min(mtbf_geral)}")
 
-falhas_eq = falhas[falhas["Desc. Manutenção"].str.contains("BASCULANTE", case=False, na=False)]
+falhas_eq = falhas[falhas["Desc. Manutenção"].str.contains("EQUIPAMENTO-X", case=False, na=False)]
 if len(falhas_eq) &gt; 0:
-    print(f"MTBF BASCULANTE: {fmt_h_min(horas_operacao / len(falhas_eq))}")
+    print(f"MTBF EQUIPAMENTO-X: {fmt_h_min(horas_operacao / len(falhas_eq))}")
 </pre>
-<div class="agenda-desc"><strong>Resultado:</strong> Permite acompanhar a confiabilidade dos equipamentos da laminação (troque 'BASCULANTE' pelo equipamento desejado).</div>
+<div class="agenda-desc"><strong>Resultado:</strong> Permite acompanhar a confiabilidade dos equipamentos da planta (troque 'EQUIPAMENTO-X' pelo equipamento desejado).</div>
 </div>
 </div>
 <!-- ----------------------------------------------------------------------------- -->
@@ -1857,7 +1857,7 @@ plt.xticks(rotation=45)
 plt.tight_layout()
 plt.show()
 </pre>
-<div class="agenda-desc"><strong>Resultado:</strong> Visualiza a concentração de horas no dia da parada da laminação e ajuda a nivelar a programação.</div>
+<div class="agenda-desc"><strong>Resultado:</strong> Visualiza a concentração de horas no dia da parada da planta e ajuda a nivelar a programação.</div>
 </div>
 </div>
 <!-- ----------------------------------------------------------------------------- -->
@@ -2018,7 +2018,7 @@ plt.show()
 <p class="mapa52-sub">Cole coluna por coluna, de qualquer planilha, e gere o mapa do ano em PDF.</p>
 <h4>Cole cada coluna no seu campo</h4>
 <div class="mapa52-cols">
-<div class="mapa52-col"><label>Manutenção</label><textarea id="mapa52-manutencao" rows="8" placeholder="LIMI001&#10;LIMP001"></textarea><small id="mapa52-count-manutencao"></small></div>
+<div class="mapa52-col"><label>Manutenção</label><textarea id="mapa52-manutencao" rows="8" placeholder="INS-001&#10;PM-001"></textarea><small id="mapa52-count-manutencao"></small></div>
 <div class="mapa52-col"><label>Equipamento</label><textarea id="mapa52-equipamento" rows="8" placeholder="BBA019LI"></textarea><small id="mapa52-count-equipamento"></small></div>
 <div class="mapa52-col mapa52-col-desc"><label>Descrição do plano</label><textarea id="mapa52-descricao" rows="8" placeholder="INSPEÇÃO..."></textarea><small id="mapa52-count-descricao"></small></div>
 <div class="mapa52-col mapa52-col-ft"><label>FT</label><textarea id="mapa52-ft" rows="8" placeholder="7&#10;22"></textarea><small id="mapa52-count-ft"></small></div>
@@ -2032,7 +2032,7 @@ plt.show()
 <h4>Alinhar datas</h4>
 <p class="mapa52-hint">Cole o Plano e a Data, na ordem que estiverem. Se você digitar a data da última manutenção manualmente na coluna principal, não precisa preencher esta parte. O app pega a data mais recente de cada plano e preenche a coluna Data da última manutenção na ordem da sua lista.</p>
 <div class="mapa52-cols">
-<div class="mapa52-col"><label>Plano</label><textarea id="mapa52-alinha-plano" rows="6" placeholder="LIMP001&#10;LIMI001"></textarea><small id="mapa52-count-alinha-plano"></small></div>
+<div class="mapa52-col"><label>Plano</label><textarea id="mapa52-alinha-plano" rows="6" placeholder="PM-001&#10;INS-001"></textarea><small id="mapa52-count-alinha-plano"></small></div>
 <div class="mapa52-col"><label>Data</label><textarea id="mapa52-alinha-data" rows="6" placeholder="15/12/2026"></textarea><small id="mapa52-count-alinha-data"></small></div>
 </div>
 <div class="mapa52-actions" style="margin-top:14px">
@@ -2583,8 +2583,8 @@ print(&#x27;CONTEM: Dashboard gerencial com KPIs de manutenção, gráficos anal
 </article><article class="doc-tela" id="doc-ordens">
 <h4>Ordens de Manutenção</h4>
 <p class="doc-serve"><strong>Para que serve:</strong> Criar, acompanhar, visualizar, baixar e concluir as ordens de manutenção (OM).</p>
-<h5>Como usar</h5><ol><li>Clique em Nova ordem. O número interno OM-ano-0001 é gerado sozinho; se a ordem veio de outro sistema (ex.: TOTVS), preencha também o Número externo — ele aparece na lista e na folha impressa, e a busca encontra a ordem pelos dois números. Sem sistema nenhum, deixe o externo vazio.</li><li>Preencha data de abertura, equipamento/TAG, setor, tipo, plano (MMLI identifica corretiva; preventiva leva o código do plano, ex.: LIMP067 — ordem gerada do plano já vem preenchida e o campo sugere MMLI e os códigos cadastrados), prioridade, solicitante, responsável (nome e chapa em campos separados; escolher do cadastro preenche o outro), status, data prevista, HH prevista (tempo do serviço), quantidade de técnicos e descrição do serviço. A tela mostra a HH total: HH prevista × técnicos (ex.: 2,5h × 2 técnicos = 5,0 HH). Falha/necessidade e materiais/recursos ajudam a preparar o serviço.</li><li>Salve. O campo Plano aparece na lista (junto do tipo), na visualização rápida, na Programação e na folha/PDF (seção 01 · Identificação), para saber pela ordem se é corretiva (MMLI) ou preventiva (código do plano). Busque por OM, número externo (TOTVS), plano, equipamento ou descrição e filtre por status, tipo, equipe e vencimento (só vencidas/sem vencidas). Ordem aberta com data prevista anterior a hoje é vencida: aparece no alerta fixo no topo desta página (total por equipe, mais antigas com interno, externo TOTVS e dias de atraso; Ver vencidas filtra a lista), no contador vermelho do menu e com os dias de atraso na lista. Clique numa ordem vencida do alerta para abrir a visualização rápida em janela suspensa, com botões Visualizar folha e Baixar ordem (PDF) para colocar na programação; os ícones de folha e download na própria linha da vencida fazem o mesmo direto. Backlog vencido que não dá para fazer hoje: clique em Remarcar vencidas no alerta (ou no ícone de calendário na linha da ordem/visualização rápida), marque as ordens, escolha a nova data prevista (digite só os números: 05012027 vira 05/01/2027) e confirme — o app mostra quantas serão remarcadas e para quando. A ordem continua aberta no backlog como Programada, sai das vencidas se a nova data for de hoje em diante e passa a aparecer no mês da nova data; a data anterior e o motivo ficam no histórico de remarcações da ordem. Ordem de plano remarcada continua ligada ao plano (sem gerar duplicada) e a tela de Planos mostra a nova data. O botão Ocultar vencidas esconde o alerta neste aparelho e Mostrar vencidas traz de volta; por padrão ele fica sempre visível. A lista mostra a equipe (Mecânica azul, Elétrica laranja) e a HH total; os cards trazem a quebra por equipe.</li><li>No ícone de olho da linha, abra a visualização rápida em janela suspensa com X para fechar (também fecha clicando fora ou com Esc), sem perder a posição da lista; os botões Visualizar folha e Baixar ordem (PDF) da janela abrem/baixam a folha da OM e o botão Editar abre o formulário. Editar e Nova ordem abrem em janela suspensa na frente da lista (X, clique fora ou Esc fecham, rolagem interna) e, ao fechar/salvar, você volta à mesma posição da lista. No ícone de folha, visualize a folha da OM na tela; no download, baixe a ordem em PDF com anexos; no de excluir, apague a ordem.</li><li>Marque o checklist da ordem tarefa por tarefa, conforme for executando: a barra mostra o progresso (ex.: 3 de 7). Marcar numa ordem já salva grava na hora. Ordem gerada de plano já nasce com as tarefas do plano; em ordem manual, adicione/remova tarefas no formulário.</li><li>Itens do sistema vinculados: digite/busque o código do item, informe a quantidade e escolha Requisição de estoque (baixa o sobressalente ao concluir) ou Pedido de compra (não baixa; item sem estoque, ex.: redutor). Na ordem saem só código e descrição da peça (com tipo e quantidade); a narrativa fica guardada no item para a compra e só aparece no app ao clicar no item (olho/“Ver narrativa”). Em ordem já salva, vincular/remover grava na hora.</li><li>Anexos da ordem — fotos e desenhos: no formulário, use Foto (câmera ou galeria), Desenho (imagem ou PDF) ou Arquivo. Imagem é reduzida ao anexar; PDF/arquivo até 2 MB, com aviso se passar. Cada anexo tem legenda editável, miniatura, Abrir em tela cheia e Excluir anexo. Em ordem já salva grava na hora e chama o aviso de backup; a lista mostra 📎 quantos anexos a ordem tem.</li><li>Na conclusão, transcreva o apontamento do técnico: atividade/observação, nome, chapa/matrícula, data e hora de início e término e serviço executado/pendências. Ao preencher início e término, a HH realizada calcula sozinha pelo tempo gasto (abaixo de 60 em minutos, de 60 em diante em horas:minutos) e aparece junto ao campo; dá para ajustar na mão depois, e o ajuste fica até mudar início/término de novo. Término antes do início avisa e não altera a HH. Abaixo do término, o fechamento do dia mostra quanto o técnico já tem apontado e quanto falta para fechar as 10 horas trabalhadas; o mesmo técnico não pode ser apontado em horário sobreposto em outra ordem (o app avisa qual ordem/horário conflita e bloqueia salvar) e passar de 10h no dia avisa. Concluída é o apontamento do técnico feito; Encerrada é a ordem finalizada, fora das abertas/backlog/vencidas. Os cards Concluídas e Encerradas são separados, cada um batendo com o filtro do seu status; o filtro também tem a opção agrupada Concluídas/Encerradas. Ao marcar Confirmo a execução desta ordem, o status muda sozinho para Encerrada; desmarcar volta ao status anterior. Salve.</li><li>Exportar CSV baixa as ordens.</li></ol>
-<h5>Regras importantes</h5><ul><li>Plano da ordem: MMLI = corretiva; código do plano (ex.: LIMP067) = preventiva. Escolher MMLI muda o tipo para Corretiva e escolher código de plano cadastrado muda para Preventiva; ordem antiga sem o campo mostra o código do plano ligado quando houver, ou — sem inventar. O Plano vai na planilha de importação/exportação (coluna Plano na aba Ordens), no CSV e no backup completo.</li><li>Tipos: Corretiva, Preventiva, Preditiva, Inspeção, Melhoria e Lubrificação. Status: Aberta, Planejada, Programada, Em execução, Concluída, Encerrada e Cancelada.</li><li>Para Concluída/Encerrada é obrigatório: nome do técnico, chapa, início, término e HH realizada maior que zero. Término antes do início é bloqueado. Confirmar a execução força Encerrada. Apontamento do mesmo técnico em horário sobreposto (mesma ou outra ordem) é bloqueado com aviso da ordem/horário em conflito; o fechamento do dia soma os apontamentos do técnico e mostra quanto falta para as 10 horas, avisando se passar.</li><li>Data prevista anterior à abertura é bloqueada, exceto em ordem gerada de plano vencido, que mantém a data original.</li><li>HH prevista e realizada são digitadas em horas decimais (ex.: 2,5 = duas horas e meia). A HH prevista é o tempo do serviço; a HH total é esse tempo × quantidade de técnicos da ordem (padrão 1; ordem antiga vale 1). Cards, Programação, CSV e folha impressa usam a HH total. Ordem de plano nasce com a equipe do plano e 1 técnico, editável.</li><li>Checklist: cada tarefa tem caixa para marcar, com quem marcou e quando; a lista de Ordens mostra ☑ feitas/total com barrinha. Concluir com checklist incompleto avisa quantas faltam e pede confirmação — não bloqueia (emergência existe), mas fica registrado na ordem quantas de quantas foram marcadas. A assinatura do executante preenche sozinha com chapa - nome (nesta sequência) + caixa de confirmação no app. Na folha/PDF ninguém sai duplicado: responsável só pelo nome na identificação, nome/chapa uma vez na tabela manual (assinatura é só a linha da rubrica) e nos campos do encerramento, e no rodapé só a assinatura do técnico, com o nome dele impresso abaixo da linha. Anexos ficam dentro da ordem neste aparelho e entram no backup completo/restauração; por isso imagem é reduzida ao anexar e PDF/arquivo acima de 2 MB é recusado. Anexos não vão no CSV nem na planilha.</li><li>A folha da ordem abre em janela suspensa dentro do app (ícone de folha, com X para fechar e botão Baixar ordem) e o PDF baixado é compacto, como a folha de impressão anterior: 1 página A4 com identificação, escopo, checklist com ☑/☐, tabela para apontamento manual do técnico com assinatura, encerramento transcrito pelo PCM e a assinatura do técnico. Página de anexos só se houver anexos: quadro "Anexos desta ordem: N" na folha e página seguinte com as imagens embutidas e legenda; PDF anexo é listado pelo nome (páginas do PDF não são embutidas — abra no app). Se uma imagem falhar ao embutir, sai quadro vermelho e o app avisa.</li></ul>
+<h5>Como usar</h5><ol><li>Clique em Nova ordem. O número interno OM-ano-0001 é gerado sozinho; se a ordem veio de outro sistema, preencha também o Número externo — ele aparece na lista e na folha impressa, e a busca encontra a ordem pelos dois números. Sem sistema nenhum, deixe o externo vazio.</li><li>Preencha data de abertura, equipamento/TAG, setor, tipo, plano (o código de corretiva configurado em Configurações identifica corretiva; preventiva leva o código do plano, ex.: PM-001 — ordem gerada do plano já vem preenchida e o campo sugere o código de corretiva e os códigos cadastrados), prioridade, solicitante, responsável (nome e chapa em campos separados; escolher do cadastro preenche o outro), status, data prevista, HH prevista (tempo do serviço), quantidade de técnicos e descrição do serviço. A tela mostra a HH total: HH prevista × técnicos (ex.: 2,5h × 2 técnicos = 5,0 HH). Falha/necessidade e materiais/recursos ajudam a preparar o serviço.</li><li>Salve. O campo Plano aparece na lista (junto do tipo), na visualização rápida, na Programação e na folha/PDF (seção 01 · Identificação), para saber pela ordem se é corretiva (código de corretiva) ou preventiva (código do plano). Busque por OM, número externo, plano, equipamento ou descrição e filtre por status, tipo, equipe e vencimento (só vencidas/sem vencidas). Ordem aberta com data prevista anterior a hoje é vencida: aparece no alerta fixo no topo desta página (total por equipe, mais antigas com interno, externo e dias de atraso; Ver vencidas filtra a lista), no contador vermelho do menu e com os dias de atraso na lista. Clique numa ordem vencida do alerta para abrir a visualização rápida em janela suspensa, com botões Visualizar folha e Baixar ordem (PDF) para colocar na programação; os ícones de folha e download na própria linha da vencida fazem o mesmo direto. Backlog vencido que não dá para fazer hoje: clique em Remarcar vencidas no alerta (ou no ícone de calendário na linha da ordem/visualização rápida), marque as ordens, escolha a nova data prevista (digite só os números: 05012027 vira 05/01/2027) e confirme — o app mostra quantas serão remarcadas e para quando. A ordem continua aberta no backlog como Programada, sai das vencidas se a nova data for de hoje em diante e passa a aparecer no mês da nova data; a data anterior e o motivo ficam no histórico de remarcações da ordem. Ordem de plano remarcada continua ligada ao plano (sem gerar duplicada) e a tela de Planos mostra a nova data. O botão Ocultar vencidas esconde o alerta neste aparelho e Mostrar vencidas traz de volta; por padrão ele fica sempre visível. A lista mostra a equipe (Mecânica azul, Elétrica laranja) e a HH total; os cards trazem a quebra por equipe.</li><li>No ícone de olho da linha, abra a visualização rápida em janela suspensa com X para fechar (também fecha clicando fora ou com Esc), sem perder a posição da lista; os botões Visualizar folha e Baixar ordem (PDF) da janela abrem/baixam a folha da OM e o botão Editar abre o formulário. Editar e Nova ordem abrem em janela suspensa na frente da lista (X, clique fora ou Esc fecham, rolagem interna) e, ao fechar/salvar, você volta à mesma posição da lista. No ícone de folha, visualize a folha da OM na tela; no download, baixe a ordem em PDF com anexos; no de excluir, apague a ordem.</li><li>Marque o checklist da ordem tarefa por tarefa, conforme for executando: a barra mostra o progresso (ex.: 3 de 7). Marcar numa ordem já salva grava na hora. Ordem gerada de plano já nasce com as tarefas do plano; em ordem manual, adicione/remova tarefas no formulário.</li><li>Itens do sistema vinculados: digite/busque o código do item, informe a quantidade e escolha Requisição de estoque (baixa o sobressalente ao concluir) ou Pedido de compra (não baixa; item sem estoque, ex.: redutor). Na ordem saem só código e descrição da peça (com tipo e quantidade); a narrativa fica guardada no item para a compra e só aparece no app ao clicar no item (olho/“Ver narrativa”). Em ordem já salva, vincular/remover grava na hora.</li><li>Anexos da ordem — fotos e desenhos: no formulário, use Foto (câmera ou galeria), Desenho (imagem ou PDF) ou Arquivo. Imagem é reduzida ao anexar; PDF/arquivo até 2 MB, com aviso se passar. Cada anexo tem legenda editável, miniatura, Abrir em tela cheia e Excluir anexo. Em ordem já salva grava na hora e chama o aviso de backup; a lista mostra 📎 quantos anexos a ordem tem.</li><li>Na conclusão, transcreva o apontamento do técnico: atividade/observação, nome, chapa/matrícula, data e hora de início e término e serviço executado/pendências. Ao preencher início e término, a HH realizada calcula sozinha pelo tempo gasto (abaixo de 60 em minutos, de 60 em diante em horas:minutos) e aparece junto ao campo; dá para ajustar na mão depois, e o ajuste fica até mudar início/término de novo. Término antes do início avisa e não altera a HH. Abaixo do término, o fechamento do dia mostra quanto o técnico já tem apontado e quanto falta para fechar as 10 horas trabalhadas; o mesmo técnico não pode ser apontado em horário sobreposto em outra ordem (o app avisa qual ordem/horário conflita e bloqueia salvar) e passar de 10h no dia avisa. Concluída é o apontamento do técnico feito; Encerrada é a ordem finalizada, fora das abertas/backlog/vencidas. Os cards Concluídas e Encerradas são separados, cada um batendo com o filtro do seu status; o filtro também tem a opção agrupada Concluídas/Encerradas. Ao marcar Confirmo a execução desta ordem, o status muda sozinho para Encerrada; desmarcar volta ao status anterior. Salve.</li><li>Exportar CSV baixa as ordens.</li></ol>
+<h5>Regras importantes</h5><ul><li>Plano da ordem: código de corretiva configurável em Configurações (padrão genérico CORR; defina o código da sua empresa só no aparelho) = corretiva; código do plano (ex.: PM-001) = preventiva. Escolher o código de corretiva muda o tipo para Corretiva e escolher código de plano cadastrado muda para Preventiva; ordem antiga mantém o plano já gravado e, sem o campo, mostra o código do plano ligado quando houver, ou — sem inventar. O Plano vai na planilha de importação/exportação (coluna Plano na aba Ordens), no CSV e no backup completo.</li><li>Tipos: Corretiva, Preventiva, Preditiva, Inspeção, Melhoria e Lubrificação. Status: Aberta, Planejada, Programada, Em execução, Concluída, Encerrada e Cancelada.</li><li>Para Concluída/Encerrada é obrigatório: nome do técnico, chapa, início, término e HH realizada maior que zero. Término antes do início é bloqueado. Confirmar a execução força Encerrada. Apontamento do mesmo técnico em horário sobreposto (mesma ou outra ordem) é bloqueado com aviso da ordem/horário em conflito; o fechamento do dia soma os apontamentos do técnico e mostra quanto falta para as 10 horas, avisando se passar.</li><li>Data prevista anterior à abertura é bloqueada, exceto em ordem gerada de plano vencido, que mantém a data original.</li><li>HH prevista e realizada são digitadas em horas decimais (ex.: 2,5 = duas horas e meia). A HH prevista é o tempo do serviço; a HH total é esse tempo × quantidade de técnicos da ordem (padrão 1; ordem antiga vale 1). Cards, Programação, CSV e folha impressa usam a HH total. Ordem de plano nasce com a equipe do plano e 1 técnico, editável.</li><li>Checklist: cada tarefa tem caixa para marcar, com quem marcou e quando; a lista de Ordens mostra ☑ feitas/total com barrinha. Concluir com checklist incompleto avisa quantas faltam e pede confirmação — não bloqueia (emergência existe), mas fica registrado na ordem quantas de quantas foram marcadas. A assinatura do executante preenche sozinha com chapa - nome (nesta sequência) + caixa de confirmação no app. Na folha/PDF ninguém sai duplicado: responsável só pelo nome na identificação, nome/chapa uma vez na tabela manual (assinatura é só a linha da rubrica) e nos campos do encerramento, e no rodapé só a assinatura do técnico, com o nome dele impresso abaixo da linha. Anexos ficam dentro da ordem neste aparelho e entram no backup completo/restauração; por isso imagem é reduzida ao anexar e PDF/arquivo acima de 2 MB é recusado. Anexos não vão no CSV nem na planilha.</li><li>A folha da ordem abre em janela suspensa dentro do app (ícone de folha, com X para fechar e botão Baixar ordem) e o PDF baixado é compacto, como a folha de impressão anterior: 1 página A4 com identificação, escopo, checklist com ☑/☐, tabela para apontamento manual do técnico com assinatura, encerramento transcrito pelo PCM e a assinatura do técnico. Página de anexos só se houver anexos: quadro "Anexos desta ordem: N" na folha e página seguinte com as imagens embutidas e legenda; PDF anexo é listado pelo nome (páginas do PDF não são embutidas — abra no app). Se uma imagem falhar ao embutir, sai quadro vermelho e o app avisa.</li></ul>
 <h5>Cuidados</h5><ul><li>Excluir ordem não tem volta pelo app; só o backup restaura.</li><li>Inclua a tag no campo Equipamento / TAG para a ordem aparecer na ficha do equipamento e para a Programação reconhecer a equipe pelo responsável.</li></ul>
 </article><article class="doc-tela" id="doc-programacao">
 <h4>Programação Semanal</h4>
@@ -2607,14 +2607,14 @@ print(&#x27;CONTEM: Dashboard gerencial com KPIs de manutenção, gráficos anal
 </article><article class="doc-tela" id="doc-analises">
 <h4>Análises PCM</h4>
 <p class="doc-serve"><strong>Para que serve:</strong> Registrar as tratativas do PCM — 5 Porquês, Espinha de Peixe (Ishikawa), 5W2H e PDCA — e baixar cada uma em Word editável para enviar ao gestor revisar.</p>
-<h5>Como usar</h5><ol><li>Clique em 5 Porquês, Espinha de Peixe, 5W2H ou PDCA.</li><li>Preencha título, equipamento/TAG, ordem ligada (escolha uma ordem existente, com número interno e externo TOTVS, ou digite o número), data (digite só os números: 20122026 vira 20/12/2026), responsável e status.</li><li>5 Porquês: descrição detalhada da ocorrência, fato, porquê 1 a 5 em cadeia, causa raiz (o app sugere o último porquê), componente que falhou, causa da lista, corretivas (várias, com responsável e data) e preventivas (várias, com responsável e prazo).</li><li>Espinha de Peixe: problema e causas nos 6M — Máquina, Método, Material, Mão de obra, Meio ambiente e Medição.</li><li>5W2H: uma ou várias ações com o quê, por quê, onde, quando, quem, como e quanto custa. PDCA: planejar, executar, verificar e agir.</li><li>Salve. No olho da linha, abra a visualização rápida em janela suspensa com X para fechar (também fecha clicando fora ou com Esc), sem perder a posição da lista; o botão Editar da janela abre o formulário. No ícone do Word, baixe a análise editável; Baixar todas gera um arquivo por análise.</li></ol>
+<h5>Como usar</h5><ol><li>Clique em 5 Porquês, Espinha de Peixe, 5W2H ou PDCA.</li><li>Preencha título, equipamento/TAG, ordem ligada (escolha uma ordem existente, com número interno e externo, ou digite o número), data (digite só os números: 20122026 vira 20/12/2026), responsável e status.</li><li>5 Porquês: descrição detalhada da ocorrência, fato, porquê 1 a 5 em cadeia, causa raiz (o app sugere o último porquê), componente que falhou, causa da lista, corretivas (várias, com responsável e data) e preventivas (várias, com responsável e prazo).</li><li>Espinha de Peixe: problema e causas nos 6M — Máquina, Método, Material, Mão de obra, Meio ambiente e Medição.</li><li>5W2H: uma ou várias ações com o quê, por quê, onde, quando, quem, como e quanto custa. PDCA: planejar, executar, verificar e agir.</li><li>Salve. No olho da linha, abra a visualização rápida em janela suspensa com X para fechar (também fecha clicando fora ou com Esc), sem perder a posição da lista; o botão Editar da janela abre o formulário. No ícone do Word, baixe a análise editável; Baixar todas gera um arquivo por análise.</li></ol>
 <h5>Regras importantes</h5><ul><li>Status: Aberta, Em revisão ou Concluída.</li><li>O ranking da tela mostra causas, componentes e equipamentos mais repetidos nas análises.</li><li>As análises entram no backup completo e voltam na restauração.</li></ul>
 <h5>Cuidados</h5><ul><li>O Word baixado é uma cópia para revisão: alterações feitas nele pelo gestor não voltam sozinhas para o app; ajuste no app depois da revisão.</li></ul>
 </article><article class="doc-tela" id="doc-mapa52">
 <h4>Mapa de 52 Semanas</h4>
 <p class="doc-serve"><strong>Para que serve:</strong> Mostrar o ano inteiro das preventivas, semana a semana, e gerar o PDF por equipe.</p>
 <h5>Como usar</h5><ol><li>Cole coluna por coluna, uma linha por plano: Manutenção, Equipamento, Descrição do plano, FT, Equipe e Data da última manutenção.</li><li>Confira se todas as colunas têm o mesmo número de linhas; o app avisa qual ficou diferente.</li><li>Se as datas estiverem em outra planilha, use Alinhar datas: cole Plano e Data na ordem que estiverem e clique em Alinhar datas.</li><li>Digite o ano do mapa, escolha a equipe da prévia (Mecânica, Elétrica ou Todas) e clique em Gerar mapa.</li><li>Baixe PDF Mecânica ou PDF Elétrica. Limpar apaga as colunas principais.</li></ol>
-<h5>Regras importantes</h5><ul><li>Quem manda na periodicidade é o FT, em dias: o cálculo é data da última manutenção + FT, repetindo até cobrir o ano. LIMI é inspeção e LIMP é preventiva.</li><li>Mecânica é azul e Elétrica é laranja, na prévia e nos PDFs; cada PDF explica a cor da equipe.</li><li>No alinhamento, o app pega a data mais recente de cada plano e preenche a coluna de datas na ordem da lista principal, avisando os planos sem data. Data digitada manualmente na coluna principal dispensa o alinhamento.</li><li>Plano sem data ou sem FT não trava a geração: ele fica fora do mapa e é listado no aviso.</li><li>As colunas coladas ficam salvas neste navegador e entram no backup completo.</li></ul>
+<h5>Regras importantes</h5><ul><li>Quem manda na periodicidade é o FT, em dias: o cálculo é data da última manutenção + FT, repetindo até cobrir o ano. Use os códigos de plano do seu cadastro (ex.: PM-001 para preventiva, INS-001 para inspeção).</li><li>Mecânica é azul e Elétrica é laranja, na prévia e nos PDFs; cada PDF explica a cor da equipe.</li><li>No alinhamento, o app pega a data mais recente de cada plano e preenche a coluna de datas na ordem da lista principal, avisando os planos sem data. Data digitada manualmente na coluna principal dispensa o alinhamento.</li><li>Plano sem data ou sem FT não trava a geração: ele fica fora do mapa e é listado no aviso.</li><li>As colunas coladas ficam salvas neste navegador e entram no backup completo.</li></ul>
 <h5>Cuidados</h5><ul><li>Coluna desalinhada gera plano com dado do vizinho: confira as contagens antes de gerar.</li><li>Alinhar datas sobrescreve a coluna de datas dos planos encontrados; plano não encontrado mantém o que estava na coluna.</li></ul>
 </article><article class="doc-tela" id="doc-indicadores">
 <h4>Indicadores</h4>
@@ -2638,7 +2638,7 @@ print(&#x27;CONTEM: Dashboard gerencial com KPIs de manutenção, gráficos anal
 <h4>Configurações e Importação</h4>
 <p class="doc-serve"><strong>Para que serve:</strong> Ver o usuário, cuidar do backup completo, importar a planilha que alimenta o sistema e limpar dados quando necessário.</p>
 <p>A tela é uma grade de cards compactos lado a lado (Usuário, Atualização, Backup, Planilha e Dados e limpeza); no celular, um por linha.</p><h5>Como usar</h5><ol><li>Confira o Usuário Atual e os totais de registros e anotações. Em Atualização do app, o botão Atualizar app força a versão mais recente sem apagar dados, caso o aviso automático não apareça.</li><li>Em Backup completo, escolha o lembrete por tempo: 1 dia, 7 dias, 15 dias ou Desligado. O padrão é 7 dias.</li><li>Clique em Fazer backup agora para baixar o arquivo backup-pcm-AAAA-MM-DD.json e guarde fora do aparelho.</li><li>Para voltar os dados, clique em Restaurar backup, escolha o arquivo JSON e decida: JUNTAR com os dados atuais ou Substituir todos.</li><li>Importar planilha: clique em Baixar planilha modelo e guarde o arquivo pcm-pro-planilha-modelo-importacao.xlsx no seu aparelho. Ele tem as abas Instruções, Equipamentos, Sobressalentes, Planos e Ordens (opcional, para ordens abertas/planejadas), cada uma com as colunas certas e 2 linhas de exemplo.</li><li>Preencha no Excel as abas que quiser (não precisa preencher todas), apague as linhas de exemplo e salve. Datas em dd/mm/aaaa, números com vírgula (2,5) e equipe Mecânica/Elétrica com ou sem acento são aceitos. Tarefas/checklist e peças separam os itens por |; peça vai como código x quantidade.</li><li>Clique em Subir planilha preenchida (.xlsx ou .csv de uma aba do modelo) e confira a prévia: quantos registros são novos, quantos atualizam os existentes e quais linhas têm erro. Nada é gravado na prévia.</li><li>Confirmando, o app primeiro baixa o backup completo dos dados atuais e depois grava. Guarde esse backup: é ele que permite voltar atrás.</li><li>Começar do zero (ex.: rotina real em 2027, sem dados de teste): em Dados e limpeza, <strong>Zerar app para começar</strong> baixa o backup completo automaticamente e abre a confirmação forte — digite <strong>ZERAR</strong> para liberar o botão final. Apaga tudo deste usuário neste aparelho (ordens, planos, equipamentos, técnicos, itens/sobressalentes, programação, análises, indicadores/histórico, anotações e Mapa 52 Semanas), mantém o login aberto e volta o período ao mês atual. Cancelar não apaga nada. Depois, suba os dados atualizados pelo Excel em Subir planilha preenchida.</li><li>Revisar em lote: clique em Exportar planilha com os dados atuais para baixar pcm-pro-dados-AAAA-MM-DD.xlsx com os cadastros de agora (Equipamentos, Sobressalentes, Planos e Ordens abertas/planejadas com número externo e interno), revise no Excel e suba o arquivo de volta em Subir planilha preenchida. A prévia mostra só atualizações e nada duplica. A planilha exportada não se atualiza sozinha: se alterar algo no app, exporte de novo antes de revisar. O backup completo continua sendo a cópia de segurança de tudo.</li></ol>
-<h5>Regras importantes</h5><ul><li>O backup completo leva equipamentos, planos, ordens, técnicos, sobressalentes e movimentações de estoque, HH disponível da Programação Semanal, anotações, histórico de indicadores, análises PCM e colunas do Mapa 52 Semanas deste usuário.</li><li>Aviso de dados novos: ao criar, editar ou excluir técnicos, importar equipamentos, planos, ordens e sobressalentes, movimentar estoque, salvar indicadores, remarcar na Programação ou mexer no Mapa, aparece o banner no topo com Fazer backup agora e Lembrar amanhã, sem esperar o prazo do lembrete.</li><li>Lembrar amanhã adia o aviso até o dia seguinte; fazer o backup limpa o aviso. O aviso de dados novos aparece mesmo com o lembrete por tempo desligado.</li><li>Restaurar juntando não duplica equipamento de mesma tag nem plano de mesmo código + equipamento.</li><li>Exportar todos os dados baixa somente o histórico de indicadores em JSON; para levar tudo, use o backup completo.</li><li>Importar nunca apaga o que já existe: só adiciona ou atualiza — equipamento pela tag, plano por código + equipamento, peça pelo código e ordem pelo número externo (TOTVS) ou pelo número interno (PCM Pro) — ordem sem número externo ganha o próximo número interno livre, e reimportar o mesmo número externo atualiza sem duplicar. Célula vazia na planilha não apaga o que já está cadastrado.</li><li>Linha de exemplo esquecida na planilha (começa com EXEMPLO) é ignorada e avisada na prévia. Linha com erro (tag repetida no arquivo, FT vazio, data ou equipe inválida) não entra; as demais importam normalmente.</li><li>Estoque de peça que muda na importação gera movimentação de ajuste no histórico da peça; peça nova com estoque gera a entrada inicial.</li><li>Depois de importar, o aviso de dados novos chama o backup de novo: confira os cadastros e faça o backup com os dados já importados.</li></ul>
+<h5>Regras importantes</h5><ul><li>O backup completo leva equipamentos, planos, ordens, técnicos, sobressalentes e movimentações de estoque, HH disponível da Programação Semanal, anotações, histórico de indicadores, análises PCM e colunas do Mapa 52 Semanas deste usuário.</li><li>Aviso de dados novos: ao criar, editar ou excluir técnicos, importar equipamentos, planos, ordens e sobressalentes, movimentar estoque, salvar indicadores, remarcar na Programação ou mexer no Mapa, aparece o banner no topo com Fazer backup agora e Lembrar amanhã, sem esperar o prazo do lembrete.</li><li>Lembrar amanhã adia o aviso até o dia seguinte; fazer o backup limpa o aviso. O aviso de dados novos aparece mesmo com o lembrete por tempo desligado.</li><li>Restaurar juntando não duplica equipamento de mesma tag nem plano de mesmo código + equipamento.</li><li>Exportar todos os dados baixa somente o histórico de indicadores em JSON; para levar tudo, use o backup completo.</li><li>Importar nunca apaga o que já existe: só adiciona ou atualiza — equipamento pela tag, plano por código + equipamento, peça pelo código e ordem pelo número externo ou pelo número interno (PCM Pro) — ordem sem número externo ganha o próximo número interno livre, e reimportar o mesmo número externo atualiza sem duplicar. Célula vazia na planilha não apaga o que já está cadastrado.</li><li>Linha de exemplo esquecida na planilha (começa com EXEMPLO) é ignorada e avisada na prévia. Linha com erro (tag repetida no arquivo, FT vazio, data ou equipe inválida) não entra; as demais importam normalmente.</li><li>Estoque de peça que muda na importação gera movimentação de ajuste no histórico da peça; peça nova com estoque gera a entrada inicial.</li><li>Depois de importar, o aviso de dados novos chama o backup de novo: confira os cadastros e faça o backup com os dados já importados.</li></ul>
 <h5>Cuidados</h5><ul><li>Os dados ficam só neste navegador/aparelho: limpar dados do navegador, desinstalar apagando os dados ou trocar de aparelho sem backup apaga tudo.</li><li>Limpar todo o histórico e Limpar todas as anotações não têm volta pelo app. Faça backup antes.</li><li>Zerar app para começar apaga tudo (cadastros inclusive) e só volta restaurando o backup completo baixado automaticamente antes da confirmação — guarde esse arquivo fora do aparelho.</li></ul>
 </article><article class="doc-tela" id="doc-documentacao">
 <h4>Documentação</h4>
@@ -2654,9 +2654,9 @@ print(&#x27;CONTEM: Dashboard gerencial com KPIs de manutenção, gráficos anal
 <h5>Cuidados</h5><ul><li>Não confunda com a Programação Semanal: a Agenda é a rotina do PCM; a Programação é onde as ordens da semana são distribuídas por dia e equipe.</li></ul>
 </article><article class="doc-tela" id="doc-codigos">
 <h4>Códigos Python</h4>
-<p class="doc-serve"><strong>Para que serve:</strong> Biblioteca de 38 códigos Python prontos para analisar a planilha do TOTVS e fechar o PCM.</p>
-<h5>Como usar</h5><ol><li>Ache o código pelo tema: conferência da planilha TOTVS, consulta de OMs por equipamento, controle de HH e cumprimento, backlog e carteira pendente, planos preventivos/equipes/planejadores, indicadores de falha, resumo gerencial, gráficos e salvar Excel/enviar resultados.</li><li>Leia a descrição e o resultado esperado de cada código.</li><li>Selecione e copie o código da tela e rode fora do app, no seu Python, sobre a planilha exportada, em geral Pasta2.xlsx, aba HH.</li><li>Ajuste nome do arquivo, aba e colunas se a sua exportação vier diferente.</li></ol>
-<h5>Regras importantes</h5><ul><li>Os códigos são de consulta e análise: eles leem a planilha e mostram resultado; não alteram o TOTVS nem os dados do PCM Pro.</li><li>Os números em “Resultado” são exemplos da base usada quando o código foi montado; na sua planilha, o valor muda.</li><li>A Agenda PCM indica, em cada bloco do dia, quais códigos usar.</li></ul>
+<p class="doc-serve"><strong>Para que serve:</strong> Biblioteca de 38 códigos Python prontos para analisar a planilha do sistema externo e fechar o PCM.</p>
+<h5>Como usar</h5><ol><li>Ache o código pelo tema: conferência da planilha do sistema externo, consulta de OMs por equipamento, controle de HH e cumprimento, backlog e carteira pendente, planos preventivos/equipes/planejadores, indicadores de falha, resumo gerencial, gráficos e salvar Excel/enviar resultados.</li><li>Leia a descrição e o resultado esperado de cada código.</li><li>Selecione e copie o código da tela e rode fora do app, no seu Python, sobre a planilha exportada, em geral Pasta2.xlsx, aba HH.</li><li>Ajuste nome do arquivo, aba e colunas se a sua exportação vier diferente.</li></ol>
+<h5>Regras importantes</h5><ul><li>Os códigos são de consulta e análise: eles leem a planilha e mostram resultado; não alteram o sistema externo nem os dados do PCM Pro.</li><li>Os números em “Resultado” são exemplos da base usada quando o código foi montado; na sua planilha, o valor muda.</li><li>A Agenda PCM indica, em cada bloco do dia, quais códigos usar.</li></ul>
 <h5>Cuidados</h5><ul><li>Rode primeiro os códigos de conferência da planilha; base com equipe ou data errada contamina todos os cálculos seguintes.</li></ul>
 </article><article class="doc-tela" id="doc-dashboard-executivo">
 <h4>Dashboard Executivo</h4>
@@ -2733,7 +2733,7 @@ print(&#x27;CONTEM: Dashboard gerencial com KPIs de manutenção, gráficos anal
   </div>
   <div class="form-section">
     <div class="om-filtros">
-      <input id="om-busca" class="form-control" placeholder="Buscar por OM, nº externo (TOTVS), plano (MMLI/LIMP), equipamento ou descrição..." oninput="renderizarOrdens()">
+      <input id="om-busca" class="form-control" placeholder="Buscar por OM, nº externo, plano, equipamento ou descrição..." oninput="renderizarOrdens()">
       <select id="om-filtro-status" class="form-control" onchange="renderizarOrdens()"><option value="">Todos os status</option><option>Aberta</option><option>Planejada</option><option>Programada</option><option>Em execução</option><option>Concluída</option><option>Encerrada</option><option value="concluidas-encerradas">Concluídas/Encerradas</option><option>Cancelada</option></select>
       <select id="om-filtro-tipo" class="form-control" onchange="renderizarOrdens()"><option value="">Todos os tipos</option><option>Corretiva</option><option>Preventiva</option><option>Preditiva</option><option>Inspeção</option><option>Melhoria</option><option>Lubrificação</option></select>
       <select id="om-filtro-equipe" class="form-control" onchange="renderizarOrdens()"><option value="">Todas as equipes</option><option>Mecânica</option><option>Elétrica</option><option>Sem equipe</option></select>
@@ -2889,6 +2889,14 @@ print(&#x27;CONTEM: Dashboard gerencial com KPIs de manutenção, gráficos anal
 </div>
 </section>
 <section class="config-card config-item">
+<h3><i class="fas fa-wrench"></i> Código de corretiva</h3>
+<p>Código que identifica ordem corretiva no campo Plano (preventiva leva o código do plano). Defina o código usado na sua empresa: ele fica <strong>só neste aparelho</strong> e no backup, nunca no código do app. Padrão genérico: CORR.</p>
+<label for="config-codigo-corretiva">Código de corretiva:</label>
+<input id="config-codigo-corretiva" class="form-control mb-2" maxlength="20" autocomplete="off" autocapitalize="characters" placeholder="CORR">
+<div class="config-rodape"><button type="button" class="btn btn-primary w-100" onclick="salvarCodigoCorretiva(document.getElementById('config-codigo-corretiva').value)">Salvar código</button>
+<p class="text-muted mt-2 config-nota"><small>Ordens antigas mantêm o plano já gravado; o código novo vale para ordens novas e para reconhecer corretiva na importação.</small></p></div>
+</section>
+<section class="config-card config-item">
 <h3><i class="fas fa-sync-alt"></i> Atualização do app</h3>
 <p>Se o aviso de nova versão não aparecer, busque aqui a versão mais recente. Seus dados não são apagados.</p>
 <button type="button" class="btn btn-outline-light w-100 config-rodape" data-atualizar-app title="Buscar e instalar a versão mais recente do PCM Pro"><i class="fas fa-sync-alt"></i> Atualizar app</button>
@@ -2939,7 +2947,7 @@ print(&#x27;CONTEM: Dashboard gerencial com KPIs de manutenção, gráficos anal
 </main>
 </div>
 
-<script src="script.js?v=20261221h"></script>
-<script src="pwa.js?v=20261221h"></script>
+<script src="script.js?v=20261221i"></script>
+<script src="pwa.js?v=20261221i"></script>
 </body>
 </html>

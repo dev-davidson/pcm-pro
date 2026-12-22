@@ -530,6 +530,7 @@ document.getElementById('dashboard-principal').style.display = 'flex';
 
 document.getElementById('nome-usuario-header').innerText = usuarioAtual;
 document.getElementById('config-nome-usuario').innerText = usuarioAtual;
+if(typeof preencherCodigoCorretivaConfig==='function')preencherCodigoCorretivaConfig();
 
 inicializarPeriodo();
 exibirHistorico();
@@ -567,6 +568,7 @@ document.getElementById('tela-login').style.display = 'none';
 document.getElementById('dashboard-principal').style.display = 'flex';
 document.getElementById('nome-usuario-header').innerText = usuarioAtual;
 document.getElementById('config-nome-usuario').innerText = usuarioAtual;
+if(typeof preencherCodigoCorretivaConfig==='function')preencherCodigoCorretivaConfig();
 
 inicializarPeriodo();
 exibirHistorico();
@@ -2516,7 +2518,27 @@ function excluirPlano(id){
   if(salvarPlanos(lerPlanos().filter(p=>p.id!==id))) renderizarPlanos();
 }
 // Campo Plano da ordem: identifica a origem como no sistema do PCM —
-// MMLI = corretiva; código do plano (ex.: LIMP067) = preventiva.
+// código de corretiva configurável (Configurações; padrão genérico CORR,
+// cada usuário define o código da sua empresa só no aparelho, sem ir para
+// o código público); código do plano (ex.: PM-001) = preventiva.
+function chaveCodigoCorretiva(){ return `pcm_codigo_corretiva_${usuarioAtual||'geral'}`; }
+function codigoCorretiva(){
+  try{ const v=String(localStorage.getItem(chaveCodigoCorretiva())||'').trim().toUpperCase(); if(v) return v; }catch(e){}
+  return 'CORR';
+}
+function salvarCodigoCorretiva(valor){
+  const codigo=String(valor||'').trim().toUpperCase();
+  if(!/^[A-Z0-9][A-Z0-9._/-]{0,19}$/.test(codigo)){alert('Código de corretiva inválido: use letras, números, ponto, hífen, barra ou underline, até 20 caracteres.');return false;}
+  try{localStorage.setItem(chaveCodigoCorretiva(),codigo);}catch(e){alert('Não foi possível salvar o código neste aparelho.');return false;}
+  const campo=document.getElementById('config-codigo-corretiva'); if(campo)campo.value=codigo;
+  marcarDadosAlterados('codigo-corretiva');
+  alert(`Código de corretiva definido como ${codigo} neste aparelho. Ordens antigas mantêm o plano já gravado.`);
+  return true;
+}
+function preencherCodigoCorretivaConfig(){
+  const campo=document.getElementById('config-codigo-corretiva');
+  if(campo)campo.value=codigoCorretiva();
+}
 // Ordem antiga sem o campo: infere só do vínculo com o plano ou do
 // solicitante/descrição gerados pelo plano, sem inventar código.
 function planoOrdemTexto(o){
@@ -2527,17 +2549,18 @@ function planoOrdemTexto(o){
   const desc=String(o?.descricao||'').match(/preventiva do plano\s+([A-Za-z0-9][A-Za-z0-9._/-]*)/i);
   return desc?desc[1]:'';
 }
-function ehPlanoCorretiva(v){ return normalizarTextoEq(v)==='mmli'; }
+function ehPlanoCorretiva(v){ return !!String(v||'').trim()&&normalizarTextoEq(v)===normalizarTextoEq(codigoCorretiva()); }
 function planoCadastradoPorCodigo(codigo){
   const alvo=normalizarTextoEq(codigo);
   if(!alvo||ehPlanoCorretiva(codigo)) return null;
   const achados=lerPlanos().filter(x=>normalizarTextoEq(x.codigo)===alvo);
   return achados.length===1?achados[0]:null;
 }
-// Coerência tipo x plano no formulário: MMLI é corretiva; código de
-// plano cadastrado é preventiva. Trocar o tipo para Corretiva sugere
-// MMLI se o campo estiver vazio ou com código de plano; Preventiva
-// limpa o MMLI para o PCM escolher o código do plano.
+// Coerência tipo x plano no formulário: o código de corretiva
+// configurado é corretiva; código de plano cadastrado é preventiva.
+// Trocar o tipo para Corretiva sugere o código configurado se o campo
+// estiver vazio ou com código de plano; Preventiva limpa o código de
+// corretiva para o PCM escolher o código do plano.
 function atualizarPlanoFormOM(origem){
   const form=document.getElementById('form-om'); if(!form) return;
   const tipoSel=form.querySelector('[name="tipo"]');
@@ -2548,7 +2571,7 @@ function atualizarPlanoFormOM(origem){
     if(ehPlanoCorretiva(plano)) tipoSel.value='Corretiva';
     else if(planoCadastradoPorCodigo(plano)&&tipoSel.value==='Corretiva') tipoSel.value='Preventiva';
   }else if(origem==='tipo'){
-    if(tipoSel.value==='Corretiva'&&(!plano||planoCadastradoPorCodigo(plano))) planoInput.value='MMLI';
+    if(tipoSel.value==='Corretiva'&&(!plano||planoCadastradoPorCodigo(plano))) planoInput.value=codigoCorretiva();
     else if(tipoSel.value==='Preventiva'&&ehPlanoCorretiva(plano)) planoInput.value='';
   }
 }
@@ -2993,7 +3016,7 @@ function verOrdemRapido(id){
   const corpo=`
     ${vrGrade([
       ['Número interno',vrTexto(o.numero)],
-      ['Número externo (TOTVS)',vrTexto(o.numeroExterno)],
+      ['Número externo (sistema externo)',vrTexto(o.numeroExterno)],
       ['Equipamento / TAG',vrTexto(o.equipamento)],
       ['Setor / área',vrTexto(o.setor)],
       ['Equipe',`<span class="pl-equipe ${escapeHtml(eq)}">${escapeHtml(eq)}</span>`],
@@ -4275,12 +4298,12 @@ function novaOrdemManutencao(id=null){
  modal.innerHTML=`<section class="item-detalhe-janela om-form-janela"><section class="om-form" id="om-editor"><div class="om-form-topo"><h3 id="om-form-titulo"><i class="fas fa-clipboard-list"></i> ${atual?'Editar ordem':'Nova Ordem de Manutenção'}${atual&&atual.numero?' · '+escapeHtml(atual.numero):''}</h3><button type="button" class="item-detalhe-fechar" aria-label="Fechar formulário da ordem" title="Fechar" onclick="fecharFormOM()"><i class="fas fa-times"></i></button></div>
  <form id="form-om" data-ordem-id="${atual?atual.id:''}" onsubmit="salvarOrdemManutencao(event, ${atual?`'${atual.id}'`:'null'})"><div class="om-form-grid">
  <div><label>Número interno da OM (PCM Pro)</label><input class="form-control" value="${v('numero')||(!atual?proximoNumeroOM():'')}" readonly></div>
- <div><label>Número externo (TOTVS/outro sistema)</label><input class="form-control" name="numeroExterno" value="${v('numeroExterno')}" maxlength="60" placeholder="Ex.: 123456 — opcional, se a ordem veio de outro sistema"></div>
+ <div><label>Número externo (outro sistema)</label><input class="form-control" name="numeroExterno" value="${v('numeroExterno')}" maxlength="60" placeholder="Ex.: 123456 — opcional, se a ordem veio de outro sistema"></div>
  <div><label>Data de abertura *</label><input class="form-control" name="dataAbertura" type="date" value="${v('dataAbertura')||dataLocalISO()}" required></div>
  <div><label>Equipamento / TAG *</label><input class="form-control" name="equipamento" value="${v('equipamento')}" required maxlength="120" placeholder="Ex.: Prensa Hidráulica - PR-01"></div>
  <div><label>Setor</label><input class="form-control" name="setor" value="${v('setor')}" maxlength="100"></div>
  <div><label>Tipo de manutenção *</label><select class="form-control" name="tipo" required onchange="atualizarPlanoFormOM('tipo')">${['Corretiva','Preventiva','Preditiva','Inspeção','Melhoria','Lubrificação'].map(x=>`<option ${atual?.tipo===x?'selected':''}>${x}</option>`).join('')}</select></div>
- <div><label>Plano</label><input class="form-control" name="plano" value="${escapeHtml(atual?planoOrdemTexto(atual):'MMLI')}" maxlength="60" list="om-planos-sugestoes" placeholder="MMLI = corretiva · código do plano = preventiva" onchange="atualizarPlanoFormOM('plano')"><small class="om-hh-total">MMLI identifica corretiva; preventiva leva o código do plano (ex.: LIMP067). Ordem gerada do plano já vem preenchida.</small><datalist id="om-planos-sugestoes"><option value="MMLI">MMLI — corretiva</option>${[...new Set(lerPlanos().map(x=>String(x.codigo||'').trim()).filter(Boolean))].map(c=>`<option value="${escapeHtml(c)}">${escapeHtml(c)} — preventiva</option>`).join('')}</datalist></div>
+ <div><label>Plano</label><input class="form-control" name="plano" value="${escapeHtml(atual?planoOrdemTexto(atual):codigoCorretiva())}" maxlength="60" list="om-planos-sugestoes" placeholder="${escapeHtml(codigoCorretiva())} = corretiva · código do plano = preventiva" onchange="atualizarPlanoFormOM('plano')"><small class="om-hh-total">${escapeHtml(codigoCorretiva())} identifica corretiva (configurável em Configurações); preventiva leva o código do plano (ex.: PM-001). Ordem gerada do plano já vem preenchida.</small><datalist id="om-planos-sugestoes"><option value="${escapeHtml(codigoCorretiva())}">${escapeHtml(codigoCorretiva())} — corretiva</option>${[...new Set(lerPlanos().map(x=>String(x.codigo||'').trim()).filter(Boolean))].map(c=>`<option value="${escapeHtml(c)}">${escapeHtml(c)} — preventiva</option>`).join('')}</datalist></div>
  <div><label>Prioridade *</label><select class="form-control" name="prioridade" required>${['Baixa','Média','Alta','Crítica'].map(x=>`<option ${atual?.prioridade===x?'selected':''}>${x}</option>`).join('')}</select></div>
  <div><label>Solicitante / origem</label><input class="form-control" name="solicitante" value="${v('solicitante')}" maxlength="100"></div>
  <div><label>Responsável — nome</label><input class="form-control" name="responsavel" value="${v('responsavel')}" maxlength="100" list="om-tecnicos-sugestoes" placeholder="Equipe ou técnico do cadastro" onchange="preencherResponsavelOrdem(this.value)"><input type="hidden" name="responsavelTecnicoId" value="${v('responsavelTecnicoId')}"></div>
@@ -4335,8 +4358,8 @@ function salvarOrdemManutencao(event,id){
  // Confirmou a execução = ordem encerrada (finalizada, fora das abertas).
  if(assinaturaConfirmada)dados.status='Encerrada';
  dados.plano=String(dados.plano||'').trim()||planoOrdemTexto(ordemExistente||{});
- if(!dados.plano&&dados.tipo==='Corretiva')dados.plano='MMLI';
- if(ehPlanoCorretiva(dados.plano)){dados.plano='MMLI';dados.tipo='Corretiva';}
+ if(!dados.plano&&dados.tipo==='Corretiva')dados.plano=codigoCorretiva();
+ if(ehPlanoCorretiva(dados.plano)){dados.plano=codigoCorretiva();dados.tipo='Corretiva';}
  const planoVinculado=planoCadastradoPorCodigo(dados.plano);
  if(planoVinculado){
    dados.plano=planoVinculado.codigo;
@@ -4667,7 +4690,7 @@ function folhaOrdemHTML(o){
  .footer{display:flex;justify-content:space-between;border-top:1px solid #aeb8c4;margin-top:6px;padding-top:3px;font-size:5.3pt;color:#333}
  </style></head><body><main class="sheet">
  <header class="top"><div class="brand"><div class="mark">PCM</div><div class="brandname">PCM 4.0<small>PLANEJAMENTO E CONTROLE DA MANUTENÇÃO</small></div></div><div class="doc-title"><span>ORDEM DE MANUTENÇÃO</span><strong>${numero}</strong></div></header>
- <div class="meta"><span>DOCUMENTO DE CONTROLE DE SERVIÇO</span><span>EMISSÃO: ${dataBR(o.dataAbertura)} · STATUS: ${status}${numeroExterno?` · Nº EXTERNO (TOTVS): ${numeroExterno}`:''}</span></div>
+ <div class="meta"><span>DOCUMENTO DE CONTROLE DE SERVIÇO</span><span>EMISSÃO: ${dataBR(o.dataAbertura)} · STATUS: ${status}${numeroExterno?` · Nº EXTERNO: ${numeroExterno}`:''}</span></div>
  <section class="section"><h2>01 · IDENTIFICAÇÃO DA ORDEM</h2><div class="grid">
  <div class="field"><span class="label">EQUIPAMENTO / TAG</span><span class="value">${val(o.equipamento)}</span></div><div class="field"><span class="label">SETOR / ÁREA</span><span class="value">${val(o.setor)}</span></div><div class="field"><span class="label">TIPO DE MANUTENÇÃO</span><span class="value">${val(o.tipo)}</span></div>
  <div class="field"><span class="label">DATA DE ABERTURA</span><span class="value">${dataBR(o.dataAbertura)}</span></div><div class="field"><span class="label">DATA PROGRAMADA</span><span class="value">${dataBR(o.dataPrevista)}</span></div><div class="field"><span class="label">PRIORIDADE</span><span class="value">${val(o.prioridade)}</span></div>
@@ -4770,7 +4793,7 @@ async function baixarOrdem(id){
  doc.setFillColor(232,238,245);doc.rect(M,y,CW,5.6,'F');doc.setFillColor(209,138,33);doc.rect(M,y,.9,5.6,'F');
  doc.setTextColor(17,17,17);doc.setFontSize(6.4);doc.setFont('helvetica','bold');
  doc.text('DOCUMENTO DE CONTROLE DE SERVIÇO',M+2.2,y+3.9);
- doc.text(`EMISSÃO: ${dataBR(o.dataAbertura)} · STATUS: ${up(o.status)}${externo?` · Nº EXTERNO (TOTVS): ${externo}`:''}`,W-M-1.6,y+3.9,{align:'right'});y+=7.4;
+ doc.text(`EMISSÃO: ${dataBR(o.dataAbertura)} · STATUS: ${up(o.status)}${externo?` · Nº EXTERNO: ${externo}`:''}`,W-M-1.6,y+3.9,{align:'right'});y+=7.4;
  secao('01 · IDENTIFICAÇÃO DA ORDEM');
  const ident=[
   ['EQUIPAMENTO / TAG',o.equipamento],['SETOR / ÁREA',o.setor],['TIPO DE MANUTENÇÃO',o.tipo],
@@ -5288,6 +5311,7 @@ function fazerBackupCompleto(opcoes){
     anotacoes:lerListaLocalStorage(`pcm_anotacoes_${usuarioAtual}`),
     historico:lerListaLocalStorage(`historicoMetricas_${usuarioAtual}`),
     analises:lerAnalises(),
+    codigoCorretiva:codigoCorretiva(),
     mapa52:(()=>{try{const m=JSON.parse(localStorage.getItem('pcmProMapa52')||'null');return m?dadosEmMaiusculas(m):null;}catch(e){return null;}})()};
   const blob=new Blob([JSON.stringify(dados,null,2)],{type:'application/json;charset=utf-8;'});
   const url=URL.createObjectURL(blob);const a=document.createElement('a');
@@ -5340,6 +5364,7 @@ function confirmarZerarApp(){
   backupSujoSuprimido=true;
   chaves.forEach(chave=>localStorage.removeItem(chave));
   localStorage.removeItem('pcmProMapa52');
+  localStorage.removeItem(chaveCodigoCorretiva());
   localStorage.removeItem('pcm_alerta_vencidas_oculto');
   // Período volta ao padrão: mês atual. Login/sessão não são tocados.
   salvarPeriodoSelecionado({todos:false,meses:[periodoMesAtual()]});
@@ -5443,6 +5468,10 @@ function restaurarBackupCompleto(event){
     const analises=modo==='substituir'?analisesBackup:mesclar(lerAnalises(),analisesBackup);
     const movBackup=Array.isArray(dados.movimentacoesEstoque)?dados.movimentacoesEstoque:[];
     const movs=modo==='substituir'?movBackup:mesclar(lerMovEstoque(),movBackup);
+    if(dados.codigoCorretiva&&(modo==='substituir'||!localStorage.getItem(chaveCodigoCorretiva()))){
+      const codBackup=String(dados.codigoCorretiva).trim().toUpperCase();
+      if(/^[A-Z0-9][A-Z0-9._/-]{0,19}$/.test(codBackup))try{localStorage.setItem(chaveCodigoCorretiva(),codBackup);}catch(e){}
+    }
     backupSujoSuprimido=true;
     salvarSobressalentes(sob);
     salvarMovEstoque(movs);
@@ -5866,10 +5895,10 @@ const IMP_ABAS = {
     ['EXEMPLO-PREV-002','EXEMPLO-COMP-01','Elétrica','Inspeção elétrica do compressor',90,1.5,'15/11/2026','Medir corrente\nReapertar conexões','']
   ]},
   ordens: { rotulo: 'Ordens', colunas: [
-    // Número externo (TOTVS/outro sistema) é opcional: quem não tem sistema
+    // Número externo (outro sistema) é opcional: quem não tem sistema
     // deixa vazio e a ordem vive só pelo número interno OM-AAAA-NNNN, que o
     // app sempre gera. Cabeçalhos antigos (numero/om/ordem) também caem aqui.
-    ['numeroExterno','Número da ordem (externo/TOTVS)',['numero da ordem externo totvs','numero da ordem externo','numero externo totvs','numero externo','numero da ordem totvs','numero totvs','ordem totvs','numero da ordem','numeroexterno','numero','om','ordem']],
+    ['numeroExterno','Número da ordem (externo)',['numero da ordem externo','numero externo','numero da ordem','numeroexterno','numero','om','ordem']],
     ['dataAbertura','Data de abertura',['data de abertura','abertura']],
     ['equipamento','Equipamento / TAG *',['equipamento tag','equipamento','tag']],
     ['setor','Setor',['setor area','setor','area']],
@@ -5897,7 +5926,7 @@ const IMP_ABAS = {
     ['dataHoraFim','Término (data e hora)',['termino data e hora','termino','fim']],
     ['execucao','Serviço executado',['servico executado','execucao']]
   ], colunasModelo: 16, exemplos: [
-    ['','18/12/2026','EXEMPLO-PR-01 - Prensa Hidráulica','Utilidades','Corretiva','MMLI','Alta','','Mecânica','Aberta','19/12/2026',2.5,2,'Trocar rolamento','Ruído anormal','EXEMPLO-ROL-001;1']
+    ['','18/12/2026','EXEMPLO-PR-01 - Prensa Hidráulica','Utilidades','Corretiva','CORR','Alta','','Mecânica','Aberta','19/12/2026',2.5,2,'Trocar rolamento','Ruído anormal','EXEMPLO-ROL-001;1']
   ]}
 };
 let impPreviaAtual = null;
@@ -5964,7 +5993,7 @@ function impMapearCabecalho(aba,cabecalho){
     const n=impNorm(celula);
     if(!n) return;
     // O alias mais longo vence: "numero" não rouba a coluna
-    // "Número interno (PCM Pro)" nem a "Número da ordem (externo/TOTVS)".
+    // "Número interno (PCM Pro)" nem a "Número da ordem (externo)".
     let melhor=null;
     IMP_ABAS[aba].colunas.forEach(([campo,,aliases])=>{
       if(mapa[campo]!==undefined) return;
@@ -6094,7 +6123,7 @@ function impValidarOrdens(regs){
     if(!equipamento||!descricao){erros.push(`Linha ${r._linha}: equipamento e descrição do serviço são obrigatórios.`);return;}
     let numeroExterno=impTexto(r.numeroExterno);
     let numeroInterno=impTexto(r.numeroInterno);
-    // Planilha antiga/exportada com "Número da OM" trazendo número do TOTVS
+    // Planilha antiga/exportada com "Número da OM" trazendo número do sistema externo
     // (fora do padrão OM-AAAA-NNNN): esse número é externo, não interno.
     if(numeroInterno&&!/^OM-\d{4}-\d+$/i.test(numeroInterno)){
       if(!numeroExterno) numeroExterno=numeroInterno;
@@ -6118,9 +6147,9 @@ function impValidarOrdens(regs){
     const existente=porInterno||porExterno||null;
     let tipo=impTexto(r.tipo)?achaLista(tipos,r.tipo):'Corretiva';
     let plano=impTexto(r.plano);
-    if(ehPlanoCorretiva(plano)){plano='MMLI';tipo='Corretiva';}
-    else if(plano&&tipo==='Corretiva'&&(planoCadastradoPorCodigo(plano)||/^LIMP/i.test(plano)))tipo='Preventiva';
-    if(!plano)plano=planoOrdemTexto({solicitante:impTexto(r.solicitante),descricao})||(tipo==='Corretiva'?'MMLI':'');
+    if(ehPlanoCorretiva(plano)){plano=codigoCorretiva();tipo='Corretiva';}
+    else if(plano&&tipo==='Corretiva'&&planoCadastradoPorCodigo(plano))tipo='Preventiva';
+    if(!plano)plano=planoOrdemTexto({solicitante:impTexto(r.solicitante),descricao})||(tipo==='Corretiva'?codigoCorretiva():'');
     if(!tipo){erros.push(`Linha ${r._linha}: tipo inválido (“${impTexto(r.tipo)}”) — use ${tipos.join(', ')}.`);return;}
     const prioridade=impTexto(r.prioridade)?(impNorm(r.prioridade)==='urgente'?'Crítica':achaLista(prioridades,r.prioridade)):'Média';
     if(!prioridade){erros.push(`Linha ${r._linha}: prioridade inválida (“${impTexto(r.prioridade)}”).`);return;}
@@ -6279,7 +6308,7 @@ function impAplicarPrevia(previa){
       }else{
         // Interno é sempre OM-AAAA-NNNN gerado pelo app; só preserva o da
         // planilha exportada (mesmo padrão, ainda livre) ao implantar em
-        // outro aparelho/empresa. Número do TOTVS nunca vira interno.
+        // outro aparelho/empresa. Número do sistema externo nunca vira interno.
         const numero=(numeroInterno&&/^OM-\d{4}-\d+$/i.test(numeroInterno)&&!numerosUsados.has(normalizarTextoEq(numeroInterno)))
           ?numeroInterno.toUpperCase():gerarNumero();
         numerosUsados.add(normalizarTextoEq(numero));
@@ -6311,7 +6340,7 @@ function impModeloAbas(){
     ['Planos: código + equipamento + FT (dias) são a chave. Quem manda na periodicidade é o FT. Tarefas/checklist: uma tarefa por linha dentro da célula (Alt+Enter). Peças necessárias: uma por linha no formato CODIGO;QUANTIDADE.'],
     ['Sobressalentes (aba única de itens): código e descrição obrigatórios. Narrativa completa = modelo, fator de redução, código do fabricante, marca e especificação, para comprar sem erro. Sobressalente sim = fica em estoque (preencha estoque/mínimo/local); não = só catálogo em Itens do sistema, para pedido de compra (estoque pode ficar vazio). Equipamentos ligados: TAGs separadas por vírgula.'],
     ['Técnicos NÃO entram nesta planilha: o cadastro de técnicos é só no app, na página Técnicos (nome e chapa em campos separados). Ele vai no backup completo, não na planilha de importação/exportação.'],
-    ['Ordens: aba opcional, pensada para ordens abertas/planejadas na implantação. Número da ordem (externo/TOTVS): preencha só se a ordem já tem número em outro sistema (ex.: TOTVS); o app guarda esse número e, ao importar de novo a mesma planilha, atualiza a ordem em vez de duplicar. Sem sistema nenhum, deixe vazio: o número interno OM-ano-0001 é sempre gerado pelo app. Plano: MMLI para corretiva; preventiva leva o código do plano (ex.: LIMP067). HH prevista em horas decimais (2,5 = 2h30).'],
+    ['Ordens: aba opcional, pensada para ordens abertas/planejadas na implantação. Número da ordem (externo): preencha só se a ordem já tem número em outro sistema; o app guarda esse número e, ao importar de novo a mesma planilha, atualiza a ordem em vez de duplicar. Sem sistema nenhum, deixe vazio: o número interno OM-ano-0001 é sempre gerado pelo app. Plano: código de corretiva configurado no app (padrão CORR) para corretiva; preventiva leva o código do plano (ex.: PM-001). HH prevista em horas decimais (2,5 = 2h30).'],
     ['Datas no formato dd/mm/aaaa. Não mude o nome das abas nem das colunas. Guarde esta planilha preenchida: ela serve para implantar em outro cliente.']
   ];
   const abas=[{nome:'Instruções',linhas:instrucoes}];
@@ -6360,10 +6389,10 @@ function impExportarAbas(){
     ['Esta planilha saiu do app com os cadastros de agora, no mesmo formato do modelo de importação.'],
     ['Ciclo de revisão: 1) revise no Excel o que precisar; 2) salve; 3) volte em Configurações e Importação e clique em Subir planilha preenchida; 4) confira a prévia (só atualizações, se nada novo foi criado) e confirme.'],
     ['Atenção: esta planilha NÃO se atualiza sozinha. Se você alterar algo no app depois de exportar, exporte de novo antes de revisar, para não subir uma versão velha por cima.'],
-    ['Importar nunca apaga: equipamento atualiza pela TAG, plano por código + equipamento, peça pelo código e ordem pelo número externo (TOTVS) ou pelo número interno (PCM Pro). Célula vazia não apaga o cadastro. Linha apagada da planilha NÃO exclui o cadastro no app.'],
+    ['Importar nunca apaga: equipamento atualiza pela TAG, plano por código + equipamento, peça pelo código e ordem pelo número externo ou pelo número interno (PCM Pro). Célula vazia não apaga o cadastro. Linha apagada da planilha NÃO exclui o cadastro no app.'],
     ['Técnicos não vão nesta planilha: o cadastro de técnicos é só no app (página Técnicos) e no backup completo.'],
     ['Período exportado: '+periodoRotulo()+'. As abas Planos (próxima manutenção) e Ordens trazem só os registros desse período; Equipamentos e Sobressalentes/Itens são cadastros-base e vão completos. Para exportar outro mês, troque o período no seletor do topo do app e exporte de novo.'],
-    ['A aba Ordens traz só as ordens abertas/planejadas (concluídas, encerradas e canceladas ficam fora), com o número externo (TOTVS, quando houver) e o número interno (PCM Pro) para a reimportação atualizar sem duplicar. Não apague essas duas colunas.'],
+    ['A aba Ordens traz só as ordens abertas/planejadas (concluídas, encerradas e canceladas ficam fora), com o número externo (sistema externo, quando houver) e o número interno (PCM Pro) para a reimportação atualizar sem duplicar. Não apague essas duas colunas.'],
     ['O backup completo (JSON) continua sendo a cópia de segurança de tudo, incluindo histórico e movimentações. Esta planilha é para revisar cadastro, não substitui o backup.'],
     ['Datas em dd/mm/aaaa. Tarefas/checklist: uma por linha dentro da célula (Alt+Enter). Peças necessárias: uma por linha no formato CODIGO;QUANTIDADE. Não mude o nome das abas nem das colunas.']
   ];
@@ -6690,7 +6719,7 @@ function novaAnalise(tipo,id=null){
     <div><label>Status</label><select class="form-control" name="status">${['Aberta','Em revisão','Concluída'].map(s=>`<option ${((atual?.status||'Aberta')===s)?'selected':''}>${s}</option>`).join('')}</select></div>
     <div><label>Equipamento / TAG</label><input class="form-control" name="equipamento" id="an-equipamento" value="${v('equipamento')}" maxlength="120" placeholder="Ex.: BBA-01"></div>
     <div><label>Ordem ligada (existente)</label><select class="form-control" name="ordemId" id="an-ordem-select" onchange="anAoEscolherOrdem()"><option value="">Sem ordem / digitar ao lado</option>${ordens.map(o=>`<option value="${escapeHtml(o.id)}" ${atual?.ordemId===o.id?'selected':''}>${escapeHtml(o.numero||'')}${o.numeroExterno?' · Nº externo: '+escapeHtml(o.numeroExterno):''} — ${escapeHtml(o.equipamento||'')}</option>`).join('')}</select></div>
-    <div><label>Ou número da ordem (digitar)</label><input class="form-control" name="ordemManual" value="${escapeHtml(atual&&!atual.ordemId?(atual.ordemExterno||atual.ordemNumero||''):'')}" maxlength="80" placeholder="Ex.: número do TOTVS"></div>
+    <div><label>Ou número da ordem (digitar)</label><input class="form-control" name="ordemManual" value="${escapeHtml(atual&&!atual.ordemId?(atual.ordemExterno||atual.ordemNumero||''):'')}" maxlength="80" placeholder="Ex.: número do sistema externo"></div>
     <div><label>Data</label><input class="form-control" name="data" type="date" value="${v('data')||dataLocalISO()}"></div>
     <div><label>Responsável pela análise</label><input class="form-control" name="responsavel" value="${v('responsavel')}" maxlength="120"></div>
     ${anSecaoTipo(tipo,d)}
@@ -6771,7 +6800,7 @@ function anWordCorpo(a){
   <h2>Resultado / conclusão</h2><p>${escapeHtml(d.resultado||'—').replace(/\n/g,'<br>')}</p>`;
 }
 function anWordHTML(a){
-  const ordem=[a.ordemNumero,a.ordemExterno?'Nº externo (TOTVS): '+a.ordemExterno:''].filter(Boolean).join(' · ')||'—';
+  const ordem=[a.ordemNumero,a.ordemExterno?'Nº externo: '+a.ordemExterno:''].filter(Boolean).join(' · ')||'—';
   return `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>${escapeHtml(a.titulo||'Análise PCM')}</title>
   <style>body{font-family:Calibri,Arial,sans-serif;text-transform:uppercase;color:#111827;font-size:12pt}h1{color:#172554;font-size:20pt;margin-bottom:2px}h2{color:#172554;font-size:14pt;margin:18px 0 6px}.sub{color:#475569;margin-top:0}.rodape{color:#64748b;font-size:10pt;margin-top:24px}</style></head><body>
   <h1>${escapeHtml(AN_TIPOS[a.tipo]||'Análise PCM')} — ${escapeHtml(a.titulo||'')}</h1>
