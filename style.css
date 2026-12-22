@@ -2253,12 +2253,13 @@ textarea{text-transform:uppercase}
 .om-form .om-actions{margin-top:16px;padding-top:14px;border-top:1px solid #263449}
 @media(max-width:700px){.app-toolbar{position:static}.app-grupo{flex:1 1 100%}.app-grupo-botoes .btn{flex:1 1 auto}.app-grupo-busca .form-control{flex:1 1 100%}}
 
-/* Barra superior fixa do app — igual página web (22/12/2026, desenho de Davidson;
-   correção responsiva após prints do tablet na mesma noite):
-   menu lateral + topbar compacta (2 linhas) com busca/período/usuário e os
-   botões da tela aberta. Grupos só com botões/campos, sem encolher: o que
-   não cabe vai para o "Mais" (JS mede scrollWidth real). Status, resumo e
-   chips ficam na página, fora da barra. */
+/* Barra superior fixa do app — igual página web (22/12/2026, desenho de
+   Davidson). Revisão após os prints do tablet na mesma noite ("ficou
+   bagunçado ainda"): UMA linha só, com menu suspenso rotulado por grupo
+   (Arquivo ▾, Dia ▾, Saída ▾, Semana ▾...), botão principal da tela
+   visível fora do menu e busca inline com "Filtros ▾". Nada de 3 linhas
+   de botões nem pares Excel/PDF sem rótulo. Status, resumo e chips ficam
+   na página, numa faixa compacta alinhada à esquerda. */
 html,body{overflow-x:clip}
 .main-content{min-width:0}
 .pages{min-width:0}
@@ -2271,85 +2272,100 @@ html,body{overflow-x:clip}
 .date-time{white-space:nowrap}
 .user-info{flex:0 0 auto}
 .user-name{max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.topbar-acoes-linha{position:relative;display:flex;align-items:center;gap:10px;border-top:1px solid #263449;padding-top:6px;min-height:42px;min-width:0}
-.topbar-titulo{color:#f8fafc;font-weight:800;font-size:.98rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px;flex:0 1 auto}
+.topbar-acoes-linha{position:relative;display:flex;align-items:center;gap:10px;border-top:1px solid #263449;padding-top:6px;min-height:44px;min-width:0}
+/* Título inteiro ou omitido — nunca truncado ("Program...") */
+.topbar-titulo{color:#f8fafc;font-weight:800;font-size:.98rem;white-space:nowrap;flex:0 0 auto}
 .topbar-acoes{flex:1 1 auto;min-width:0;display:flex}
 .topbar-acoes:empty{display:none}
-.topbar-toolbar{position:static !important;flex:1 1 auto;min-width:0;flex-wrap:nowrap !important;overflow:hidden;background:transparent !important;border:0 !important;border-radius:0 !important;padding:0 !important;margin:0 !important;box-shadow:none !important;align-items:center;gap:4px}
-/* Grupo na barra: linha única só de botões/campos, sem caixa alta nem título */
-.topbar-toolbar .app-grupo,.topbar-toolbar .pd-grupo{flex:0 0 auto;max-width:100%;flex-direction:row;align-items:center;background:transparent;border:0;border-left:1px solid #263449;border-radius:0;padding:2px 4px 2px 10px;min-width:0}
-.topbar-toolbar .app-grupo:first-child,.topbar-toolbar .pd-grupo:first-child{border-left:0;padding-left:2px}
+.topbar-toolbar{position:static !important;flex:1 1 auto;min-width:0;flex-wrap:nowrap !important;overflow:visible;background:transparent !important;border:0 !important;border-radius:0 !important;padding:0 !important;margin:0 !important;box-shadow:none !important;align-items:center;gap:6px}
+.topbar-toolbar .app-grupo,.topbar-toolbar .pd-grupo{flex:0 0 auto;max-width:100%;flex-direction:row;align-items:center;gap:6px;background:transparent;border:0;border-radius:0;padding:0;min-width:0}
 .topbar-toolbar .app-grupo-titulo,.topbar-toolbar .pd-grupo-titulo{display:none}
-.topbar-toolbar .app-grupo-botoes,.topbar-toolbar .pd-grupo-botoes{flex-wrap:nowrap;gap:6px}
-.topbar-toolbar .btn{white-space:nowrap;padding:6px 10px;font-size:.88rem;min-height:38px;display:inline-flex;align-items:center;gap:6px}
+.topbar-toolbar .btn{white-space:nowrap;padding:6px 11px;font-size:.88rem;min-height:38px;display:inline-flex;align-items:center;gap:6px}
 .topbar-toolbar .btn-sm{padding:5px 9px;font-size:.84rem}
 .topbar-toolbar .form-control,.topbar-toolbar select{height:38px;padding:5px 9px;font-size:.88rem}
-/* Buscar é o único grupo que encolhe; os demais vão inteiros para o Mais */
-.topbar-toolbar .app-grupo-busca{flex:1 1 260px;min-width:170px}
-.topbar-toolbar .app-grupo-busca .form-control{flex:1 1 130px;min-width:90px;width:auto}
-.topbar-toolbar .app-grupo-busca select{flex:0 1 160px;min-width:110px}
-.topbar-toolbar .app-grupo-largo{flex:0 0 auto}
-.topbar-toolbar .pd-grupo-dia,.topbar-toolbar .pd-grupo-semana{flex:0 0 auto}
-.topbar-toolbar .pd-data-linha{display:flex;gap:6px;align-items:center;flex:0 0 auto}
-.topbar-toolbar .pd-data-linha input{width:128px;flex:0 0 auto}
-.topbar-toolbar .pd-historico-select{width:150px;min-width:0;flex:0 0 auto}
-.topbar-toolbar .pg-hh-input{width:64px}
-.topbar-toolbar .mapa52-actions input,.topbar-toolbar input[type=number]{width:82px}
 .topbar-toolbar small{display:none}
-/* Colar colunas: resumo vira botão; abrir mostra painel suspenso, sem esticar a barra */
-.topbar-toolbar .pd-colar-details{flex:0 0 auto;position:relative;background:transparent;border:0;padding:2px 4px}
-.topbar-toolbar .pd-colar-details summary{white-space:nowrap;border:1px solid #475569;border-radius:8px;padding:7px 10px;font-size:.88rem;color:#e2e8f0;list-style:none}
-.topbar-toolbar .pd-colar-details summary::-webkit-details-marker{display:none}
-.pd-colar-painel{display:flex;flex-direction:column;gap:6px}
-.topbar-toolbar .pd-colar-painel{position:absolute;top:calc(100% + 8px);right:0;z-index:130;width:min(430px,calc(100vw - 32px));background:#05070d;border:1px solid #263449;border-radius:14px;padding:12px;box-shadow:0 18px 45px rgba(0,0,0,.55)}
+/* Menu suspenso rotulado por grupo */
+.topbar-menu{position:relative;flex:0 0 auto}
+.topbar-menu-botao{font-weight:700}
+.topbar-menu-seta{font-size:.68rem;opacity:.8}
+.topbar-menu.aberto .topbar-menu-botao{background:#1e3a5f;border-color:#3b82f6;color:#fff}
+.topbar-menu-painel{display:none;position:absolute;top:calc(100% + 6px);left:0;z-index:140;min-width:230px;max-width:min(440px,calc(100vw - 24px));max-height:72vh;overflow:auto;background:#05070d;border:1px solid #263449;border-radius:14px;padding:10px;box-shadow:0 18px 45px rgba(0,0,0,.6)}
+.topbar-menu.aberto .topbar-menu-painel{display:block}
+.topbar-menu-painel.alinhar-direita{left:auto;right:0}
+.topbar-menu-painel .app-grupo-botoes,.topbar-menu-painel .pd-grupo-botoes{display:flex;flex-direction:column;align-items:stretch;gap:6px;flex-wrap:nowrap}
+.topbar-menu-painel .btn{justify-content:flex-start;width:100%}
+.topbar-menu-painel .form-control,.topbar-menu-painel select{width:100%;max-width:100%}
+.topbar-menu-painel .pd-data-linha{display:flex;gap:6px;align-items:center}
+.topbar-menu-painel .pd-data-linha input{flex:1 1 auto;min-width:0}
+.topbar-menu-painel .pd-data-linha .btn{width:auto;flex:0 0 auto}
+.topbar-menu-painel .pd-historico-select{width:100%}
+.topbar-menu-painel .pg-hh-grupo,.topbar-menu-painel .pg-sugestao-tecnicos{display:flex;flex-wrap:wrap;gap:6px;align-items:center;color:#cbd5e1}
+.topbar-menu-painel .pg-hh-input{width:70px}
+.topbar-menu-painel .app-campo-rotulo{color:#cbd5e1}
+.topbar-menu-painel small{display:block;color:#94a3b8}
+.topbar-menu-painel #gerar-pdf{display:flex;flex-direction:column;gap:6px}
+.topbar-info-inline{color:#cbd5e1;font-size:.88rem;white-space:nowrap}
+.topbar-filtros-caixa{display:flex;flex-direction:column;gap:6px;min-width:220px}
+/* Colar colunas dentro do menu Arquivo: abre inline no painel */
+.topbar-menu-painel .pd-colar-details{margin-top:6px;border-top:1px solid #263449;padding-top:8px}
+.topbar-menu-painel .pd-colar-details summary{white-space:nowrap;border:1px solid #475569;border-radius:8px;padding:7px 10px;font-size:.88rem;color:#e2e8f0;list-style:none;cursor:pointer}
+.topbar-menu-painel .pd-colar-details summary::-webkit-details-marker{display:none}
+.pd-colar-painel{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.pd-colar-rotulo{color:#94a3b8;font-size:.85rem}
+/* Buscar inline: só o campo encolhe; filtros ficam no menu */
+.topbar-toolbar .app-grupo-busca{flex:1 1 240px;min-width:150px}
+.topbar-toolbar .app-grupo-busca .app-grupo-botoes{display:flex;flex-wrap:nowrap;gap:6px;align-items:center;flex:1 1 auto;min-width:0}
+.topbar-toolbar .app-grupo-busca .form-control{flex:1 1 120px;min-width:80px;width:auto}
+.topbar-toolbar .app-grupo-busca .doc-busca-label{display:none}
 .topbar-mais{flex:0 0 auto;white-space:nowrap;min-height:38px}
-.topbar-mais-painel{position:absolute;top:calc(100% + 8px);right:0;z-index:120;display:flex;flex-direction:column;gap:10px;width:min(560px,calc(100vw - 24px));max-height:72vh;overflow:auto;background:#05070d;border:1px solid #263449;border-radius:14px;padding:12px;box-shadow:0 18px 45px rgba(0,0,0,.55)}
+.topbar-mais-painel{position:absolute;top:calc(100% + 8px);right:0;z-index:130;display:flex;flex-direction:column;gap:10px;width:min(480px,calc(100vw - 24px));max-height:72vh;overflow:auto;background:#05070d;border:1px solid #263449;border-radius:14px;padding:12px;box-shadow:0 18px 45px rgba(0,0,0,.55)}
 .topbar-mais-painel[hidden]{display:none !important}
 .topbar-mais-painel .app-grupo,.topbar-mais-painel .pd-grupo{flex:1 1 auto;min-width:0}
-.topbar-mais-painel .app-grupo-botoes,.topbar-mais-painel .pd-grupo-botoes{flex-wrap:wrap}
 .topbar-mais-painel .form-control,.topbar-mais-painel select{max-width:100%}
-.topbar-mais-painel .pd-historico-select{flex:1 1 220px;min-width:0}
-.topbar-mais-painel .pd-colar-details{flex:1 1 auto}
-.topbar-mais-painel .pd-colar-painel{position:static;width:auto;box-shadow:none;border:0;padding:6px 0 0}
 /* Título da tela já está na barra superior: página fica só com a descrição curta */
 .pages .om-header{margin-bottom:8px}
 .pages .om-header h2,.pages .om-header .om-kicker{display:none}
-.pages .om-header p{font-size:.92rem}
-/* Status/resumo da Programação do Dia: 1-2 linhas na página, fora da barra */
-.pd-info-linha{display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center;margin-bottom:12px;color:#94a3b8;font-size:.9rem}
+.pages .om-header p{font-size:.92rem;margin-bottom:0}
+/* Status/semana/chips: faixa única compacta, alinhada à esquerda */
+.pd-info-linha{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;justify-content:flex-start;text-align:left;margin-bottom:12px;color:#94a3b8;font-size:.88rem}
 .pd-info-linha .pd-status-historico{flex:0 1 auto}
-.pd-info-linha .pd-semana-info{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:center;min-width:0;flex:1 1 320px;color:#cbd5e1}
-.pd-info-linha .pd-semana-info strong{color:#f8fafc;font-size:.92rem}
-.pd-info-linha .pd-semana-dias{display:inline-flex;margin-top:0}
-.om-stat{min-width:0}
-.om-stat strong{overflow-wrap:anywhere}
-/* Tablet/notebook: botões quebram em 2 linhas compactas, nada escondido */
-@media(max-width:1500px){
-  .topbar-toolbar{flex-wrap:wrap !important;overflow:visible;row-gap:2px}
-  .topbar-toolbar .app-grupo-botoes,.topbar-toolbar .pd-grupo-botoes{flex-wrap:wrap}
-  .topbar-mais{display:none !important}
+.pd-info-linha .pd-semana-info{display:inline-flex;flex-wrap:wrap;gap:2px 8px;align-items:center;min-width:0;color:#cbd5e1}
+.pd-info-linha .pd-semana-info strong{color:#f8fafc;font-size:.9rem;white-space:nowrap}
+.pd-info-linha .pd-semana-dias{display:inline-flex;flex-wrap:wrap;gap:4px;margin-top:0}
+/* Cards compactos (antes: enormes e vazios) */
+.om-stats{gap:10px;margin-bottom:14px}
+.om-stat{padding:10px 14px;border-radius:12px;min-width:0}
+.om-stat span{font-size:.85rem}
+.om-stat strong{font-size:1.35rem;margin-top:2px;overflow-wrap:anywhere}
+.om-stat small{display:block;margin-top:2px}
+.pd-stats{grid-template-columns:repeat(5,minmax(0,1fr))}
+/* Tabela da Programação do Dia: Ações nunca cortada — colunas enxutas
+   e rolagem interna só se ainda assim não couber */
+.pd-tabela-wrap{overflow-x:auto}
+.pd-tabela{min-width:640px}
+.pd-tabela th:last-child,.pd-tabela td:last-child{width:52px;text-align:center}
+.pd-col-ordem{width:132px}.pd-col-hh{width:82px}.pd-col-tecnico{width:176px}.pd-col-acoes{width:52px}
+@media(max-width:1400px){
+  .topbar-titulo{display:none}
 }
 @media(max-width:1280px){
   .topbar-toolbar .btn i:not(:only-child){display:none}
+  .topbar-toolbar .topbar-menu-seta{display:inline-block}
   .topbar-toolbar .btn{padding:6px 9px}
 }
 @media(max-width:1100px){
   .date-time{display:none}
-  .topbar-titulo{max-width:170px}
 }
 @media(max-width:1024px){
   .pages{padding:16px}
   .main-header{padding-left:calc(14px + env(safe-area-inset-left));padding-right:calc(14px + env(safe-area-inset-right))}
+  .pd-stats{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
 @media(max-width:900px){
   .user-name{display:none}
   .periodo-botao{padding:8px 11px;font-size:.86rem}
-  .pd-stats{grid-template-columns:repeat(3,minmax(0,1fr))}
-  .om-stat{padding:13px}
-  .om-stat strong{font-size:1.25rem}
-}
-@media(max-width:1024px){
-  .topbar-titulo{display:none}
+  .om-stat{padding:9px 12px}
+  .om-stat strong{font-size:1.2rem}
 }
 @media(max-width:700px){
   .topbar-acoes-linha{gap:8px}
@@ -2357,6 +2373,7 @@ html,body{overflow-x:clip}
   .periodo-botao #periodo-rotulo{max-width:104px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .user-info{display:none}
   .pd-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .pd-info-linha{font-size:.86rem}
+  .pd-info-linha{font-size:.85rem}
+  .pd-tabela{min-width:600px}
 }
 @media print{.topbar-acoes-linha{display:none !important}}

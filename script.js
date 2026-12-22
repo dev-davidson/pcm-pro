@@ -759,22 +759,32 @@ alert('Formulário limpo.');
 
 // ==================== BARRA SUPERIOR DO APP (topbar) ====================
 // Desenho de Davidson (22/12/2026): igual página web — menu lateral com as
-// telas e TODOS os botões da tela aberta na barra superior fixa do app
-// (junto de busca/período/usuário), não numa barra separada dentro da
-// página. Ao trocar de tela no menu, os botões da barra superior trocam
-// junto. Implementação: o nó da barra de ações da tela é MOVIDO (não
-// clonado) para a topbar e devolvido ao lugar de origem ao sair da tela —
-// ids e handlers continuam os mesmos, sem duplicar nada. O que não couber
-// na largura (tablet/celular) vai para o menu "Mais". Botão inseparável do
-// contexto (ícone da linha, Salvar/Cancelar do formulário, Adicionar/Puxar
-// nas tabelas, cards de Configurações) continua no próprio lugar.
+// telas e os botões da tela aberta na barra superior fixa do app. Revisão
+// após os prints do tablet (mesma noite, "ficou bagunçado ainda"): a barra
+// de ações fica em UMA linha, com um MENU SUSPENSO ROTULADO por grupo
+// (Arquivo ▾, Dia ▾, Saída ▾, Semana ▾, Cadastro ▾...), o botão principal
+// da tela visível fora do menu (ex.: Copiar para e-mail, Nova ordem,
+// Calcular) e a busca inline com os filtros num menu "Filtros ▾". Assim
+// não há 3 linhas de botões nem pares Excel/PDF sem rótulo confundindo
+// saída do dia com a da semana. Implementação: o nó da barra de ações da
+// tela é MOVIDO (não clonado) para a topbar, os grupos viram menus
+// reaproveitando os mesmos botões/campos (ids e handlers idênticos) e
+// tudo é desfeito/devolvido ao lugar de origem ao sair da tela. Menus
+// fecham clicando fora ou com Esc. O que ainda não couber na largura vai
+// para o menu "Mais". Botão inseparável do contexto (ícone da linha,
+// Salvar/Cancelar do formulário, Adicionar/Puxar nas tabelas, cards de
+// Configurações) continua no próprio lugar.
 let topbarToolbarAtual=null;
 let topbarAncoraAtual=null;
 let topbarPaginaAtual='';
 
-function topbarRestaurarGrupos(toolbar){
-  if(!toolbar||!toolbar._topbarFilhos) return;
-  toolbar._topbarFilhos.forEach(filho=>toolbar.appendChild(filho));
+function topbarFecharMenus(exceto){
+  document.querySelectorAll('.topbar-menu.aberto').forEach(menu=>{
+    if(menu===exceto) return;
+    menu.classList.remove('aberto');
+    const botao=menu.querySelector(':scope > .topbar-menu-botao');
+    if(botao) botao.setAttribute('aria-expanded','false');
+  });
 }
 function topbarFecharMais(){
   const painel=document.getElementById('topbar-mais-painel');
@@ -788,8 +798,185 @@ function alternarTopbarMais(evento){
   const botao=document.getElementById('topbar-mais');
   if(!painel||!botao) return;
   const abrir=painel.hidden;
+  topbarFecharMenus();
   painel.hidden=!abrir;
   botao.setAttribute('aria-expanded',abrir?'true':'false');
+}
+function alternarTopbarMenu(evento,botao){
+  if(evento) evento.stopPropagation();
+  const menu=botao.closest('.topbar-menu');
+  if(!menu) return;
+  const abrir=!menu.classList.contains('aberto');
+  topbarFecharMenus();
+  topbarFecharMais();
+  menu.classList.toggle('aberto',abrir);
+  botao.setAttribute('aria-expanded',abrir?'true':'false');
+  if(abrir){
+    // Painel alinhado à esquerda do botão; se estourar a direita da tela,
+    // alinha pela direita (tablet retrato).
+    const painel=menu.querySelector(':scope > .topbar-menu-painel');
+    if(painel){
+      painel.classList.remove('alinhar-direita');
+      const r=painel.getBoundingClientRect();
+      if(r.right>window.innerWidth-8) painel.classList.add('alinhar-direita');
+    }
+  }
+}
+// Botão principal visível fora do menu, por tela/grupo. Sem entrada aqui,
+// o grupo inteiro fica dentro do menu rotulado.
+function topbarBotaoPrincipal(pageId,rotulo,botoes){
+  const botoesBtn=Array.from(botoes.querySelectorAll(':scope > button, :scope > label.btn'));
+  if(pageId==='programacao-dia'&&rotulo==='Saída') return botoes.querySelector('.pd-copiar-principal');
+  if(rotulo==='Cadastro'||rotulo==='Relatório'||rotulo==='Anotação') return botoesBtn[0]||null;
+  if(rotulo==='Cálculo') return botoesBtn.find(b=>b.classList.contains('btn-primary'))||null;
+  if(pageId==='mapa52'&&rotulo==='Mapa') return botoesBtn.find(b=>b.classList.contains('btn-primary'))||null;
+  if(pageId==='programacao'&&rotulo==='Semana') return botoesBtn.find(b=>b.classList.contains('btn-primary'))||null;
+  return null;
+}
+function topbarCriarMenu(rotulo,conteudo){
+  const menu=document.createElement('div');
+  menu.className='topbar-menu';
+  const botao=document.createElement('button');
+  botao.type='button';
+  botao.className='btn btn-outline-light topbar-menu-botao';
+  botao.setAttribute('aria-haspopup','true');
+  botao.setAttribute('aria-expanded','false');
+  botao.innerHTML=`${rotulo} <i class="fas fa-chevron-down topbar-menu-seta" aria-hidden="true"></i>`;
+  botao.addEventListener('click',(e)=>alternarTopbarMenu(e,botao));
+  const painel=document.createElement('div');
+  painel.className='topbar-menu-painel';
+  painel.setAttribute('role','menu');
+  painel.setAttribute('aria-label',rotulo);
+  if(conteudo) painel.appendChild(conteudo);
+  // Clicar numa ação fecha o menu; campo/select/data mantém aberto.
+  painel.addEventListener('click',(e)=>{
+    if(e.target.closest('button,label.btn')&&!e.target.closest('summary')) topbarFecharMenus();
+  });
+  menu.appendChild(botao);
+  menu.appendChild(painel);
+  return menu;
+}
+// Transforma os grupos da barra em menus suspensos (uma vez por montagem).
+// Guarda em toolbar._topbarMenus tudo o que precisa para desfazer.
+function topbarMontarMenus(toolbar,pageId){
+  if(toolbar._topbarMenus) return;
+  const estado=[];
+  toolbar._topbarMenus=estado;
+  const filhos=Array.from(toolbar.children);
+  let menuArquivo=null;
+  let colarColunas=null;
+  filhos.forEach(grupo=>{
+    if(grupo.classList.contains('pd-colar-details')){ colarColunas=grupo; return; }
+    if(!grupo.classList.contains('app-grupo')&&!grupo.classList.contains('pd-grupo')) return;
+    const rotulo=(grupo.getAttribute('aria-label')||'').trim();
+    const botoes=grupo.querySelector(':scope > .app-grupo-botoes, :scope > .pd-grupo-botoes');
+    if(!botoes) return;
+    // Buscar: campo de busca visível inline; selects/data vão para "Filtros ▾".
+    if(grupo.classList.contains('app-grupo-busca')){
+      const filtros=Array.from(botoes.querySelectorAll(':scope > select, :scope > input[type="date"]'));
+      if(filtros.length){
+        const caixa=document.createElement('div');
+        caixa.className='topbar-filtros-caixa';
+        filtros.forEach(campo=>caixa.appendChild(campo));
+        const menu=topbarCriarMenu('Filtros',caixa);
+        grupo.appendChild(menu);
+        estado.push({tipo:'filtros',grupo,botoes,menu,caixa,campos:filtros});
+      }
+      grupo.classList.add('topbar-busca-inline');
+      estado.push({tipo:'busca',grupo});
+      return;
+    }
+    // Grupo único e curto (ex.: Código Python): botões direto na barra.
+    if(filhos.length===1&&botoes.children.length<=2){
+      grupo.classList.add('topbar-grupo-inline');
+      const principalUnico=topbarBotaoPrincipal(pageId,rotulo,botoes);
+      if(principalUnico) principalUnico.classList.add('topbar-principal');
+      estado.push({tipo:'inline',grupo,principal:principalUnico});
+      return;
+    }
+    const principal=topbarBotaoPrincipal(pageId,rotulo,botoes);
+    const principalIndice=principal?Array.from(botoes.children).indexOf(principal):-1;
+    if(principal) principal.classList.add('topbar-principal');
+    // Grupo de um botão só e ele é o principal: fica visível, sem menu.
+    if(principal&&botoes.children.length===1){
+      grupo.classList.add('topbar-grupo-inline');
+      estado.push({tipo:'inline',grupo,principal});
+      return;
+    }
+    const rotuloMenu=rotulo.startsWith('HH disponível')?'HH padrão':rotulo;
+    const menu=topbarCriarMenu(rotuloMenu,null);
+    const painel=menu.querySelector(':scope > .topbar-menu-painel');
+    painel.appendChild(botoes);
+    // Programação do Dia: Excel/PDF ganham sobrenome para não confundir
+    // saída do dia com a da semana (rótulo original volta ao desmontar).
+    const rotulosAlterados=[];
+    if(pageId==='programacao-dia'&&(rotulo==='Saída'||rotulo==='Semana')){
+      const sufixo=rotulo==='Saída'?'do dia':'da semana';
+      painel.querySelectorAll('button').forEach(btn=>{
+        const texto=btn.textContent.trim();
+        if(texto==='Excel'||texto==='PDF'){
+          rotulosAlterados.push({el:btn,html:btn.innerHTML});
+          btn.innerHTML=btn.innerHTML.replace(texto,`${texto} ${sufixo}`);
+        }
+      });
+    }
+    grupo.appendChild(menu);
+    if(principal) grupo.insertBefore(principal,menu);
+    // Programação Semanal: o rótulo da semana fica visível ao lado do
+    // botão principal, não escondido dentro do menu Semana.
+    let infoInline=null;
+    if(pageId==='programacao'&&rotulo==='Semana'){
+      infoInline=botoes.querySelector('#pg-semana-label');
+      if(infoInline){ infoInline.classList.add('topbar-info-inline'); grupo.insertBefore(infoInline,menu); }
+    }
+    grupo.classList.add('topbar-grupo-menu');
+    if(rotulo==='Arquivo') menuArquivo=menu;
+    estado.push({tipo:'menu',grupo,botoes,menu,principal,principalIndice,rotulosAlterados,infoInline});
+  });
+  // Colar colunas (Programação do Dia) entra no menu Arquivo.
+  if(colarColunas&&menuArquivo){
+    menuArquivo.querySelector(':scope > .topbar-menu-painel').appendChild(colarColunas);
+    estado.push({tipo:'colar',grupo:colarColunas});
+  }
+}
+// Desfaz os menus: botões/campos voltam ao grupo e à ordem original.
+function topbarDesmontarMenus(toolbar){
+  if(!toolbar||!toolbar._topbarMenus) return;
+  topbarFecharMenus();
+  // Colar colunas volta a ser filho direto da barra (ordem restaurada depois).
+  toolbar._topbarMenus.filter(e=>e.tipo==='colar').forEach(e=>toolbar.appendChild(e.grupo));
+  toolbar._topbarMenus.forEach(e=>{
+    if(e.tipo==='menu'){
+      (e.rotulosAlterados||[]).forEach(r=>{ r.el.innerHTML=r.html; });
+      if(e.principal){
+        e.principal.classList.remove('topbar-principal');
+        const referencia=e.botoes.children[e.principalIndice]||null;
+        e.botoes.insertBefore(e.principal,referencia);
+      }
+      if(e.infoInline){ e.infoInline.classList.remove('topbar-info-inline'); e.botoes.appendChild(e.infoInline); }
+      e.grupo.appendChild(e.botoes);
+      e.menu.remove();
+      e.grupo.classList.remove('topbar-grupo-menu');
+    }else if(e.tipo==='filtros'){
+      e.campos.forEach(campo=>e.botoes.appendChild(campo));
+      e.menu.remove();
+    }else if(e.tipo==='busca'){
+      e.grupo.classList.remove('topbar-busca-inline');
+    }else if(e.tipo==='inline'){
+      e.grupo.classList.remove('topbar-grupo-inline');
+      if(e.principal) e.principal.classList.remove('topbar-principal');
+    }
+  });
+  toolbar._topbarMenus=null;
+}
+function topbarRestaurarGrupos(toolbar){
+  if(!toolbar||!toolbar._topbarFilhos) return;
+  // Só volta quem saiu para o painel "Mais"; quem está dentro de um menu
+  // suspenso (ex.: Colar colunas no menu Arquivo) fica onde está.
+  toolbar._topbarFilhos.forEach(filho=>{
+    if(filho.closest&&filho.closest('.topbar-menu-painel')) return;
+    toolbar.appendChild(filho);
+  });
 }
 function ajustarTopbarOverflow(){
   const toolbar=topbarToolbarAtual;
@@ -797,27 +984,22 @@ function ajustarTopbarOverflow(){
   const botaoMais=document.getElementById('topbar-mais');
   if(!painel||!botaoMais) return;
   topbarFecharMais();
+  topbarFecharMenus();
   if(!toolbar){ painel.replaceChildren(); botaoMais.hidden=true; return; }
   // Volta tudo para a barra e mede de novo (troca de tela/redimensionar).
   topbarRestaurarGrupos(toolbar);
   painel.replaceChildren();
   botaoMais.hidden=true;
   if(!toolbar.clientWidth) return;
-  // Até 1500px (tablet retrato/paisagem e notebook) a barra quebra em
-  // 2 linhas compactas de botões, sem esconder nada no "Mais".
-  if(window.innerWidth<=1500){ botaoMais.hidden=true; return; }
-  // Grupos não encolhem na barra (CSS flex:none): o scrollWidth mede a
-  // largura real e o excedente vai para o "Mais" em vez de vazar/cortar.
-  // Sai primeiro o grupo do fim, mas o grupo prioritário (Copiar para
-  // e-mail) e o grupo Dia só saem se forem os únicos restantes.
+  // Barra em UMA linha (menus suspensos): só vai para o "Mais" o que
+  // realmente não couber; busca encolhe antes, principal sai por último.
   let guard=0;
-  while(toolbar.scrollWidth>toolbar.clientWidth+1 && toolbar.children.length>=1 && guard++<30){
+  while(toolbar.scrollWidth>toolbar.clientWidth+1 && toolbar.children.length>1 && guard++<30){
     const filhos=Array.from(toolbar.children);
-    const candidato=[...filhos].reverse().find(f=>!f.querySelector('.pd-copiar-principal')&&!f.classList.contains('pd-grupo-dia'))||filhos[filhos.length-1];
+    const candidato=[...filhos].reverse().find(f=>!f.classList.contains('app-grupo-busca')&&!f.querySelector('.topbar-principal'))||filhos[filhos.length-1];
     painel.appendChild(candidato);
     botaoMais.hidden=false;
   }
-  // Painel do "Mais" na ordem original dos grupos.
   if(toolbar._topbarFilhos){
     Array.from(painel.children)
       .sort((a,b)=>toolbar._topbarFilhos.indexOf(a)-toolbar._topbarFilhos.indexOf(b))
@@ -828,11 +1010,14 @@ function atualizarTopbarAcoes(pageId){
   const slot=document.getElementById('topbar-acoes');
   if(!slot) return;
   topbarFecharMais();
-  // Devolve a barra da tela anterior ao lugar de origem dela.
+  topbarFecharMenus();
+  // Devolve a barra da tela anterior ao lugar de origem, sem os menus.
   if(topbarToolbarAtual){
     topbarRestaurarGrupos(topbarToolbarAtual);
     const painel=document.getElementById('topbar-mais-painel');
     if(painel) painel.replaceChildren();
+    topbarDesmontarMenus(topbarToolbarAtual);
+    topbarRestaurarGrupos(topbarToolbarAtual);
     topbarToolbarAtual.classList.remove('topbar-toolbar');
     if(topbarAncoraAtual&&topbarAncoraAtual.parentNode){
       topbarAncoraAtual.parentNode.insertBefore(topbarToolbarAtual,topbarAncoraAtual);
@@ -858,14 +1043,16 @@ function atualizarTopbarAcoes(pageId){
     toolbar.classList.add('topbar-toolbar');
     slot.appendChild(toolbar);
     topbarToolbarAtual=toolbar;
+    topbarMontarMenus(toolbar,pageId);
   }
   requestAnimationFrame(()=>ajustarTopbarOverflow());
 }
 document.addEventListener('click',(e)=>{
   const painel=document.getElementById('topbar-mais-painel');
   if(painel&&!painel.hidden&&!e.target.closest('#topbar-mais-painel,#topbar-mais')) topbarFecharMais();
+  if(!e.target.closest('.topbar-menu')) topbarFecharMenus();
 });
-document.addEventListener('keydown',(e)=>{ if(e.key==='Escape') topbarFecharMais(); });
+document.addEventListener('keydown',(e)=>{ if(e.key==='Escape'){ topbarFecharMais(); topbarFecharMenus(); } });
 function agendarAjusteTopbar(){ requestAnimationFrame(()=>ajustarTopbarOverflow()); }
 let topbarResizeTimer=null;
 window.addEventListener('resize',()=>{
