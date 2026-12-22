@@ -2161,7 +2161,8 @@ textarea{text-transform:uppercase}
 .pd-importar .form-control{background:#0b1220;color:#f8fafc;border-color:#334155}
 .pd-data-linha{display:flex;gap:8px;align-items:center}
 .pd-data-linha .mascara-data{max-width:150px}
-.pd-botao-arquivo{display:inline-flex;align-items:center;gap:8px;cursor:pointer;margin-bottom:6px}
+.pd-botao-arquivo{display:inline-flex;align-items:center;gap:8px;cursor:pointer;margin-bottom:0}
+.pd-botoes-arquivo{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:6px}
 .pd-campo-arquivo small,.pd-acoes-tabela small{display:block;color:#94a3b8}
 .pd-campo-colar .btn{margin-top:8px}
 .pd-tabela-wrap{overflow-x:auto}

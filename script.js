@@ -5787,6 +5787,70 @@ function baixarProgramacaoDiaExcel(){
   XLSX.utils.book_append_sheet(wb,ws,'Programação');
   XLSX.writeFile(wb,`programacao-manutencao-${dados.dataISO}.xlsx`);
 }
+function baixarProgramacaoDiaModelo(){
+  // Planilha modelo NEUTRA (sem marca) para preencher no Excel — inclusive
+  // HH e técnico, que é mais rápido digitar lá — e subir de volta nesta
+  // tela. Mesmo visual simples da saída: cabeçalho azul-marinho, colunas
+  // Nº da Ordem | Atividade | HH | Técnico e exemplos genéricos.
+  if(typeof XLSX==='undefined'){
+    alert('A biblioteca de planilha ainda não carregou. Conecte na internet uma vez e recarregue o app; depois ela fica guardada para uso offline.');
+    return;
+  }
+  const exemplos=[
+    ['100001','TROCAR ROLAMENTO DO MOTOR',2.5,'JOÃO SILVA'],
+    ['100002','INSPECIONAR CORREIAS DO TRANSPORTADOR',1,'MARIA SOUZA'],
+    ['100003','LUBRIFICAR REDUTOR',4,'PEDRO ALVES']
+  ];
+  const linhas=[['Nº da Ordem','Atividade','HH','Técnico'],...exemplos];
+  // Linhas em branco já formatadas para continuar preenchendo abaixo.
+  for(let i=0;i<12;i++)linhas.push(['','','','']);
+  const wb=XLSX.utils.book_new();
+  wb.Props={Title:'Programação de Manutenção - Modelo',Subject:'',Author:'',Creator:'',Company:'',Keywords:'',Category:''};
+  const ws=XLSX.utils.aoa_to_sheet(linhas);
+  ws['!cols']=[{wch:18},{wch:68},{wch:10},{wch:30}];
+  ws['!rows']=[{hpt:22}];
+  ws['!autofilter']={ref:`A1:D${linhas.length}`};
+  ws['!freeze']={xSplit:0,ySplit:1,topLeftCell:'A2',activePane:'bottomLeft',state:'frozen'};
+  ws['!sheetViews']=[{showGridLines:false}];
+  ws['!printTitleRows']='1:1';
+  ws.pageSetup={orientation:'portrait',paperSize:9,fitToPage:true,fitToWidth:1,fitToHeight:0};
+  ws.sheetProperties={pageSetUpPr:{fitToPage:true}};
+  const borda={top:{style:'thin',color:{rgb:'C9D2DE'}},bottom:{style:'thin',color:{rgb:'C9D2DE'}},left:{style:'thin',color:{rgb:'C9D2DE'}},right:{style:'thin',color:{rgb:'C9D2DE'}}};
+  const estiloCab={font:{name:'Calibri',sz:11,bold:true,color:{rgb:'FFFFFF'}},fill:{fgColor:{rgb:'1E3A5F'}},alignment:{vertical:'center'},border:{top:{style:'thin',color:{rgb:'1E3A5F'}},bottom:{style:'thin',color:{rgb:'1E3A5F'}},left:{style:'thin',color:{rgb:'1E3A5F'}},right:{style:'thin',color:{rgb:'1E3A5F'}}}};
+  ['A1','B1','C1','D1'].forEach(ref=>{if(ws[ref])ws[ref].s=estiloCab;});
+  for(let i=0;i<linhas.length-1;i++){
+    const r=2+i,fundo=i%2?'EEF2F7':'FFFFFF';
+    ['A','B','C','D'].forEach(col=>{
+      const ref=col+r;
+      if(!ws[ref])ws[ref]={t:'s',v:''};
+      ws[ref].s={font:{name:'Calibri',sz:11,bold:col==='A',color:{rgb:'1F2937'}},
+        fill:{fgColor:{rgb:fundo}},border:borda,
+        alignment:{vertical:'center',wrapText:col==='B',horizontal:col==='C'?'right':'left'}};
+    });
+    if(ws['C'+r])ws['C'+r].z='0,00';
+  }
+  XLSX.utils.book_append_sheet(wb,ws,'Programação');
+  const instrucoes=[
+    ['Programação de Manutenção - Modelo'],
+    [''],
+    ['Como usar: preencha uma linha por ordem na aba Programação, com Nº da Ordem, Atividade, HH e Técnico.'],
+    ['Apague ou substitua as 3 linhas de exemplo antes de subir a planilha.'],
+    ['HH em horas decimais: 2,5 = 2h30; 1 = 1h; 0,75 = 45min.'],
+    ['Não mude o nome das colunas. Depois de preencher, salve o arquivo e suba de volta em Subir Excel da programação: ordem, atividade, HH e técnico já entram preenchidos.'],
+    ['Se alguma linha ficar sem HH ou sem técnico, dá para completar depois na tela.']
+  ];
+  const wsInst=XLSX.utils.aoa_to_sheet(instrucoes);
+  wsInst['!cols']=[{wch:118}];
+  wsInst['!rows']=[{hpt:24},{hpt:8},{hpt:30},{hpt:30},{hpt:30},{hpt:45},{hpt:30}];
+  wsInst['!sheetViews']=[{showGridLines:false}];
+  if(wsInst.A1)wsInst.A1.s={font:{name:'Calibri',sz:15,bold:true,color:{rgb:'FFFFFF'}},fill:{fgColor:{rgb:'1E3A5F'}},alignment:{vertical:'center'}};
+  instrucoes.forEach((_,i)=>{
+    const celula=wsInst['A'+(i+1)];
+    if(celula&&i>1)celula.s={font:{name:'Calibri',sz:11,color:{rgb:'1F2937'}},alignment:{vertical:'center',wrapText:true}};
+  });
+  XLSX.utils.book_append_sheet(wb,wsInst,'Instruções');
+  XLSX.writeFile(wb,'programacao-manutencao-modelo.xlsx');
+}
 function baixarProgramacaoDiaPDF(){
   const dados=pdValidarSaida();
   if(!dados)return;
