@@ -5573,31 +5573,36 @@ function pdValidarSaida(){
   return dados;
 }
 function pdTabelaEmailHTML(dados){
-  // Visual profissional e neutro, como uma planilha bem montada:
-  // faixa de título azul-marinho, cabeçalho da tabela, linhas alternadas
-  // e total destacado. Nenhuma marca do app.
+  // Visual profissional e neutro, como uma planilha bem montada.
+  // Tabela ÚNICA (sem tabela dentro de tabela): clientes de e-mail do
+  // Android desmontam tabela aninhada e colam o texto corrido. Todo o
+  // estilo vai inline em cada célula + atributos antigos (border,
+  // bgcolor, width, align) para o cliente que ignora CSS. Sem marca.
   const fonte="font-family:Calibri,Arial,Helvetica,sans-serif;";
   const cel=`border:1px solid #c9d2de;padding:7px 10px;${fonte}font-size:13px;color:#1f2937;vertical-align:top;`;
-  const cab=`border:1px solid #1e3a5f;padding:8px 10px;${fonte}font-size:13px;font-weight:bold;color:#ffffff;background:#1e3a5f;text-align:left;`;
+  const cab=`border:1px solid #1e3a5f;padding:8px 10px;${fonte}font-size:13px;font-weight:bold;color:#ffffff;background-color:#1e3a5f;text-align:left;`;
+  const tituloCel=`${fonte}background-color:#1e3a5f;color:#ffffff;padding:12px 14px;border:1px solid #1e3a5f;`;
   const linhas=dados.linhas.map((l,i)=>{
-    const fundo=i%2?'background:#eef2f7;':'background:#ffffff;';
-    return `<tr><td style="${cel}${fundo}font-weight:bold;white-space:nowrap;">${escapeHtml(l.ordem)}</td>`
-      +`<td style="${cel}${fundo}">${escapeHtml(l.atividade)}</td>`
-      +`<td style="${cel}${fundo}text-align:right;white-space:nowrap;">${escapeHtml(l.hh)}</td>`
-      +`<td style="${cel}${fundo}">${escapeHtml(l.tecnico)}</td></tr>`;
+    const fundo=i%2?'#eef2f7':'#ffffff';
+    return `<tr>`
+      +`<td bgcolor="${fundo}" style="${cel}background-color:${fundo};font-weight:bold;white-space:nowrap;">${escapeHtml(l.ordem)}</td>`
+      +`<td bgcolor="${fundo}" style="${cel}background-color:${fundo};">${escapeHtml(l.atividade)}</td>`
+      +`<td bgcolor="${fundo}" align="right" style="${cel}background-color:${fundo};text-align:right;white-space:nowrap;">${escapeHtml(l.hh)}</td>`
+      +`<td bgcolor="${fundo}" style="${cel}background-color:${fundo};">${escapeHtml(l.tecnico)}</td></tr>`;
   }).join('');
-  const resumo=`${dados.linhas.length} ordem(ns) programada(s) &nbsp;·&nbsp; HH total: ${escapeHtml(dados.totalTexto)}`;
-  return `<table role="presentation" style="border-collapse:collapse;width:100%;max-width:920px;" cellpadding="0" cellspacing="0"><tbody>`
-    +`<tr><td style="${fonte}background:#1e3a5f;color:#ffffff;padding:12px 14px;">`
-    +`<div style="font-size:17px;font-weight:bold;">${escapeHtml(dados.titulo)}</div>`
-    +`<div style="font-size:12px;color:#c7d5e8;margin-top:3px;">${resumo}</div></td></tr>`
-    +`<tr><td style="padding:0;"><table style="border-collapse:collapse;width:100%;" cellpadding="0" cellspacing="0">`
-    +`<thead><tr><th style="${cab}width:16%;">Ordem</th><th style="${cab}">Atividade</th><th style="${cab}width:10%;text-align:right;">HH</th><th style="${cab}width:26%;">Técnico</th></tr></thead>`
-    +`<tbody>${linhas}`
-    +`<tr><td style="${cel}background:#dbe5f1;font-weight:bold;" colspan="2">Total</td>`
-    +`<td style="${cel}background:#dbe5f1;font-weight:bold;text-align:right;">${escapeHtml(dados.totalTexto)}</td>`
-    +`<td style="${cel}background:#dbe5f1;"></td></tr>`
-    +`</tbody></table></td></tr></tbody></table>`;
+  const resumo=`${dados.linhas.length} ordem(ns) programada(s) &nbsp;\u00b7&nbsp; HH total: ${escapeHtml(dados.totalTexto)}`;
+  const totalCel=`${cel}background-color:#dbe5f1;font-weight:bold;`;
+  return `<table border="1" cellpadding="0" cellspacing="0" width="100%" style="border-collapse:collapse;border:1px solid #c9d2de;width:100%;max-width:920px;${fonte}">`
+    +`<colgroup><col style="width:16%"><col><col style="width:10%"><col style="width:26%"></colgroup>`
+    +`<tbody>`
+    +`<tr><td colspan="4" bgcolor="#1e3a5f" style="${tituloCel}font-size:17px;font-weight:bold;">${escapeHtml(dados.titulo)}</td></tr>`
+    +`<tr><td colspan="4" bgcolor="#1e3a5f" style="${tituloCel}border-top:none;padding-top:0;font-size:12px;color:#c7d5e8;">${resumo}</td></tr>`
+    +`<tr><th bgcolor="#1e3a5f" width="16%" style="${cab}">Ordem</th><th bgcolor="#1e3a5f" style="${cab}">Atividade</th><th bgcolor="#1e3a5f" width="10%" align="right" style="${cab}text-align:right;">HH</th><th bgcolor="#1e3a5f" width="26%" style="${cab}">T\u00e9cnico</th></tr>`
+    +linhas
+    +`<tr><td colspan="2" bgcolor="#dbe5f1" style="${totalCel}">Total</td>`
+    +`<td bgcolor="#dbe5f1" align="right" style="${totalCel}text-align:right;">${escapeHtml(dados.totalTexto)}</td>`
+    +`<td bgcolor="#dbe5f1" style="${totalCel}"></td></tr>`
+    +`</tbody></table>`;
 }
 function pdAtualizarPrevia(){
   const previa=document.getElementById('pd-previa');
@@ -5612,38 +5617,69 @@ function pdTabelaEmailTexto(dados){
   return [dados.titulo,'',['Ordem','Atividade','HH','Técnico'].join('\t'),
     ...linhas,['Total','',dados.totalTexto,''].join('\t')].join('\n');
 }
+function pdCopiarSelecionandoPrevia(dados){
+  // Caminho principal (Android/tablet): seleciona a tabela da prévia já
+  // renderizada e manda o navegador copiar. Ele mesmo grava text/html
+  // rico na área de transferência — é o que o cliente de e-mail entende
+  // como tabela. ClipboardItem com text/html é recusado em vários
+  // navegadores Android e caía no texto puro (um campo em frente ao
+  // outro ao colar). Retorna true só se o navegador confirmou a cópia.
+  const previa=document.getElementById('pd-previa');
+  const tabela=previa?previa.querySelector('table'):null;
+  if(!tabela||typeof document.execCommand!=='function')return false;
+  // Garante que a prévia está com os dados atuais antes de selecionar.
+  if(typeof pdAtualizarPrevia==='function')pdAtualizarPrevia();
+  const tabelaAtual=previa.querySelector('table');
+  if(!tabelaAtual)return false;
+  const selecao=window.getSelection();
+  if(!selecao)return false;
+  const faixasAnteriores=[];
+  for(let i=0;i<selecao.rangeCount;i++)faixasAnteriores.push(selecao.getRangeAt(i).cloneRange());
+  const rolagem={x:window.scrollX||0,y:window.scrollY||0};
+  try{
+    const faixa=document.createRange();
+    faixa.selectNode(tabelaAtual);
+    selecao.removeAllRanges();
+    selecao.addRange(faixa);
+    return document.execCommand('copy')===true;
+  }catch(e){
+    return false;
+  }finally{
+    selecao.removeAllRanges();
+    faixasAnteriores.forEach(f=>{try{selecao.addRange(f);}catch(e){}});
+    if((window.scrollX||0)!==rolagem.x||(window.scrollY||0)!==rolagem.y)
+      window.scrollTo(rolagem.x,rolagem.y);
+  }
+}
 async function copiarProgramacaoDiaEmail(){
   const dados=pdValidarSaida();
   if(!dados)return;
   const html=pdTabelaEmailHTML(dados);
   const texto=pdTabelaEmailTexto(dados);
+  // 1) Seleção da prévia + execCommand: HTML rico gerado pelo navegador.
+  if(pdCopiarSelecionandoPrevia(dados)){
+    alert('Tabela copiada. É só colar no corpo do e-mail — ela vai em forma de tabela.');
+    return;
+  }
+  // 2) ClipboardItem text/html + text/plain (computador/Chrome desktop).
   try{
     if(navigator.clipboard&&typeof ClipboardItem!=='undefined'){
+      const fragmento=`<!--StartFragment-->${html}<!--EndFragment-->`;
       await navigator.clipboard.write([new ClipboardItem({
-        'text/html':new Blob([html],{type:'text/html'}),
+        'text/html':new Blob([fragmento],{type:'text/html'}),
         'text/plain':new Blob([texto],{type:'text/plain'})
       })]);
-    }else{
-      const caixa=document.createElement('div');
-      caixa.contentEditable='true';
-      caixa.innerHTML=html;
-      caixa.style.position='fixed';caixa.style.left='-9999px';
-      document.body.appendChild(caixa);
-      const selecao=window.getSelection();
-      const faixa=document.createRange();
-      faixa.selectNodeContents(caixa);
-      selecao.removeAllRanges();selecao.addRange(faixa);
-      document.execCommand('copy');
-      selecao.removeAllRanges();caixa.remove();
+      alert('Tabela copiada. É só colar no corpo do e-mail — ela vai em forma de tabela.');
+      return;
     }
-    alert('Tabela copiada. É só colar no corpo do e-mail.');
-  }catch(e){
-    try{
-      await navigator.clipboard.writeText(texto);
-      alert('Tabela copiada em texto. É só colar no corpo do e-mail.');
-    }catch(e2){
-      alert('Não consegui copiar automaticamente neste navegador. Use Baixar Excel ou Baixar PDF.');
-    }
+    throw new Error('sem ClipboardItem');
+  }catch(e){/* cai para o texto puro abaixo */}
+  // 3) Último recurso: texto puro, avisando que a formatação se perde.
+  try{
+    await navigator.clipboard.writeText(texto);
+    alert('Neste aparelho só consegui copiar em texto puro: ao colar, a tabela pode perder a formatação. Se ficar desmontada no e-mail, use Baixar Excel ou Baixar PDF e anexe o arquivo.');
+  }catch(e2){
+    alert('Não consegui copiar automaticamente neste navegador. Use Baixar Excel ou Baixar PDF.');
   }
 }
 function baixarProgramacaoDiaExcel(){
