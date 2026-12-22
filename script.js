@@ -775,6 +775,7 @@ if (pageId === 'ordens') renderizarOrdens();
 if (pageId === 'equipamentos') renderizarEquipamentos();
 if (pageId === 'planos') renderizarPlanos();
 if (pageId === 'programacao') renderizarProgramacao();
+if (pageId === 'programacao-dia') renderizarProgramacaoDia();
 if (pageId === 'tecnicos') renderizarTecnicos();
 if (pageId === 'sobressalentes') renderizarSobressalentes();
 if (pageId === 'itens-sistema') renderizarItensSistema();
@@ -5268,6 +5269,468 @@ reader.readAsText(file);
   window.addEventListener('resize',()=>{if(window.innerWidth>1024)close();});
 })();
 
+
+// ==================== PROGRAMAÇÃO DO DIA (relatório para e-mail) ====================
+// Rotina diária de Davidson (22/12/2026): ele exporta o Excel do sistema
+// interno da empresa e sobe aqui; do Excel vêm SÓ número da ordem e
+// atividade. HH e técnico ele preenche na mão nesta tela (o HH pode mudar
+// durante a programação e o sistema interno não programa com técnico).
+// A saída é NEUTRA de propósito: vai por e-mail para coordenadores e
+// gestores, então nada de marca do app em título, tabela, arquivo,
+// metadados ou rodapé — visual simples de planilha, como se tivesse sido
+// montada no Excel.
+let pdEstado=null;
+let pdUsuarioEstado='';
+function chaveProgramacaoDia(){ return `pcm_programacao_dia_${usuarioAtual}`; }
+function pdNovaLinha(ordem,atividade,hh,tecnico){
+  return {id:Date.now()+Math.random(),ordem:String(ordem||''),atividade:String(atividade||''),
+    hh:String(hh??''),tecnico:String(tecnico||'')};
+}
+function pdNormalizarEstado(v){
+  const base=(v&&typeof v==='object'&&!Array.isArray(v))?v:{};
+  const linhas=(Array.isArray(base.linhas)?base.linhas:[])
+    .filter(l=>l&&typeof l==='object')
+    .map(l=>({id:l.id||Date.now()+Math.random(),ordem:String(l.ordem||''),
+      atividade:String(l.atividade||''),hh:String(l.hh??''),tecnico:String(l.tecnico||'')}));
+  return {data:/^\d{4}-\d{2}-\d{2}$/.test(String(base.data||''))?base.data:dataLocalISO(),
+    linhas,atualizadaEm:base.atualizadaEm||''};
+}
+function lerProgramacaoDia(){
+  try{return pdNormalizarEstado(dadosEmMaiusculas(JSON.parse(localStorage.getItem(chaveProgramacaoDia())||'null')));}
+  catch(e){return pdNormalizarEstado(null);}
+}
+function pdEstadoAtual(){
+  if(!pdEstado||pdUsuarioEstado!==usuarioAtual){
+    pdEstado=lerProgramacaoDia();
+    pdUsuarioEstado=usuarioAtual;
+  }
+  return pdEstado;
+}
+function salvarProgramacaoDia(){
+  const estado=pdEstadoAtual();
+  estado.atualizadaEm=new Date().toISOString();
+  const ok=salvarLocalStorage(chaveProgramacaoDia(),estado);
+  if(ok&&typeof marcarDadosAlterados==='function')marcarDadosAlterados('programacao-dia',true);
+  return ok;
+}
+function pdLinhaPreenchida(l){ return !!(String(l?.ordem||'').trim()||String(l?.atividade||'').trim()); }
+function pdLinhasPreenchidas(){ return pdEstadoAtual().linhas.filter(pdLinhaPreenchida); }
+function pdHHNumero(v){
+  const texto=String(v??'').trim();
+  if(!texto)return NaN;
+  const n=typeof converterHorasTextoParaHoras==='function'
+    ?converterHorasTextoParaHoras(texto)
+    :parseFloat(texto.replace(',','.'));
+  return Number.isFinite(n)&&n>=0?n:NaN;
+}
+function pdHHTexto(v){
+  const n=typeof v==='number'?v:pdHHNumero(v);
+  if(!Number.isFinite(n))return '';
+  return String(Math.round(n*100)/100).replace('.',',');
+}
+function pdTotalHH(){
+  return pdLinhasPreenchidas().reduce((t,l)=>{const n=pdHHNumero(l.hh);return t+(Number.isFinite(n)?n:0);},0);
+}
+function pdDataBR(iso){
+  const m=String(iso||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return m?`${m[3]}/${m[2]}/${m[1]}`:String(iso||'');
+}
+function pdAtualizarResumo(){
+  const linhas=pdLinhasPreenchidas();
+  const total=pdTotalHH();
+  const semHH=linhas.filter(l=>!Number.isFinite(pdHHNumero(l.hh))).length;
+  const semTecnico=linhas.filter(l=>!String(l.tecnico||'').trim()).length;
+  const el=id=>document.getElementById(id);
+  if(el('pd-total-linhas'))el('pd-total-linhas').textContent=String(linhas.length);
+  if(el('pd-total-hh'))el('pd-total-hh').textContent=linhas.length
+    ?`${formatarHorasMinutos(total*60)} (${pdHHTexto(total)} HH)`:'0 min';
+  if(el('pd-sem-hh'))el('pd-sem-hh').textContent=String(semHH);
+  if(el('pd-sem-tecnico'))el('pd-sem-tecnico').textContent=String(semTecnico);
+  if(el('pd-total-rodape'))el('pd-total-rodape').textContent=pdHHTexto(total);
+  if(typeof pdAtualizarPrevia==='function')pdAtualizarPrevia();
+}
+function renderizarProgramacaoDia(){
+  const estado=pdEstadoAtual();
+  if(!estado.linhas.length)estado.linhas=[pdNovaLinha()];
+  const campoData=document.getElementById('pd-data');
+  if(campoData&&campoData.value!==estado.data)campoData.value=estado.data;
+  const lista=document.getElementById('pd-tecnicos-lista');
+  if(lista){
+    const nomes=[...new Set((typeof tecnicosAtivos==='function'?tecnicosAtivos():[])
+      .map(t=>maiusculasTexto(String(t.nome||'').trim())).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+    lista.innerHTML=nomes.map(n=>`<option value="${escapeHtml(n)}"></option>`).join('');
+  }
+  const corpo=document.getElementById('pd-tabela');
+  if(!corpo)return;
+  corpo.innerHTML=estado.linhas.map((l,i)=>`<tr>
+    <td class="pd-col-ordem"><input class="form-control pd-input" value="${escapeHtml(l.ordem)}" placeholder="Nº DA ORDEM" aria-label="Número da ordem da linha ${i+1}" oninput="pdEditarLinha(${i},'ordem',this.value)"></td>
+    <td class="pd-col-atividade"><input class="form-control pd-input" value="${escapeHtml(l.atividade)}" placeholder="ATIVIDADE" aria-label="Atividade da linha ${i+1}" oninput="pdEditarLinha(${i},'atividade',this.value)"></td>
+    <td class="pd-col-hh"><input class="form-control pd-input pd-input-hh" value="${escapeHtml(l.hh)}" placeholder="EX.: 2,5" inputmode="decimal" aria-label="HH da linha ${i+1}" oninput="pdEditarLinha(${i},'hh',this.value)"></td>
+    <td class="pd-col-tecnico"><input class="form-control pd-input" value="${escapeHtml(l.tecnico)}" placeholder="TÉCNICO" list="pd-tecnicos-lista" aria-label="Técnico da linha ${i+1}" oninput="pdEditarLinha(${i},'tecnico',this.value)"></td>
+    <td class="pd-col-acoes"><button type="button" class="btn btn-outline-danger btn-sm" title="Remover linha" aria-label="Remover linha ${i+1}" onclick="pdRemoverLinha(${i})"><i class="fas fa-trash"></i></button></td>
+  </tr>`).join('');
+  pdAtualizarResumo();
+}
+function pdMudarData(valor){
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(String(valor||'')))return;
+  pdEstadoAtual().data=valor;
+  salvarProgramacaoDia();
+}
+function pdDataHoje(){
+  pdEstadoAtual().data=dataLocalISO();
+  salvarProgramacaoDia();
+  renderizarProgramacaoDia();
+}
+function pdEditarLinha(indice,campo,valor){
+  const linha=pdEstadoAtual().linhas[indice];
+  if(!linha||!['ordem','atividade','hh','tecnico'].includes(campo))return;
+  linha[campo]=campo==='hh'?String(valor??''):maiusculasTexto(String(valor??''));
+  salvarProgramacaoDia();
+  pdAtualizarResumo();
+}
+function pdAdicionarLinha(){
+  pdEstadoAtual().linhas.push(pdNovaLinha());
+  salvarProgramacaoDia();
+  renderizarProgramacaoDia();
+  const entradas=document.querySelectorAll('#pd-tabela .pd-col-ordem input');
+  const ultima=entradas[entradas.length-1];
+  if(ultima)ultima.focus();
+}
+function pdRemoverLinha(indice){
+  const estado=pdEstadoAtual();
+  if(indice<0||indice>=estado.linhas.length)return;
+  estado.linhas.splice(indice,1);
+  if(!estado.linhas.length)estado.linhas=[pdNovaLinha()];
+  salvarProgramacaoDia();
+  renderizarProgramacaoDia();
+}
+function pdLimparTabela(){
+  if(!pdLinhasPreenchidas().length)return;
+  if(!confirm('Limpar a tabela da programação do dia? O rascunho salvo neste aparelho será apagado.'))return;
+  pdEstadoAtual().linhas=[pdNovaLinha()];
+  salvarProgramacaoDia();
+  renderizarProgramacaoDia();
+}
+// ---- Leitura do Excel/colado: SÓ ordem + atividade ----
+// Cabeçalhos comuns do sistema interno são reconhecidos sem acento/caixa;
+// HH e técnico da planilha são ignorados de propósito (preenchimento manual).
+function pdNormCabecalho(v){
+  return normalizarTextoEq(String(v??'').replace(/[ºª°]/g,'o'))
+    .replace(/[^a-z0-9]+/g,' ').trim();
+}
+function pdEhCabecalhoOrdem(v){
+  const c=pdNormCabecalho(v);
+  return ['ordem','os','om','numero','numero ordem','numero da ordem','numero os','numero da os',
+    'ordem servico','ordem de servico','ordem manutencao','ordem de manutencao','cod ordem',
+    'codigo ordem','n ordem','no ordem','num ordem','n da ordem','no da ordem',
+    'numero de ordem','ordem numero','os numero','numero de os'].includes(c)
+    ||/\bordem\b/.test(c)&&/\b(numero|num|cod|codigo|n|no)\b/.test(c);
+}
+function pdEhCabecalhoAtividade(v){
+  const c=pdNormCabecalho(v);
+  return ['atividade','descricao','servico','tarefa','trabalho','escopo','descricao atividade',
+    'descricao da atividade','descricao servico','descricao do servico','atividade programada',
+    'servico programado'].includes(c)
+    ||/\b(atividade|descricao|servico)\b/.test(c)&&!/\bordem\b/.test(c);
+}
+function pdCelulaTexto(v){
+  if(v===null||v===undefined)return '';
+  if(typeof v==='number')return Number.isInteger(v)?String(v):String(v).replace('.',',');
+  if(v instanceof Date&&!Number.isNaN(v.getTime()))return dataLocalISO(v);
+  return maiusculasTexto(String(v).trim());
+}
+function pdExtrairLinhasMatriz(matriz){
+  const linhas=(Array.isArray(matriz)?matriz:[])
+    .map(l=>Array.isArray(l)?l:[l])
+    .filter(l=>l.some(c=>String(c??'').trim()!==''));
+  if(!linhas.length)return [];
+  let colOrdem=-1,colAtividade=-1,inicio=0;
+  for(let i=0;i<Math.min(linhas.length,15);i++){
+    const cab=linhas[i].map(pdNormCabecalho);
+    const co=cab.findIndex((c,j)=>pdEhCabecalhoOrdem(linhas[i][j]));
+    const ca=cab.findIndex((c,j)=>j!==co&&pdEhCabecalhoAtividade(linhas[i][j]));
+    if(co>=0&&ca>=0){colOrdem=co;colAtividade=ca;inicio=i+1;break;}
+  }
+  if(colOrdem<0){
+    // Sem cabeçalho reconhecível: as duas primeiras colunas com dados.
+    const largura=Math.max(...linhas.map(l=>l.length));
+    const contagens=Array.from({length:largura},(_,j)=>
+      linhas.filter(l=>String(l[j]??'').trim()!=='').length);
+    const cols=contagens.map((n,j)=>[n,j]).filter(([n])=>n>0)
+      .sort((a,b)=>a[1]-b[1]).map(([,j])=>j);
+    if(cols.length<2)return [];
+    [colOrdem,colAtividade]=cols;
+  }
+  return linhas.slice(inicio).map(l=>({
+      ordem:pdCelulaTexto(l[colOrdem]),
+      atividade:pdCelulaTexto(l[colAtividade])
+    }))
+    .filter(l=>(l.ordem||l.atividade)
+      &&!pdEhCabecalhoOrdem(l.ordem)
+      &&!(pdEhCabecalhoOrdem(l.ordem)&&pdEhCabecalhoAtividade(l.atividade)));
+}
+function pdExtrairLinhasColadas(texto){
+  const matriz=String(texto||'').split(/\r?\n/).map(linha=>{
+    const limpa=linha.trim();
+    if(!limpa)return [];
+    if(/[\t;|]/.test(limpa))return limpa.split(/\t|;|\|/).map(c=>c.trim());
+    if(/\s{2,}/.test(limpa))return limpa.split(/\s{2,}/).map(c=>c.trim());
+    const m=limpa.match(/^(\S+)\s*[-–—:]\s*(.+)$/);
+    return m?[m[1],m[2]]:[limpa];
+  }).filter(l=>l.length);
+  return pdExtrairLinhasMatriz(matriz);
+}
+function pdAplicarImportacao(novas,origem){
+  if(!novas.length){
+    alert('Não achei número da ordem e atividade para importar. Confira se a planilha tem essas duas colunas (o HH e o técnico você preenche aqui).');
+    return false;
+  }
+  const atuais=pdLinhasPreenchidas();
+  if(atuais.length&&!confirm(`Substituir a tabela atual por ${novas.length} linha(s) de ${origem}?\n\nO HH e o técnico já preenchidos são mantidos nas ordens com o mesmo número.`))return false;
+  // HH/técnico já digitados acompanham a ordem de mesmo número.
+  const fila=new Map();
+  atuais.forEach(l=>{
+    const chave=normalizarTextoEq(l.ordem);
+    if(!fila.has(chave))fila.set(chave,[]);
+    fila.get(chave).push(l);
+  });
+  pdEstadoAtual().linhas=novas.map(n=>{
+    const anteriores=fila.get(normalizarTextoEq(n.ordem))||[];
+    const anterior=anteriores.shift();
+    return pdNovaLinha(n.ordem,n.atividade,anterior?anterior.hh:'',anterior?anterior.tecnico:'');
+  });
+  salvarProgramacaoDia();
+  renderizarProgramacaoDia();
+  alert(`${novas.length} linha(s) importada(s) de ${origem}: só número da ordem e atividade. Agora preencha o HH e o técnico de cada linha.`);
+  return true;
+}
+function pdImportarArquivo(event){
+  const file=event.target.files&&event.target.files[0];
+  event.target.value='';
+  if(!file)return;
+  const nome=file.name.toLowerCase();
+  if(nome.endsWith('.csv')){
+    const reader=new FileReader();
+    reader.onload=()=>{
+      try{pdAplicarImportacao(pdExtrairLinhasMatriz(impParseCSV(reader.result)),'CSV');}
+      catch(e){alert('Não consegui ler o CSV: '+e.message);}
+    };
+    reader.readAsText(file,'UTF-8');
+    return;
+  }
+  if(nome.endsWith('.xlsx')||nome.endsWith('.xls')){
+    if(typeof XLSX==='undefined'){
+      alert('A biblioteca de planilha ainda não carregou. Conecte na internet uma vez e recarregue o app; depois ela fica guardada para uso offline.');
+      return;
+    }
+    const reader=new FileReader();
+    reader.onload=()=>{
+      try{
+        const wb=XLSX.read(new Uint8Array(reader.result),{type:'array',cellDates:true});
+        let melhor=[];
+        wb.SheetNames.forEach(nomeAba=>{
+          const matriz=XLSX.utils.sheet_to_json(wb.Sheets[nomeAba],{header:1,defval:'',raw:true});
+          const extraidas=pdExtrairLinhasMatriz(matriz);
+          if(extraidas.length>melhor.length)melhor=extraidas;
+        });
+        pdAplicarImportacao(melhor,'Excel');
+      }catch(e){alert('Não consegui ler a planilha: '+e.message);}
+    };
+    reader.readAsArrayBuffer(file);
+    return;
+  }
+  alert('Formato não aceito. Suba o Excel exportado do sistema (.xlsx) ou um .csv.');
+}
+function pdImportarColado(){
+  const area=document.getElementById('pd-colar');
+  const linhas=pdExtrairLinhasColadas(area?area.value:'');
+  if(pdAplicarImportacao(linhas,'texto colado')&&area)area.value='';
+}
+// ---- Saída NEUTRA para e-mail (sem marca do app) ----
+function pdDadosSaida(){
+  const estado=pdEstadoAtual();
+  const linhas=pdLinhasPreenchidas().map(l=>({
+    ordem:maiusculasTexto(String(l.ordem||'').trim()),
+    atividade:maiusculasTexto(String(l.atividade||'').trim()),
+    hh:pdHHTexto(l.hh),
+    tecnico:maiusculasTexto(String(l.tecnico||'').trim())
+  }));
+  const total=pdTotalHH();
+  return {dataISO:estado.data,dataBR:pdDataBR(estado.data),
+    titulo:`Programação de Manutenção - ${pdDataBR(estado.data)}`,
+    linhas,totalHH:total,totalTexto:pdHHTexto(total)};
+}
+function pdValidarSaida(){
+  const dados=pdDadosSaida();
+  if(!dados.linhas.length){
+    alert('A tabela está vazia. Importe o Excel do sistema ou adicione as linhas antes de gerar o relatório.');
+    return null;
+  }
+  const semHH=dados.linhas.filter(l=>!l.hh).length;
+  const semTecnico=dados.linhas.filter(l=>!l.tecnico).length;
+  if((semHH||semTecnico)&&!confirm(
+    `Ainda há ${semHH} linha(s) sem HH e ${semTecnico} linha(s) sem técnico.\n\nGerar o relatório mesmo assim?`))return null;
+  return dados;
+}
+function pdTabelaEmailHTML(dados){
+  // Visual profissional e neutro, como uma planilha bem montada:
+  // faixa de título azul-marinho, cabeçalho da tabela, linhas alternadas
+  // e total destacado. Nenhuma marca do app.
+  const fonte="font-family:Calibri,Arial,Helvetica,sans-serif;";
+  const cel=`border:1px solid #c9d2de;padding:7px 10px;${fonte}font-size:13px;color:#1f2937;vertical-align:top;`;
+  const cab=`border:1px solid #1e3a5f;padding:8px 10px;${fonte}font-size:13px;font-weight:bold;color:#ffffff;background:#1e3a5f;text-align:left;`;
+  const linhas=dados.linhas.map((l,i)=>{
+    const fundo=i%2?'background:#eef2f7;':'background:#ffffff;';
+    return `<tr><td style="${cel}${fundo}font-weight:bold;white-space:nowrap;">${escapeHtml(l.ordem)}</td>`
+      +`<td style="${cel}${fundo}">${escapeHtml(l.atividade)}</td>`
+      +`<td style="${cel}${fundo}text-align:right;white-space:nowrap;">${escapeHtml(l.hh)}</td>`
+      +`<td style="${cel}${fundo}">${escapeHtml(l.tecnico)}</td></tr>`;
+  }).join('');
+  const resumo=`${dados.linhas.length} ordem(ns) programada(s) &nbsp;·&nbsp; HH total: ${escapeHtml(dados.totalTexto)}`;
+  return `<table role="presentation" style="border-collapse:collapse;width:100%;max-width:920px;" cellpadding="0" cellspacing="0"><tbody>`
+    +`<tr><td style="${fonte}background:#1e3a5f;color:#ffffff;padding:12px 14px;">`
+    +`<div style="font-size:17px;font-weight:bold;">${escapeHtml(dados.titulo)}</div>`
+    +`<div style="font-size:12px;color:#c7d5e8;margin-top:3px;">${resumo}</div></td></tr>`
+    +`<tr><td style="padding:0;"><table style="border-collapse:collapse;width:100%;" cellpadding="0" cellspacing="0">`
+    +`<thead><tr><th style="${cab}width:16%;">Ordem</th><th style="${cab}">Atividade</th><th style="${cab}width:10%;text-align:right;">HH</th><th style="${cab}width:26%;">Técnico</th></tr></thead>`
+    +`<tbody>${linhas}`
+    +`<tr><td style="${cel}background:#dbe5f1;font-weight:bold;" colspan="2">Total</td>`
+    +`<td style="${cel}background:#dbe5f1;font-weight:bold;text-align:right;">${escapeHtml(dados.totalTexto)}</td>`
+    +`<td style="${cel}background:#dbe5f1;"></td></tr>`
+    +`</tbody></table></td></tr></tbody></table>`;
+}
+function pdAtualizarPrevia(){
+  const previa=document.getElementById('pd-previa');
+  if(!previa)return;
+  const dados=pdDadosSaida();
+  previa.innerHTML=dados.linhas.length
+    ?pdTabelaEmailHTML(dados)
+    :'<p class="pd-previa-vazia">Importe o Excel do sistema ou adicione linhas para ver a prévia do relatório.</p>';
+}
+function pdTabelaEmailTexto(dados){
+  const linhas=dados.linhas.map(l=>[l.ordem,l.atividade,l.hh,l.tecnico].join('\t'));
+  return [dados.titulo,'',['Ordem','Atividade','HH','Técnico'].join('\t'),
+    ...linhas,['Total','',dados.totalTexto,''].join('\t')].join('\n');
+}
+async function copiarProgramacaoDiaEmail(){
+  const dados=pdValidarSaida();
+  if(!dados)return;
+  const html=pdTabelaEmailHTML(dados);
+  const texto=pdTabelaEmailTexto(dados);
+  try{
+    if(navigator.clipboard&&typeof ClipboardItem!=='undefined'){
+      await navigator.clipboard.write([new ClipboardItem({
+        'text/html':new Blob([html],{type:'text/html'}),
+        'text/plain':new Blob([texto],{type:'text/plain'})
+      })]);
+    }else{
+      const caixa=document.createElement('div');
+      caixa.contentEditable='true';
+      caixa.innerHTML=html;
+      caixa.style.position='fixed';caixa.style.left='-9999px';
+      document.body.appendChild(caixa);
+      const selecao=window.getSelection();
+      const faixa=document.createRange();
+      faixa.selectNodeContents(caixa);
+      selecao.removeAllRanges();selecao.addRange(faixa);
+      document.execCommand('copy');
+      selecao.removeAllRanges();caixa.remove();
+    }
+    alert('Tabela copiada. É só colar no corpo do e-mail.');
+  }catch(e){
+    try{
+      await navigator.clipboard.writeText(texto);
+      alert('Tabela copiada em texto. É só colar no corpo do e-mail.');
+    }catch(e2){
+      alert('Não consegui copiar automaticamente neste navegador. Use Baixar Excel ou Baixar PDF.');
+    }
+  }
+}
+function baixarProgramacaoDiaExcel(){
+  const dados=pdValidarSaida();
+  if(!dados)return;
+  if(typeof XLSX==='undefined'){
+    alert('A biblioteca de planilha ainda não carregou. Conecte na internet uma vez e recarregue o app; depois ela fica guardada para uso offline.');
+    return;
+  }
+  const linhas=[[dados.titulo],
+    [`${dados.linhas.length} ordem(ns) programada(s) · HH total: ${dados.totalTexto}`],[],
+    ['Ordem','Atividade','HH','Técnico'],
+    ...dados.linhas.map(l=>[l.ordem,l.atividade,l.hh?Number(l.hh.replace(',','.')):'',l.tecnico]),
+    ['Total','',Number(dados.totalTexto.replace(',','.'))||0,'']];
+  const wb=XLSX.utils.book_new();
+  wb.Props={Title:dados.titulo,Subject:'',Author:'',Creator:'',Company:'',Keywords:'',Category:''};
+  const ws=XLSX.utils.aoa_to_sheet(linhas);
+  ws['!cols']=[{wch:18},{wch:68},{wch:10},{wch:30}];
+  ws['!rows']=[{hpt:24},{hpt:16},{hpt:6},{hpt:20}];
+  ws['!merges']=[{s:{r:0,c:0},e:{r:0,c:3}},{s:{r:1,c:0},e:{r:1,c:3}}];
+  ws['!autofilter']={ref:`A4:D${3+dados.linhas.length}`};
+  ws['!freeze']={xSplit:0,ySplit:4,topLeftCell:'A5',activePane:'bottomLeft',state:'frozen'};
+  ws['!sheetViews']=[{showGridLines:false}];
+  ws['!printTitleRows']='1:4';
+  ws.pageSetup={orientation:'portrait',paperSize:9,fitToPage:true,fitToWidth:1,fitToHeight:0};
+  ws.sheetProperties={pageSetUpPr:{fitToPage:true}};
+  // Formatos e estilos onde a biblioteca gravar: título/cabeçalho/total.
+  const estiloTitulo={font:{name:'Calibri',sz:15,bold:true,color:{rgb:'FFFFFF'}},fill:{fgColor:{rgb:'1E3A5F'}},alignment:{vertical:'center'}};
+  const estiloResumo={font:{name:'Calibri',sz:11,color:{rgb:'44546A'}},alignment:{vertical:'center'}};
+  const estiloCab={font:{name:'Calibri',sz:11,bold:true,color:{rgb:'FFFFFF'}},fill:{fgColor:{rgb:'1E3A5F'}},alignment:{vertical:'center'},border:{top:{style:'thin',color:{rgb:'1E3A5F'}},bottom:{style:'thin',color:{rgb:'1E3A5F'}},left:{style:'thin',color:{rgb:'1E3A5F'}},right:{style:'thin',color:{rgb:'1E3A5F'}}}};
+  const borda={top:{style:'thin',color:{rgb:'C9D2DE'}},bottom:{style:'thin',color:{rgb:'C9D2DE'}},left:{style:'thin',color:{rgb:'C9D2DE'}},right:{style:'thin',color:{rgb:'C9D2DE'}}};
+  if(ws.A1)ws.A1.s=estiloTitulo;
+  if(ws.A2)ws.A2.s=estiloResumo;
+  ['A4','B4','C4','D4'].forEach(ref=>{if(ws[ref])ws[ref].s=estiloCab;});
+  dados.linhas.forEach((l,i)=>{
+    const r=5+i,fundo=i%2?'EEF2F7':'FFFFFF';
+    ['A','B','C','D'].forEach(col=>{
+      const celula=ws[col+r];if(!celula)return;
+      celula.s={font:{name:'Calibri',sz:11,bold:col==='A',color:{rgb:'1F2937'}},
+        fill:{fgColor:{rgb:fundo}},border:borda,
+        alignment:{vertical:'center',wrapText:col==='B',horizontal:col==='C'?'right':'left'}};
+    });
+    if(ws['C'+r])ws['C'+r].z='0,00';
+  });
+  const rTotal=5+dados.linhas.length;
+  ['A','B','C','D'].forEach(col=>{
+    const celula=ws[col+rTotal];if(!celula)return;
+    celula.s={font:{name:'Calibri',sz:11,bold:true,color:{rgb:'1F2937'}},
+      fill:{fgColor:{rgb:'DBE5F1'}},border:borda,
+      alignment:{vertical:'center',horizontal:col==='C'?'right':'left'}};
+  });
+  if(ws['C'+rTotal])ws['C'+rTotal].z='0,00';
+  XLSX.utils.book_append_sheet(wb,ws,'Programação');
+  XLSX.writeFile(wb,`programacao-manutencao-${dados.dataISO}.xlsx`);
+}
+function baixarProgramacaoDiaPDF(){
+  const dados=pdValidarSaida();
+  if(!dados)return;
+  if(!window.jspdf?.jsPDF){alert('Biblioteca de PDF ainda carregando. Tente de novo em instantes.');return;}
+  const {jsPDF}=window.jspdf;
+  const doc=new jsPDF({orientation:'portrait',unit:'mm',format:'a4'});
+  doc.setProperties({title:dados.titulo,subject:'',author:'',keywords:'',creator:''});
+  const marinho=[30,58,95];
+  doc.setFillColor(...marinho);doc.rect(0,0,210,28,'F');
+  doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.setFontSize(15);
+  doc.text(dados.titulo,14,13);
+  doc.setFont('helvetica','normal');doc.setFontSize(10);doc.setTextColor(199,213,232);
+  doc.text(`${dados.linhas.length} ordem(ns) programada(s)  ·  HH total: ${dados.totalTexto}`,14,20.5);
+  doc.autoTable({startY:33,
+    head:[['Ordem','Atividade','HH','Técnico']],
+    body:[...dados.linhas.map(l=>[l.ordem,l.atividade,l.hh,l.tecnico]),
+      [{content:'Total',colSpan:2,styles:{fontStyle:'bold',fillColor:[219,229,241]}},
+       {content:dados.totalTexto,styles:{fontStyle:'bold',halign:'right',fillColor:[219,229,241]}},
+       {content:'',styles:{fillColor:[219,229,241]}}]],
+    theme:'grid',
+    styles:{font:'helvetica',fontSize:10,cellPadding:2.6,textColor:[31,41,55],lineColor:[201,210,222],valign:'middle'},
+    headStyles:{fillColor:marinho,textColor:255,fontStyle:'bold'},
+    alternateRowStyles:{fillColor:[238,242,247]},
+    columnStyles:{0:{cellWidth:30,fontStyle:'bold'},2:{cellWidth:18,halign:'right'},3:{cellWidth:46}},
+    margin:{left:14,right:14,top:33,bottom:16},
+    didDrawPage:(d)=>{
+      doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(120,130,145);
+      doc.text(`Página ${d.pageNumber}`,196,290,{align:'right'});
+    }});
+  doc.save(`programacao-manutencao-${dados.dataISO}.pdf`);
+}
+
 // ==================== BACKUP COMPLETO ====================
 function chaveBackupMeta(){return `pcm_backup_meta_${usuarioAtual}`;}
 function lerBackupMeta(){try{return JSON.parse(localStorage.getItem(chaveBackupMeta())||'{}')||{};}catch(e){return {};}}
@@ -5286,7 +5749,7 @@ function marcarDadosAlterados(origem, silencioso){
 function detectarDadosNovos(m){
   const limite=m.ultimoBackup?new Date(m.ultimoBackup).getTime():0;
   let maisNovo=0;
-  [...lerEquipamentos(),...lerPlanos(),...lerOrdens(),...lerTecnicos(),...lerSobressalentes(),...lerMovEstoque(),...(typeof lerAnalises==='function'?lerAnalises():[]),lerProgramacaoConfig()].forEach(x=>{
+  [...lerEquipamentos(),...lerPlanos(),...lerOrdens(),...lerTecnicos(),...lerSobressalentes(),...lerMovEstoque(),...(typeof lerAnalises==='function'?lerAnalises():[]),lerProgramacaoConfig(),lerProgramacaoDia()].forEach(x=>{
     [x&&x.atualizadaEm,x&&x.criadaEm].forEach(v=>{
       const t=v?new Date(v).getTime():0;
       if(Number.isFinite(t)&&t>maisNovo)maisNovo=t;
@@ -5308,6 +5771,7 @@ function fazerBackupCompleto(opcoes){
     sobressalentes:lerSobressalentes(),
     movimentacoesEstoque:lerMovEstoque(),
     programacao:lerProgramacaoConfig(),
+    programacaoDia:lerProgramacaoDia(),
     anotacoes:lerListaLocalStorage(`pcm_anotacoes_${usuarioAtual}`),
     historico:lerListaLocalStorage(`historicoMetricas_${usuarioAtual}`),
     analises:lerAnalises(),
@@ -5319,7 +5783,7 @@ function fazerBackupCompleto(opcoes){
   const m=lerBackupMeta();m.ultimoBackup=new Date().toISOString();delete m.adiarAte;delete m.dadosAlteradosEm;delete m.dadosAlteradosOrigem;salvarBackupMeta(m);
   atualizarBackupUI();
   if(opcoes&&opcoes.silencioso)return dados;
-  alert(`Backup gerado com ${dados.equipamentos.length} equipamentos, ${dados.planos.length} planos, ${dados.ordens.length} ordens (com ${dados.ordens.reduce((t,o)=>t+anexosOrdem(o).length,0)} anexos de foto/desenho), ${dados.sobressalentes.length} itens do sistema (${dados.sobressalentes.filter(ehSobressalente).length} sobressalentes, com narrativa), ${dados.ordens.reduce((t,o)=>t+itensVinculadosOrdem(o).length,0)} itens vinculados nas ordens, ${dados.tecnicos.length} técnicos (${dados.tecnicos.filter(tecnicoAtivo).length} ativos), a HH disponível da programação semanal, ${dados.anotacoes.length} anotações, ${dados.historico.length} registros de histórico, ${dados.analises.length} análises PCM${dados.mapa52?' e as colunas do Mapa 52 Semanas':''}.`);
+  alert(`Backup gerado com ${dados.equipamentos.length} equipamentos, ${dados.planos.length} planos, ${dados.ordens.length} ordens (com ${dados.ordens.reduce((t,o)=>t+anexosOrdem(o).length,0)} anexos de foto/desenho), ${dados.sobressalentes.length} itens do sistema (${dados.sobressalentes.filter(ehSobressalente).length} sobressalentes, com narrativa), ${dados.ordens.reduce((t,o)=>t+itensVinculadosOrdem(o).length,0)} itens vinculados nas ordens, ${dados.tecnicos.length} técnicos (${dados.tecnicos.filter(tecnicoAtivo).length} ativos), a HH disponível da programação semanal, a programação do dia (${dados.programacaoDia.linhas.filter(pdLinhaPreenchida).length} linhas), ${dados.anotacoes.length} anotações, ${dados.historico.length} registros de histórico, ${dados.analises.length} análises PCM${dados.mapa52?' e as colunas do Mapa 52 Semanas':''}.`);
 }
 
 // ==================== ZERAR APP PARA COMEÇAR ====================
@@ -5358,7 +5822,7 @@ function confirmarZerarApp(){
   if(!usuarioAtual||!entrada||entrada.value.trim()!=='ZERAR')return false;
   const chaves=[
     chaveEquipamentos(),chavePlanos(),chaveOrdens(),chaveTecnicos(),
-    chaveSobressalentes(),chaveMovEstoque(),chaveProgramacao(),chaveAnalises(),
+    chaveSobressalentes(),chaveMovEstoque(),chaveProgramacao(),chaveAnalises(),chaveProgramacaoDia(),
     `pcm_anotacoes_${usuarioAtual}`,`historicoMetricas_${usuarioAtual}`
   ];
   backupSujoSuprimido=true;
@@ -5379,7 +5843,7 @@ function confirmarZerarApp(){
   if(typeof MAPA52_CAMPOS!=='undefined')MAPA52_CAMPOS.forEach(c=>{const el=document.getElementById('mapa52-'+c);if(el)el.value='';});
   if(typeof mapa52AtualizarContagens==='function')mapa52AtualizarContagens();
   if(typeof inicializarPeriodo==='function')inicializarPeriodo();
-  ['renderizarEquipamentos','renderizarPlanos','renderizarOrdens','renderizarProgramacao','renderizarTecnicos','renderizarSobressalentes','renderizarItensSistema','renderizarAnalises','carregarAnotacoes','exibirHistorico','atualizarDashboard','atualizarBackupUI'].forEach(fn=>{
+  ['renderizarEquipamentos','renderizarPlanos','renderizarOrdens','renderizarProgramacao','renderizarProgramacaoDia','renderizarTecnicos','renderizarSobressalentes','renderizarItensSistema','renderizarAnalises','carregarAnotacoes','exibirHistorico','atualizarDashboard','atualizarBackupUI'].forEach(fn=>{
     if(typeof window[fn]==='function')window[fn]();
   });
   alert('App zerado. Pronto para importar os dados atualizados pelo Excel em Configurações e Importação → Subir planilha preenchida.');
@@ -5472,6 +5936,14 @@ function restaurarBackupCompleto(event){
       const codBackup=String(dados.codigoCorretiva).trim().toUpperCase();
       if(/^[A-Z0-9][A-Z0-9._/-]{0,19}$/.test(codBackup))try{localStorage.setItem(chaveCodigoCorretiva(),codBackup);}catch(e){}
     }
+    if(dados.programacaoDia&&typeof dados.programacaoDia==='object'){
+      const diaBackup=pdNormalizarEstado(dados.programacaoDia);
+      const diaAtual=lerProgramacaoDia();
+      if(modo==='substituir'||!diaAtual.linhas.some(pdLinhaPreenchida)){
+        pdEstado=diaBackup;pdUsuarioEstado=usuarioAtual;
+        salvarLocalStorage(chaveProgramacaoDia(),diaBackup);
+      }
+    }
     backupSujoSuprimido=true;
     salvarSobressalentes(sob);
     salvarMovEstoque(movs);
@@ -5493,6 +5965,7 @@ function restaurarBackupCompleto(event){
     if(typeof renderizarPlanos==='function')renderizarPlanos();
     if(typeof renderizarOrdens==='function')renderizarOrdens();
     if(typeof renderizarProgramacao==='function')renderizarProgramacao();
+    if(typeof renderizarProgramacaoDia==='function')renderizarProgramacaoDia();
     if(typeof renderizarTecnicos==='function')renderizarTecnicos();
     if(typeof renderizarSobressalentes==='function')renderizarSobressalentes();
     if(typeof renderizarItensSistema==='function')renderizarItensSistema();

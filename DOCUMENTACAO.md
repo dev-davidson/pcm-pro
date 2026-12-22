@@ -21,6 +21,7 @@ Atualizada em 20/12/2026, a pedido de Davidson: para não perder nem esquecer co
 - [Planos de Manutenção](#planos)
 - [Ordens de Manutenção](#ordens)
 - [Programação Semanal](#programacao)
+- [Programação do Dia](#programacao-dia)
 - [Técnicos](#tecnicos)
 - [Sobressalentes e Itens do sistema](#sobressalentes)
 - [Análises PCM](#analises)
@@ -199,6 +200,29 @@ Atualizada em 20/12/2026, a pedido de Davidson: para não perder nem esquecer co
 
 - Sem informar técnicos e horas, não há percentual de ocupação. Valor antigo de HH disponível foi convertido para 1 técnico × aquele valor, sem mudar o total.
 - Ordem sem data prevista não entra em nenhum dia: ela fica na faixa do topo até ser remarcada.
+
+## Programação do Dia {#programacao-dia}
+
+**Para que serve:** Montar o relatório diário da programação para enviar por e-mail a coordenadores e gestores, a partir do Excel exportado do sistema interno da empresa. Fica no menu lateral, logo abaixo da Programação Semanal.
+
+### Como usar
+
+1. Confira a data da programação (botão **Hoje** volta para o dia atual; digite só os números que as barras entram sozinhas).
+2. Clique em **Subir Excel (ordem + atividade)** e escolha o arquivo exportado do sistema interno (.xlsx ou .csv). Do arquivo vêm **só número da ordem e atividade** — as colunas são reconhecidas pelos cabeçalhos comuns (ordem/OS/número e atividade/descrição/serviço), em qualquer posição da planilha; HH e técnico da planilha são ignorados de propósito. Sem arquivo, cole as duas colunas na caixa ao lado e clique em **Usar texto colado**.
+3. Preencha na tabela o **HH** de cada linha (ex.: 2,5; também aceita 2:30 e 45min — o HH pode mudar durante a programação, por isso é manual) e o **técnico** (escolha da lista do cadastro de técnicos ou digite texto livre, porque o sistema interno não programa com técnico). Ordem e atividade também podem ser ajustadas na mão; dá para adicionar e remover linhas.
+4. Confira os cards (linhas programadas, HH total do dia, linhas sem HH e sem técnico) e a **Prévia do relatório** no fim da tela — é exatamente assim que a tabela sai. O caminho principal é **Copiar tabela para e-mail** e colar no corpo do e-mail: a tabela formatada vai para a área de transferência. **Baixar Excel** e **Baixar PDF** geram o mesmo relatório em arquivo, para mostrar a alguém na hora sem ser por e-mail.
+
+### Regras importantes
+
+- A saída é **neutra e profissional**: faixa de título “Programação de Manutenção - DD/MM/AAAA” com resumo (ordens programadas e HH total), tabela Ordem | Atividade | HH | Técnico com linhas alternadas e total destacado — sem nome, logo ou rodapé do app, para quem recebe não reconhecer um sistema pessoal. Vale para o copiar, para o Excel (aba **Programação**, arquivo `programacao-manutencao-AAAA-MM-DD.xlsx`) e para o PDF (mesmo nome), inclusive nos metadados dos arquivos.
+- Importar de novo substitui as linhas da tabela, mas o **HH e o técnico já preenchidos acompanham a ordem de mesmo número** (não precisa redigitar).
+- O rascunho do dia fica salvo neste aparelho ao digitar e vai no **backup completo** (restaurar juntando só traz o rascunho do backup se a tabela atual estiver vazia; substituir troca). **Zerar app para começar** apaga o rascunho junto com o resto. **Limpar tabela** apaga só o rascunho do dia, com confirmação.
+- Gerar o relatório com linha sem HH ou sem técnico pede confirmação antes, mostrando quantas faltam.
+- Tudo que é escrito aparece e salva em **MAIÚSCULAS**, como no resto do app; o HH total segue a regra de tempos (abaixo de 60 em minutos, de 60 em diante em horas:minutos) no card da tela.
+
+### Cuidados
+
+- Este relatório é só a tabela do dia para o e-mail: ele **não cria ordens** nem mexe na Programação Semanal. A rotina de preventivas continua no sistema interno da empresa; aqui é apoio para montar e enviar a programação do dia.
 
 ## Técnicos {#tecnicos}
 
@@ -384,7 +408,7 @@ Atualizada em 20/12/2026, a pedido de Davidson: para não perder nem esquecer co
 
 ### Regras importantes
 
-- O backup completo leva equipamentos, planos, ordens, técnicos, sobressalentes e movimentações de estoque, HH disponível da Programação Semanal, anotações, histórico de indicadores, análises PCM e colunas do Mapa 52 Semanas deste usuário.
+- O backup completo leva equipamentos, planos, ordens, técnicos, sobressalentes e movimentações de estoque, HH disponível da Programação Semanal, rascunho da Programação do Dia, anotações, histórico de indicadores, análises PCM e colunas do Mapa 52 Semanas deste usuário.
 - Aviso de dados novos: ao criar, editar ou excluir técnicos, importar equipamentos, planos, ordens e sobressalentes, movimentar estoque, salvar indicadores, remarcar na Programação ou mexer no Mapa, aparece o banner no topo com Fazer backup agora e Lembrar amanhã, sem esperar o prazo do lembrete.
 - Lembrar amanhã adia o aviso até o dia seguinte; fazer o backup limpa o aviso. O aviso de dados novos aparece mesmo com o lembrete por tempo desligado.
 - Restaurar juntando não duplica equipamento de mesma tag nem plano de mesmo código + equipamento.
