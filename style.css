@@ -2160,6 +2160,14 @@ textarea{text-transform:uppercase}
 .pd-historico-rotulo{color:#e2e8f0;font-weight:700;margin:0}
 .pd-historico-select{width:auto;min-width:min(340px,100%);flex:0 1 380px;background:#0b1220;color:#f8fafc;border-color:#334155}
 .pd-status-historico{flex-basis:100%;color:#94a3b8}
+.pd-semana-bar{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;background:#0b1220;border:1px solid #263449;border-radius:12px;padding:12px;margin-bottom:16px}
+.pd-semana-info{display:flex;flex-direction:column;gap:3px;min-width:min(340px,100%);flex:1 1 320px;color:#cbd5e1}
+.pd-semana-info strong{color:#f8fafc;font-size:1.02rem}
+.pd-semana-dias{display:flex;flex-wrap:wrap;gap:6px;margin-top:3px}
+.pd-semana-dia{background:#172554;border:1px solid #334155;color:#dbeafe;border-radius:999px;padding:2px 9px;font-size:.82rem;font-weight:700}
+.pd-semana-dia.pd-semana-dia-aberto{background:#14532d;border-color:#166534;color:#dcfce7}
+.pd-semana-acoes{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.pd-semana-dica{flex-basis:100%;color:#94a3b8}
 .pd-importar{display:grid;grid-template-columns:240px minmax(240px,1fr) minmax(280px,1.4fr);gap:16px;align-items:start;margin-bottom:18px}
 .pd-importar label{color:#e2e8f0;font-weight:700;margin-bottom:6px;display:block}
 .pd-importar .form-control{background:#0b1220;color:#f8fafc;border-color:#334155}
@@ -2190,4 +2198,4 @@ textarea{text-transform:uppercase}
 .pd-previa-topo span{color:#94a3b8;font-size:.9rem}
 .pd-previa{background:#ffffff;border-radius:12px;padding:18px;overflow-x:auto}
 .pd-previa-vazia{color:#64748b;font-family:Calibri,Arial,Helvetica,sans-serif;margin:0}
-@media(max-width:700px){.pd-historico-bar .btn{flex:1 1 100%}.pd-historico-select{flex:1 1 100%}.pd-saida-acoes{justify-content:stretch}.pd-saida-acoes .btn{flex:1 1 100%}.pd-saida-dica{text-align:left}.pd-previa{padding:10px}}
+@media(max-width:700px){.pd-semana-acoes{flex:1 1 100%}.pd-semana-acoes .btn{flex:1 1 100%}.pd-historico-bar .btn{flex:1 1 100%}.pd-historico-select{flex:1 1 100%}.pd-saida-acoes{justify-content:stretch}.pd-saida-acoes .btn{flex:1 1 100%}.pd-saida-dica{text-align:left}.pd-previa{padding:10px}}

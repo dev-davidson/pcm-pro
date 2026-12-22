@@ -5472,6 +5472,7 @@ function pdAtualizarStatusHistorico(){
   }
   const excluir=document.getElementById('pd-excluir-dia');
   if(excluir)excluir.disabled=!salvo;
+  if(typeof pdAtualizarSemana==='function')pdAtualizarSemana();
   if(!status)return;
   if(!pdLinhasPreenchidas().length){
     status.textContent=salvo
@@ -5597,6 +5598,239 @@ function pdExcluirDiaSalvo(){
   salvarProgramacaoDia();
   renderizarProgramacaoDia();
   alert(`Programação de ${pdDataBR(estado.data)} excluída do histórico.`);
+  return true;
+}
+// ---- Fechamento semanal (base segunda a sexta) ----
+// A semana fecha na sexta; sábado/domingo emergenciais, se houver,
+// entram na mesma semana (agrupamento segunda a domingo), sem
+// obrigar programar fim de semana.
+// Ideia de Davidson (22/12/2026): fechar a semana com as programações
+// salvas, baixar o histórico da semana e iniciar a próxima, para a
+// lista de dias salvos não acumular datas sem fim. Fechar NUNCA apaga
+// sem baixar o Excel da semana e confirmar; dias de outras semanas
+// ficam intactos. Saídas neutras, sem marca, como o relatório do dia.
+const PD_DIAS_SEMANA=['SEGUNDA','TERÇA','QUARTA','QUINTA','SEXTA','SÁBADO','DOMINGO'];
+function pdSegundaDaSemana(dataISO){
+  const m=String(dataISO||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const base=m?new Date(+m[1],+m[2]-1,+m[3]):new Date();
+  // getDay(): 0=domingo..6=sábado. Voltar até a segunda-feira.
+  const voltar=(base.getDay()+6)%7;
+  return pdSomarDiasISO(dataLocalISO(base),-voltar);
+}
+function pdSemanaDe(dataISO){
+  const segunda=pdSegundaDaSemana(dataISO);
+  const datas=Array.from({length:7},(_,i)=>pdSomarDiasISO(segunda,i));
+  return {segunda,domingo:datas[6],datas,proximaSegunda:pdSomarDiasISO(segunda,7)};
+}
+function pdTotalHHDia(dia){
+  return (dia?.linhas||[]).filter(pdLinhaPreenchida)
+    .reduce((t,l)=>{const n=pdHHNumero(l.hh);return t+(Number.isFinite(n)?n:0);},0);
+}
+function pdDadosSemana(){
+  const estado=pdEstadoAtual();
+  const semana=pdSemanaDe(estado.data);
+  const dias=semana.datas.map((data,i)=>{
+    const salvo=pdDiaSalvo(data);
+    if(!salvo)return null;
+    const linhas=salvo.linhas.filter(pdLinhaPreenchida).map(l=>({
+      ordem:maiusculasTexto(String(l.ordem||'').trim()),
+      atividade:maiusculasTexto(String(l.atividade||'').trim()),
+      hh:pdHHTexto(l.hh),
+      tecnico:maiusculasTexto(String(l.tecnico||'').trim())
+    }));
+    const totalHH=pdTotalHHDia(salvo);
+    return {data,dataBR:pdDataBR(data),diaSemana:PD_DIAS_SEMANA[i],emergencial:i>=5,linhas,totalHH,totalTexto:pdHHTexto(totalHH)};
+  }).filter(Boolean);
+  const totalHH=dias.reduce((t,d)=>t+d.totalHH,0);
+  const totalLinhas=dias.reduce((t,d)=>t+d.linhas.length,0);
+  return {...semana,diaAberto:estado.data,dias,totalLinhas,totalHH,totalTexto:pdHHTexto(totalHH),
+    titulo:`Programação de Manutenção - Semana de ${pdDataBR(semana.segunda)} a ${pdDataBR(semana.domingo)}`};
+}
+function pdAtualizarSemana(){
+  const titulo=document.getElementById('pd-semana-titulo');
+  if(!titulo)return;
+  const dados=pdDadosSemana();
+  titulo.textContent=`Semana de ${pdDataBR(dados.segunda)} a ${pdDataBR(dados.domingo)} (segunda a sexta + emergencial no fim de semana)`;
+  const resumo=document.getElementById('pd-semana-resumo');
+  if(resumo)resumo.textContent=dados.dias.length
+    ?`${dados.dias.length} dia(s) salvo(s) nesta semana · ${dados.totalLinhas} ordem(ns) · HH total da semana: ${dados.totalTexto}`
+    :'Nenhum dia salvo nesta semana ainda. Salve a programação do dia para ela entrar no fechamento.';
+  const chips=document.getElementById('pd-semana-dias');
+  if(chips)chips.innerHTML=dados.dias.map(d=>
+    `<span class="pd-semana-dia${d.data===dados.diaAberto?' pd-semana-dia-aberto':''}">${escapeHtml(d.diaSemana)}${d.emergencial?' (EMERGENCIAL)':''} ${escapeHtml(d.dataBR.slice(0,5))} · ${d.linhas.length} linha(s) · ${escapeHtml(d.totalTexto)} HH</span>`).join('');
+  const semDias=!dados.dias.length&&!pdLinhasPreenchidas().length;
+  ['pd-semana-excel','pd-semana-pdf','pd-semana-fechar'].forEach(id=>{
+    const btn=document.getElementById(id);
+    if(btn)btn.disabled=semDias;
+  });
+}
+function pdPrepararSemanaParaSaida(){
+  // Alteração pendente do dia aberto entra no histórico antes de baixar/
+  // fechar, para a semana baixada ser a semana de verdade.
+  if(!pdProtegerAlteracoesAntesDeTrocar())return null;
+  const dados=pdDadosSemana();
+  if(!dados.dias.length){
+    alert(`Não há dia salvo na semana de ${pdDataBR(dados.segunda)} a ${pdDataBR(dados.domingo)}. Salve a programação de pelo menos um dia antes de baixar/fechar a semana.`);
+    return null;
+  }
+  return dados;
+}
+function pdBaixarSemanaExcel(dados){
+  if(typeof XLSX==='undefined'){
+    alert('A biblioteca de planilha ainda não carregou. Conecte na internet uma vez e recarregue o app; depois ela fica guardada para uso offline.');
+    return false;
+  }
+  try{
+    // Aba única com coluna Data: a semana inteira numa tabela só, fácil
+    // de filtrar/ordenar, com subtotal por dia e total da semana.
+    const linhas=[[dados.titulo],
+      [`${dados.dias.length} dia(s) · ${dados.totalLinhas} ordem(ns) programada(s) · HH total da semana: ${dados.totalTexto}`],[],
+      ['Data','Ordem','Atividade','HH','Técnico']];
+    const subtotais=[];
+    dados.dias.forEach(d=>{
+      d.linhas.forEach(l=>linhas.push([`${d.diaSemana} ${d.dataBR}`,l.ordem,l.atividade,
+        l.hh?Number(l.hh.replace(',','.')):'',l.tecnico]));
+      subtotais.push(linhas.length);
+      linhas.push([`Subtotal ${d.diaSemana} ${d.dataBR}`,'','',Number(d.totalTexto.replace(',','.'))||0,'']);
+    });
+    linhas.push(['Total da semana','','',Number(dados.totalTexto.replace(',','.'))||0,'']);
+    const wb=XLSX.utils.book_new();
+    wb.Props={Title:dados.titulo,Subject:'',Author:'',Creator:'',Company:'',Keywords:'',Category:''};
+    const ws=XLSX.utils.aoa_to_sheet(linhas);
+    ws['!cols']=[{wch:24},{wch:18},{wch:62},{wch:10},{wch:30}];
+    ws['!rows']=[{hpt:24},{hpt:16},{hpt:6},{hpt:20}];
+    ws['!merges']=[{s:{r:0,c:0},e:{r:0,c:4}},{s:{r:1,c:0},e:{r:1,c:4}}];
+    ws['!autofilter']={ref:`A4:E${linhas.length-1}`};
+    ws['!freeze']={xSplit:0,ySplit:4,topLeftCell:'A5',activePane:'bottomLeft',state:'frozen'};
+    ws['!sheetViews']=[{showGridLines:false}];
+    ws['!printTitleRows']='1:4';
+    ws.pageSetup={orientation:'portrait',paperSize:9,fitToPage:true,fitToWidth:1,fitToHeight:0};
+    ws.sheetProperties={pageSetUpPr:{fitToPage:true}};
+    const borda={top:{style:'thin',color:{rgb:'C9D2DE'}},bottom:{style:'thin',color:{rgb:'C9D2DE'}},left:{style:'thin',color:{rgb:'C9D2DE'}},right:{style:'thin',color:{rgb:'C9D2DE'}}};
+    const estiloTitulo={font:{name:'Calibri',sz:15,bold:true,color:{rgb:'FFFFFF'}},fill:{fgColor:{rgb:'1E3A5F'}},alignment:{vertical:'center'}};
+    const estiloResumo={font:{name:'Calibri',sz:11,color:{rgb:'44546A'}},alignment:{vertical:'center'}};
+    const estiloCab={font:{name:'Calibri',sz:11,bold:true,color:{rgb:'FFFFFF'}},fill:{fgColor:{rgb:'1E3A5F'}},alignment:{vertical:'center'},border:{top:{style:'thin',color:{rgb:'1E3A5F'}},bottom:{style:'thin',color:{rgb:'1E3A5F'}},left:{style:'thin',color:{rgb:'1E3A5F'}},right:{style:'thin',color:{rgb:'1E3A5F'}}}};
+    if(ws.A1)ws.A1.s=estiloTitulo;
+    if(ws.A2)ws.A2.s=estiloResumo;
+    ['A4','B4','C4','D4','E4'].forEach(ref=>{if(ws[ref])ws[ref].s=estiloCab;});
+    let indiceLinha=0;
+    dados.dias.forEach(d=>{
+      d.linhas.forEach(()=>{
+        const r=5+indiceLinha,fundo=indiceLinha%2?'EEF2F7':'FFFFFF';
+        ['A','B','C','D','E'].forEach(col=>{
+          const celula=ws[col+r];if(!celula)return;
+          celula.s={font:{name:'Calibri',sz:11,bold:col==='B',color:{rgb:'1F2937'}},
+            fill:{fgColor:{rgb:fundo}},border:borda,
+            alignment:{vertical:'center',wrapText:col==='C',horizontal:col==='D'?'right':'left'}};
+        });
+        if(ws['D'+r])ws['D'+r].z='0,00';
+        indiceLinha++;
+      });
+      indiceLinha++; // linha do subtotal, estilizada abaixo
+    });
+    subtotais.forEach(i=>{
+      const r=i+1;
+      ['A','B','C','D','E'].forEach(col=>{
+        const celula=ws[col+r];if(!celula)return;
+        celula.s={font:{name:'Calibri',sz:11,bold:true,color:{rgb:'1F2937'}},
+          fill:{fgColor:{rgb:'EEF2F7'}},border:borda,
+          alignment:{vertical:'center',horizontal:col==='D'?'right':'left'}};
+      });
+      if(ws['D'+r])ws['D'+r].z='0,00';
+    });
+    const rTotal=linhas.length;
+    ['A','B','C','D','E'].forEach(col=>{
+      const celula=ws[col+rTotal];if(!celula)return;
+      celula.s={font:{name:'Calibri',sz:11,bold:true,color:{rgb:'1F2937'}},
+        fill:{fgColor:{rgb:'DBE5F1'}},border:borda,
+        alignment:{vertical:'center',horizontal:col==='D'?'right':'left'}};
+    });
+    if(ws['D'+rTotal])ws['D'+rTotal].z='0,00';
+    XLSX.utils.book_append_sheet(wb,ws,'Semana');
+    XLSX.writeFile(wb,`programacao-manutencao-semana-${dados.segunda}.xlsx`);
+    return true;
+  }catch(e){
+    alert('Não consegui gerar o Excel da semana neste aparelho. Nada foi apagado do histórico.');
+    return false;
+  }
+}
+function baixarProgramacaoSemanaExcel(){
+  const dados=pdPrepararSemanaParaSaida();
+  if(!dados)return false;
+  const ok=pdBaixarSemanaExcel(dados);
+  if(ok)renderizarProgramacaoDia();
+  return ok;
+}
+function baixarProgramacaoSemanaPDF(){
+  const dados=pdPrepararSemanaParaSaida();
+  if(!dados)return false;
+  if(!window.jspdf?.jsPDF){alert('Biblioteca de PDF ainda carregando. Tente de novo em instantes.');return false;}
+  const {jsPDF}=window.jspdf;
+  const doc=new jsPDF({orientation:'portrait',unit:'mm',format:'a4'});
+  doc.setProperties({title:dados.titulo,subject:'',author:'',keywords:'',creator:''});
+  const marinho=[30,58,95];
+  doc.setFillColor(...marinho);doc.rect(0,0,210,28,'F');
+  doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.setFontSize(14);
+  doc.text(dados.titulo,14,13);
+  doc.setFont('helvetica','normal');doc.setFontSize(10);doc.setTextColor(199,213,232);
+  doc.text(`${dados.dias.length} dia(s)  ·  ${dados.totalLinhas} ordem(ns) programada(s)  ·  HH total da semana: ${dados.totalTexto}`,14,20.5);
+  let y=33;
+  dados.dias.forEach(d=>{
+    if(y>258){doc.addPage();y=16;}
+    doc.setFont('helvetica','bold');doc.setFontSize(11.5);doc.setTextColor(30,58,95);
+    doc.text(`${d.diaSemana} - ${d.dataBR}`,14,y);
+    doc.autoTable({startY:y+2.5,
+      head:[['Ordem','Atividade','HH','Técnico']],
+      body:[...d.linhas.map(l=>[l.ordem,l.atividade,l.hh,l.tecnico]),
+        [{content:'Subtotal do dia',colSpan:2,styles:{fontStyle:'bold',fillColor:[219,229,241]}},
+         {content:d.totalTexto,styles:{fontStyle:'bold',halign:'right',fillColor:[219,229,241]}},
+         {content:'',styles:{fillColor:[219,229,241]}}]],
+      theme:'grid',
+      styles:{font:'helvetica',fontSize:10,cellPadding:2.6,textColor:[31,41,55],lineColor:[201,210,222],valign:'middle'},
+      headStyles:{fillColor:marinho,textColor:255,fontStyle:'bold'},
+      alternateRowStyles:{fillColor:[238,242,247]},
+      columnStyles:{0:{cellWidth:30,fontStyle:'bold'},2:{cellWidth:18,halign:'right'},3:{cellWidth:46}},
+      margin:{left:14,right:14,top:16,bottom:16}});
+    y=(doc.lastAutoTable?.finalY||y)+9;
+  });
+  if(y>282){doc.addPage();y=16;}
+  doc.setFont('helvetica','bold');doc.setFontSize(11.5);doc.setTextColor(30,58,95);
+  doc.text(`Total da semana: ${dados.totalTexto} HH`,14,y);
+  const totalPaginas=doc.getNumberOfPages?doc.getNumberOfPages():1;
+  for(let p=1;p<=totalPaginas;p++){
+    doc.setPage(p);
+    doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(120,130,145);
+    doc.text(`Página ${p}`,196,290,{align:'right'});
+  }
+  doc.save(`programacao-manutencao-semana-${dados.segunda}.pdf`);
+  renderizarProgramacaoDia();
+  return true;
+}
+function pdFecharSemana(){
+  const dados=pdPrepararSemanaParaSaida();
+  if(!dados)return false;
+  // 1) Baixa o Excel da semana ANTES de qualquer remoção. Se não baixar,
+  //    nada é apagado.
+  if(!pdBaixarSemanaExcel(dados))return false;
+  // 2) Confirmação explícita, com o que vai sair do histórico.
+  const listaDias=dados.dias.map(d=>`${d.diaSemana} ${d.dataBR} (${d.linhas.length} linha(s))`).join('\n');
+  if(!confirm(`Excel da semana baixado (programacao-manutencao-semana-${dados.segunda}.xlsx).\n\nFechar a semana de ${pdDataBR(dados.segunda)} a ${pdDataBR(dados.domingo)} e remover do histórico estes ${dados.dias.length} dia(s)?\n\n${listaDias}\n\nHH total da semana: ${dados.totalTexto}. Dias de outras semanas não são mexidos. Depois, abre a segunda-feira ${pdDataBR(dados.proximaSegunda)} para a nova semana. Sem o Excel baixado/backup, não tem volta pelo app.`)){
+    renderizarProgramacaoDia();
+    return false;
+  }
+  // 3) Remove só os dias desta semana e abre a segunda-feira seguinte.
+  const historico=pdHistoricoAtual();
+  dados.dias.forEach(d=>{delete historico.dias[d.data];});
+  if(!pdSalvarHistoricoLocal()){
+    alert('Não consegui gravar o fechamento neste aparelho. Confira o espaço do navegador e tente de novo — o Excel da semana já foi baixado.');
+    renderizarProgramacaoDia();
+    return false;
+  }
+  const proximaJaSalva=!!pdDiaSalvo(dados.proximaSegunda);
+  pdCarregarData(dados.proximaSegunda);
+  alert(proximaJaSalva
+    ?`Semana de ${pdDataBR(dados.segunda)} a ${pdDataBR(dados.domingo)} fechada e removida do histórico. Já havia programação salva para ${pdDataBR(dados.proximaSegunda)}: abri ela para a nova semana.`
+    :`Semana de ${pdDataBR(dados.segunda)} a ${pdDataBR(dados.domingo)} fechada e removida do histórico. Nova semana aberta em ${pdDataBR(dados.proximaSegunda)}, tabela limpa.`);
   return true;
 }
 function pdEditarLinha(indice,campo,valor){
