@@ -5272,16 +5272,21 @@ reader.readAsText(file);
 
 // ==================== PROGRAMAÇÃO DO DIA (relatório para e-mail) ====================
 // Rotina diária de Davidson (22/12/2026): ele exporta o Excel do sistema
-// interno da empresa e sobe aqui; do Excel vêm SÓ número da ordem e
-// atividade. HH e técnico ele preenche na mão nesta tela (o HH pode mudar
-// durante a programação e o sistema interno não programa com técnico).
+// interno da empresa e sobe aqui. Do arquivo vêm número da ordem e
+// atividade — e HH/técnico também, quando ele já digita no Excel (mais
+// rápido); o que faltar, ele completa nesta tela. Cada dia salvo fica no
+// histórico por data: hoje salvo, amanhã ele abre programação nova e o
+// dia anterior continua guardado para consultar/editar.
 // A saída é NEUTRA de propósito: vai por e-mail para coordenadores e
 // gestores, então nada de marca do app em título, tabela, arquivo,
 // metadados ou rodapé — visual simples de planilha, como se tivesse sido
 // montada no Excel.
 let pdEstado=null;
 let pdUsuarioEstado='';
+let pdHistorico=null;
+let pdUsuarioHistorico='';
 function chaveProgramacaoDia(){ return `pcm_programacao_dia_${usuarioAtual}`; }
+function chaveProgramacaoDiaHistorico(){ return `pcm_programacao_dia_historico_${usuarioAtual}`; }
 function pdNovaLinha(ordem,atividade,hh,tecnico){
   return {id:Date.now()+Math.random(),ordem:String(ordem||''),atividade:String(atividade||''),
     hh:String(hh??''),tecnico:String(tecnico||'')};
@@ -5298,6 +5303,100 @@ function pdNormalizarEstado(v){
 function lerProgramacaoDia(){
   try{return pdNormalizarEstado(dadosEmMaiusculas(JSON.parse(localStorage.getItem(chaveProgramacaoDia())||'null')));}
   catch(e){return pdNormalizarEstado(null);}
+}
+function pdNormalizarDiaHistorico(v,dataFallback){
+  const dia=pdNormalizarEstado(v);
+  if(dataFallback&&/^\d{4}-\d{2}-\d{2}$/.test(String(dataFallback)))dia.data=dataFallback;
+  dia.salvaEm=(v&&typeof v==='object'&&v.salvaEm)?String(v.salvaEm):(dia.atualizadaEm||'');
+  return dia;
+}
+function pdNormalizarHistorico(v){
+  const base=(v&&typeof v==='object'&&!Array.isArray(v))?v:{};
+  const origem=Array.isArray(v)?v:(base.dias&&typeof base.dias==='object'?base.dias:{});
+  const dias={};
+  const registrar=(diaBruto,dataChave)=>{
+    if(!diaBruto||typeof diaBruto!=='object')return;
+    const dia=pdNormalizarDiaHistorico(diaBruto,dataChave);
+    if(!dia.linhas.some(pdLinhaPreenchida))return;
+    dia.linhas=dia.linhas.filter(pdLinhaPreenchida);
+    dias[dia.data]=dia;
+  };
+  if(Array.isArray(origem))origem.forEach(d=>registrar(d,d&&d.data));
+  else Object.entries(origem).forEach(([data,d])=>registrar(d,data));
+  return {versao:1,dias,atualizadaEm:base.atualizadaEm||''};
+}
+function pdSalvarHistoricoLocal(){
+  const historico=pdHistoricoAtual();
+  historico.atualizadaEm=new Date().toISOString();
+  const ok=salvarLocalStorage(chaveProgramacaoDiaHistorico(),historico);
+  if(ok&&typeof marcarDadosAlterados==='function')marcarDadosAlterados('programacao-dia',true);
+  return ok;
+}
+function pdHistoricoAtual(){
+  if(pdHistorico&&pdUsuarioHistorico===usuarioAtual)return pdHistorico;
+  let bruto=null;
+  try{bruto=localStorage.getItem(chaveProgramacaoDiaHistorico());}catch(e){}
+  if(bruto===null){
+    // Migração: quem já tinha o rascunho do dia (versão sem histórico)
+    // não perde nada — ele entra no histórico na data dele.
+    pdHistorico={versao:1,dias:{},atualizadaEm:''};
+    pdUsuarioHistorico=usuarioAtual;
+    const rascunho=lerProgramacaoDia();
+    if(rascunho.linhas.some(pdLinhaPreenchida)){
+      const dia=pdNormalizarDiaHistorico(rascunho,rascunho.data);
+      dia.linhas=dia.linhas.filter(pdLinhaPreenchida);
+      if(!dia.salvaEm)dia.salvaEm=new Date().toISOString();
+      pdHistorico.dias[dia.data]=dia;
+    }
+    pdSalvarHistoricoLocal();
+  }else{
+    try{pdHistorico=pdNormalizarHistorico(dadosEmMaiusculas(JSON.parse(bruto||'null')));}
+    catch(e){pdHistorico={versao:1,dias:{},atualizadaEm:''};}
+    pdUsuarioHistorico=usuarioAtual;
+  }
+  return pdHistorico;
+}
+function lerProgramacaoDiaHistorico(){
+  // Cópia normalizada (backup/restauração não mexem no cache da tela).
+  return pdNormalizarHistorico(JSON.parse(JSON.stringify(pdHistoricoAtual())));
+}
+function pdDiasSalvos(){
+  return Object.values(pdHistoricoAtual().dias)
+    .sort((a,b)=>String(b.data).localeCompare(String(a.data)));
+}
+function pdDiaSalvo(data){ return pdHistoricoAtual().dias[data]||null; }
+function pdLinhasComparaveis(linhas){
+  return (Array.isArray(linhas)?linhas:[]).filter(pdLinhaPreenchida)
+    .map(l=>[String(l.ordem||'').trim(),String(l.atividade||'').trim(),
+      String(l.hh??'').trim(),String(l.tecnico||'').trim()].join('|'));
+}
+function pdEstadoIgualAoSalvo(){
+  const estado=pdEstadoAtual();
+  const salvo=pdDiaSalvo(estado.data);
+  if(!salvo)return false;
+  return JSON.stringify(pdLinhasComparaveis(estado.linhas))
+    ===JSON.stringify(pdLinhasComparaveis(salvo.linhas));
+}
+function pdTemAlteracoesNaoSalvas(){
+  return pdLinhasPreenchidas().length>0&&!pdEstadoIgualAoSalvo();
+}
+function pdSomarDiasISO(iso,dias){
+  const m=String(iso||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const base=m?new Date(+m[1],+m[2]-1,+m[3]):new Date();
+  base.setDate(base.getDate()+(Number(dias)||0));
+  return dataLocalISO(base);
+}
+function pdGravarDiaNoHistorico(){
+  const estado=pdEstadoAtual();
+  const linhas=estado.linhas.filter(pdLinhaPreenchida)
+    .map(l=>pdNovaLinha(l.ordem,l.atividade,l.hh,l.tecnico));
+  if(!linhas.length)return null;
+  const agora=new Date().toISOString();
+  const dia={data:estado.data,linhas,atualizadaEm:agora,salvaEm:agora};
+  pdHistoricoAtual().dias[estado.data]=dia;
+  if(!pdSalvarHistoricoLocal())return null;
+  salvarProgramacaoDia();
+  return dia;
 }
 function pdEstadoAtual(){
   if(!pdEstado||pdUsuarioEstado!==usuarioAtual){
@@ -5347,7 +5446,39 @@ function pdAtualizarResumo(){
   if(el('pd-sem-hh'))el('pd-sem-hh').textContent=String(semHH);
   if(el('pd-sem-tecnico'))el('pd-sem-tecnico').textContent=String(semTecnico);
   if(el('pd-total-rodape'))el('pd-total-rodape').textContent=pdHHTexto(total);
+  pdAtualizarStatusHistorico();
   if(typeof pdAtualizarPrevia==='function')pdAtualizarPrevia();
+}
+function pdAtualizarStatusHistorico(){
+  const status=document.getElementById('pd-status-historico');
+  const estado=pdEstadoAtual();
+  const salvo=pdDiaSalvo(estado.data);
+  const dias=pdDiasSalvos();
+  const seletor=document.getElementById('pd-historico');
+  if(seletor){
+    const opcoes=[`<option value="">Dias salvos (${dias.length}) — abrir um dia anterior</option>`]
+      .concat(dias.map(d=>{
+        const totalDia=d.linhas.reduce((t,l)=>{const n=pdHHNumero(l.hh);return t+(Number.isFinite(n)?n:0);},0);
+        return `<option value="${escapeHtml(d.data)}">${escapeHtml(pdDataBR(d.data))} — ${d.linhas.length} linha(s) · ${escapeHtml(pdHHTexto(totalDia))} HH</option>`;
+      }));
+    const html=opcoes.join('');
+    if(seletor.innerHTML!==html)seletor.innerHTML=html;
+    seletor.value=salvo?estado.data:'';
+  }
+  const excluir=document.getElementById('pd-excluir-dia');
+  if(excluir)excluir.disabled=!salvo;
+  if(!status)return;
+  if(!pdLinhasPreenchidas().length){
+    status.textContent=salvo
+      ?`Dia ${pdDataBR(estado.data)} salvo no histórico. A tabela aberta está vazia (rascunho) — reabra o dia salvo na lista para voltar ao que foi salvo.`
+      :'Tabela vazia. Importe o Excel ou adicione linhas e clique em Salvar programação.';
+  }else if(pdEstadoIgualAoSalvo()){
+    status.textContent=`✓ Programação de ${pdDataBR(estado.data)} salva no histórico. Amanhã, clique em Nova programação: este dia continua guardado.`;
+  }else if(salvo){
+    status.textContent=`Alterações de ${pdDataBR(estado.data)} ainda não salvas no histórico (o rascunho está salvo neste aparelho). Clique em Salvar programação para atualizar este dia.`;
+  }else{
+    status.textContent=`Programação de ${pdDataBR(estado.data)} ainda não salva no histórico (o rascunho está salvo neste aparelho). Clique em Salvar programação.`;
+  }
 }
 function renderizarProgramacaoDia(){
   const estado=pdEstadoAtual();
@@ -5371,15 +5502,92 @@ function renderizarProgramacaoDia(){
   </tr>`).join('');
   pdAtualizarResumo();
 }
-function pdMudarData(valor){
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(String(valor||'')))return;
-  pdEstadoAtual().data=valor;
-  salvarProgramacaoDia();
-}
-function pdDataHoje(){
-  pdEstadoAtual().data=dataLocalISO();
+function pdCarregarData(data){
+  const salvo=pdDiaSalvo(data);
+  pdEstado=salvo
+    ?{data,linhas:salvo.linhas.map(l=>pdNovaLinha(l.ordem,l.atividade,l.hh,l.tecnico)),
+      atualizadaEm:salvo.atualizadaEm||salvo.salvaEm||''}
+    :{data,linhas:[pdNovaLinha()],atualizadaEm:''};
+  pdUsuarioEstado=usuarioAtual;
   salvarProgramacaoDia();
   renderizarProgramacaoDia();
+  return !!salvo;
+}
+function pdProtegerAlteracoesAntesDeTrocar(){
+  // Trocar de dia não pode jogar fora o que foi digitado: se há linhas
+  // ainda não salvas no histórico, oferece salvar o dia aberto antes.
+  if(!pdTemAlteracoesNaoSalvas())return true;
+  const estado=pdEstadoAtual();
+  if(confirm(`A programação de ${pdDataBR(estado.data)} tem alterações ainda não salvas no histórico.\n\nOK = salvar este dia e continuar\nCancelar = ficar neste dia`)){
+    return !!pdGravarDiaNoHistorico();
+  }
+  return false;
+}
+function pdAbrirData(data){
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(String(data||'')))return false;
+  if(data===pdEstadoAtual().data){renderizarProgramacaoDia();return true;}
+  if(!pdProtegerAlteracoesAntesDeTrocar()){renderizarProgramacaoDia();return false;}
+  pdCarregarData(data);
+  return true;
+}
+function pdMudarData(valor){ pdAbrirData(valor); }
+function pdDataHoje(){ pdAbrirData(dataLocalISO()); }
+function pdAbrirDiaHistorico(data){
+  if(!data){pdAtualizarStatusHistorico();return;}
+  pdAbrirData(data);
+}
+function pdSalvarProgramacao(){
+  const estado=pdEstadoAtual();
+  if(!pdLinhasPreenchidas().length){
+    alert('A tabela está vazia: importe o Excel ou adicione as linhas antes de salvar a programação.');
+    return false;
+  }
+  const jaExistia=!!pdDiaSalvo(estado.data);
+  const dia=pdGravarDiaNoHistorico();
+  if(!dia){alert('Não consegui salvar neste aparelho. Confira o espaço do navegador e tente de novo.');return false;}
+  renderizarProgramacaoDia();
+  alert(jaExistia
+    ?`Programação de ${pdDataBR(dia.data)} atualizada no histórico (${dia.linhas.length} linha(s)).`
+    :`Programação de ${pdDataBR(dia.data)} salva no histórico (${dia.linhas.length} linha(s)). Amanhã, clique em Nova programação: este dia continua guardado para consultar.`);
+  return true;
+}
+function pdNovaProgramacao(){
+  const estado=pdEstadoAtual();
+  const temLinhas=pdLinhasPreenchidas().length>0;
+  // Dia seguinte ao aberto; se o aberto é antigo, a nova é a de hoje.
+  let destino=temLinhas?pdSomarDiasISO(estado.data,1):estado.data;
+  const hoje=dataLocalISO();
+  if(destino<hoje)destino=hoje;
+  if(destino===estado.data&&temLinhas)destino=pdSomarDiasISO(estado.data,1);
+  if(pdTemAlteracoesNaoSalvas()
+    &&!confirm(`Salvar a programação de ${pdDataBR(estado.data)} no histórico e abrir a nova programação de ${pdDataBR(destino)}?\n\nO dia ${pdDataBR(estado.data)} continua guardado para consultar.`)){
+    return false;
+  }
+  if(pdTemAlteracoesNaoSalvas()&&!pdGravarDiaNoHistorico()){
+    alert('Não consegui salvar o dia atual neste aparelho, então não abri a nova programação.');
+    return false;
+  }
+  const jaSalva=!!pdDiaSalvo(destino);
+  pdCarregarData(destino);
+  if(jaSalva)alert(`Já havia programação salva para ${pdDataBR(destino)}: abri ela para você continuar de onde parou.`);
+  return true;
+}
+function pdExcluirDiaSalvo(){
+  const estado=pdEstadoAtual();
+  const salvo=pdDiaSalvo(estado.data);
+  if(!salvo){
+    alert(`Não há programação salva no histórico para ${pdDataBR(estado.data)}.`);
+    return false;
+  }
+  if(!confirm(`Excluir do histórico a programação salva de ${pdDataBR(estado.data)} (${salvo.linhas.length} linha(s))?\n\nOs outros dias salvos não são mexidos. Não tem volta pelo app; só o backup completo restaura.`))return false;
+  delete pdHistoricoAtual().dias[estado.data];
+  pdSalvarHistoricoLocal();
+  pdEstado={data:estado.data,linhas:[pdNovaLinha()],atualizadaEm:''};
+  pdUsuarioEstado=usuarioAtual;
+  salvarProgramacaoDia();
+  renderizarProgramacaoDia();
+  alert(`Programação de ${pdDataBR(estado.data)} excluída do histórico.`);
+  return true;
 }
 function pdEditarLinha(indice,campo,valor){
   const linha=pdEstadoAtual().linhas[indice];
@@ -5406,7 +5614,10 @@ function pdRemoverLinha(indice){
 }
 function pdLimparTabela(){
   if(!pdLinhasPreenchidas().length)return;
-  if(!confirm('Limpar a tabela da programação do dia? O rascunho salvo neste aparelho será apagado.'))return;
+  const salvo=pdDiaSalvo(pdEstadoAtual().data);
+  if(!confirm(salvo
+    ?`Limpar a tabela aberta? Só o rascunho é apagado: a programação salva de ${pdDataBR(salvo.data)} continua no histórico e pode ser reaberta na lista de dias salvos.`
+    :'Limpar a tabela da programação do dia? O rascunho salvo neste aparelho será apagado.'))return;
   pdEstadoAtual().linhas=[pdNovaLinha()];
   salvarProgramacaoDia();
   renderizarProgramacaoDia();
@@ -5901,7 +6112,7 @@ function marcarDadosAlterados(origem, silencioso){
 function detectarDadosNovos(m){
   const limite=m.ultimoBackup?new Date(m.ultimoBackup).getTime():0;
   let maisNovo=0;
-  [...lerEquipamentos(),...lerPlanos(),...lerOrdens(),...lerTecnicos(),...lerSobressalentes(),...lerMovEstoque(),...(typeof lerAnalises==='function'?lerAnalises():[]),lerProgramacaoConfig(),lerProgramacaoDia()].forEach(x=>{
+  [...lerEquipamentos(),...lerPlanos(),...lerOrdens(),...lerTecnicos(),...lerSobressalentes(),...lerMovEstoque(),...(typeof lerAnalises==='function'?lerAnalises():[]),lerProgramacaoConfig(),lerProgramacaoDia(),lerProgramacaoDiaHistorico(),...Object.values(lerProgramacaoDiaHistorico().dias)].forEach(x=>{
     [x&&x.atualizadaEm,x&&x.criadaEm].forEach(v=>{
       const t=v?new Date(v).getTime():0;
       if(Number.isFinite(t)&&t>maisNovo)maisNovo=t;
@@ -5924,6 +6135,7 @@ function fazerBackupCompleto(opcoes){
     movimentacoesEstoque:lerMovEstoque(),
     programacao:lerProgramacaoConfig(),
     programacaoDia:lerProgramacaoDia(),
+    programacaoDiaHistorico:lerProgramacaoDiaHistorico(),
     anotacoes:lerListaLocalStorage(`pcm_anotacoes_${usuarioAtual}`),
     historico:lerListaLocalStorage(`historicoMetricas_${usuarioAtual}`),
     analises:lerAnalises(),
@@ -5935,7 +6147,7 @@ function fazerBackupCompleto(opcoes){
   const m=lerBackupMeta();m.ultimoBackup=new Date().toISOString();delete m.adiarAte;delete m.dadosAlteradosEm;delete m.dadosAlteradosOrigem;salvarBackupMeta(m);
   atualizarBackupUI();
   if(opcoes&&opcoes.silencioso)return dados;
-  alert(`Backup gerado com ${dados.equipamentos.length} equipamentos, ${dados.planos.length} planos, ${dados.ordens.length} ordens (com ${dados.ordens.reduce((t,o)=>t+anexosOrdem(o).length,0)} anexos de foto/desenho), ${dados.sobressalentes.length} itens do sistema (${dados.sobressalentes.filter(ehSobressalente).length} sobressalentes, com narrativa), ${dados.ordens.reduce((t,o)=>t+itensVinculadosOrdem(o).length,0)} itens vinculados nas ordens, ${dados.tecnicos.length} técnicos (${dados.tecnicos.filter(tecnicoAtivo).length} ativos), a HH disponível da programação semanal, a programação do dia (${dados.programacaoDia.linhas.filter(pdLinhaPreenchida).length} linhas), ${dados.anotacoes.length} anotações, ${dados.historico.length} registros de histórico, ${dados.analises.length} análises PCM${dados.mapa52?' e as colunas do Mapa 52 Semanas':''}.`);
+  alert(`Backup gerado com ${dados.equipamentos.length} equipamentos, ${dados.planos.length} planos, ${dados.ordens.length} ordens (com ${dados.ordens.reduce((t,o)=>t+anexosOrdem(o).length,0)} anexos de foto/desenho), ${dados.sobressalentes.length} itens do sistema (${dados.sobressalentes.filter(ehSobressalente).length} sobressalentes, com narrativa), ${dados.ordens.reduce((t,o)=>t+itensVinculadosOrdem(o).length,0)} itens vinculados nas ordens, ${dados.tecnicos.length} técnicos (${dados.tecnicos.filter(tecnicoAtivo).length} ativos), a HH disponível da programação semanal, o histórico da programação do dia (${Object.keys(dados.programacaoDiaHistorico.dias).length} dia(s) salvo(s)), ${dados.anotacoes.length} anotações, ${dados.historico.length} registros de histórico, ${dados.analises.length} análises PCM${dados.mapa52?' e as colunas do Mapa 52 Semanas':''}.`);
 }
 
 // ==================== ZERAR APP PARA COMEÇAR ====================
@@ -5951,7 +6163,7 @@ function abrirZerarApp(){
   const corpo=`
     <div class="zerar-aviso">
       <p><strong>Backup completo baixado agora</strong> (backup-pcm-${dataLocalISO()}.json). Guarde esse arquivo: é ele que permite voltar atrás.</p>
-      <p>Zerar apaga <strong>tudo</strong> deste usuário neste aparelho: ordens, planos, equipamentos, técnicos, itens/sobressalentes e movimentações de estoque, programação, análises PCM, indicadores/histórico, anotações e colunas do Mapa 52 Semanas.</p>
+      <p>Zerar apaga <strong>tudo</strong> deste usuário neste aparelho: ordens, planos, equipamentos, técnicos, itens/sobressalentes e movimentações de estoque, programação semanal e do dia (com o histórico de dias salvos), análises PCM, indicadores/histórico, anotações e colunas do Mapa 52 Semanas.</p>
       <p>O login continua aberto e o período volta ao mês atual. Depois é só importar os dados atualizados pelo Excel em <strong>Importar e exportar planilha</strong>.</p>
       <label for="zerar-confirmacao"><strong>Para confirmar, digite ZERAR:</strong></label>
       <input type="text" id="zerar-confirmacao" class="form-control mt-2" autocomplete="off" autocapitalize="characters" placeholder="ZERAR" aria-label="Digite ZERAR para confirmar">
@@ -5974,11 +6186,12 @@ function confirmarZerarApp(){
   if(!usuarioAtual||!entrada||entrada.value.trim()!=='ZERAR')return false;
   const chaves=[
     chaveEquipamentos(),chavePlanos(),chaveOrdens(),chaveTecnicos(),
-    chaveSobressalentes(),chaveMovEstoque(),chaveProgramacao(),chaveAnalises(),chaveProgramacaoDia(),
+    chaveSobressalentes(),chaveMovEstoque(),chaveProgramacao(),chaveAnalises(),chaveProgramacaoDia(),chaveProgramacaoDiaHistorico(),
     `pcm_anotacoes_${usuarioAtual}`,`historicoMetricas_${usuarioAtual}`
   ];
   backupSujoSuprimido=true;
   chaves.forEach(chave=>localStorage.removeItem(chave));
+  pdEstado=null;pdUsuarioEstado='';pdHistorico=null;pdUsuarioHistorico='';
   localStorage.removeItem('pcmProMapa52');
   localStorage.removeItem(chaveCodigoCorretiva());
   localStorage.removeItem('pcm_alerta_vencidas_oculto');
@@ -6088,13 +6301,48 @@ function restaurarBackupCompleto(event){
       const codBackup=String(dados.codigoCorretiva).trim().toUpperCase();
       if(/^[A-Z0-9][A-Z0-9._/-]{0,19}$/.test(codBackup))try{localStorage.setItem(chaveCodigoCorretiva(),codBackup);}catch(e){}
     }
+    // Histórico da Programação do Dia: backup novo traz os dias salvos;
+    // backup antigo (só o rascunho) entra no histórico na data dele.
+    {
+      const historicoBackup=pdNormalizarHistorico(
+        dados.programacaoDiaHistorico&&typeof dados.programacaoDiaHistorico==='object'
+          ?dadosEmMaiusculas(dados.programacaoDiaHistorico):null);
+      if(dados.programacaoDia&&typeof dados.programacaoDia==='object'){
+        const rascunhoBackup=pdNormalizarDiaHistorico(
+          dadosEmMaiusculas(dados.programacaoDia),dados.programacaoDia.data);
+        if(rascunhoBackup.linhas.some(pdLinhaPreenchida)&&!historicoBackup.dias[rascunhoBackup.data]){
+          rascunhoBackup.linhas=rascunhoBackup.linhas.filter(pdLinhaPreenchida);
+          if(!rascunhoBackup.salvaEm)rascunhoBackup.salvaEm=dados.geradoEm||new Date().toISOString();
+          historicoBackup.dias[rascunhoBackup.data]=rascunhoBackup;
+        }
+      }
+      if(modo==='substituir'){
+        pdHistorico=historicoBackup;pdUsuarioHistorico=usuarioAtual;
+      }else{
+        const historicoAtual=pdHistoricoAtual();
+        Object.entries(historicoBackup.dias).forEach(([data,dia])=>{
+          if(!historicoAtual.dias[data])historicoAtual.dias[data]=dia;
+        });
+        pdHistorico=historicoAtual;pdUsuarioHistorico=usuarioAtual;
+      }
+      salvarLocalStorage(chaveProgramacaoDiaHistorico(),pdHistorico);
+    }
     if(dados.programacaoDia&&typeof dados.programacaoDia==='object'){
-      const diaBackup=pdNormalizarEstado(dados.programacaoDia);
+      const diaBackup=pdNormalizarEstado(dadosEmMaiusculas(dados.programacaoDia));
       const diaAtual=lerProgramacaoDia();
       if(modo==='substituir'||!diaAtual.linhas.some(pdLinhaPreenchida)){
         pdEstado=diaBackup;pdUsuarioEstado=usuarioAtual;
         salvarLocalStorage(chaveProgramacaoDia(),diaBackup);
       }
+    }else if(modo==='substituir'){
+      const diasRestaurados=pdDiasSalvos();
+      pdEstado=diasRestaurados.length
+        ?{data:diasRestaurados[0].data,
+          linhas:diasRestaurados[0].linhas.map(l=>pdNovaLinha(l.ordem,l.atividade,l.hh,l.tecnico)),
+          atualizadaEm:diasRestaurados[0].atualizadaEm||''}
+        :pdNormalizarEstado(null);
+      pdUsuarioEstado=usuarioAtual;
+      salvarLocalStorage(chaveProgramacaoDia(),pdEstado);
     }
     backupSujoSuprimido=true;
     salvarSobressalentes(sob);
