@@ -2228,3 +2228,27 @@ textarea{text-transform:uppercase}
 .pd-colar-rotulo{display:block;color:#94a3b8;margin:8px 0 6px}
 .pd-colar-details textarea{background:#05070d;color:#f8fafc;border-color:#334155;margin-bottom:8px;text-transform:uppercase}
 @media(max-width:700px){.pd-toolbar{position:static}.pd-grupo{flex:1 1 100%}.pd-grupo-botoes .btn{flex:1 1 auto}.pd-toolbar .pd-historico-select{flex:1 1 100%}}
+
+/* Organização visual de todas as telas (22/12/2026), padrão do piloto da Programação do Dia:
+   ações gerais em barra única agrupada no topo; botão de card/linha/formulário fica no contexto. */
+.app-header{margin-bottom:12px}
+.app-header p{margin-bottom:0}
+.app-toolbar{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;gap:10px;align-items:stretch;background:#05070d;border:1px solid #263449;border-radius:14px;padding:10px;margin-bottom:14px;box-shadow:0 10px 24px rgba(0,0,0,.45)}
+.app-grupo{display:flex;flex-direction:column;gap:6px;background:#0b1220;border:1px solid #1e293b;border-radius:12px;padding:8px 10px}
+.app-grupo-titulo{color:#7dd3fc;font-size:.72rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase}
+.app-grupo-botoes{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.app-grupo-busca{flex:1 1 340px}
+.app-grupo-busca .form-control{flex:1 1 150px;width:auto;background:#05070d;border:1px solid #334155;color:#f8fafc}
+.app-grupo-busca .form-control::placeholder{color:#64748b}
+.app-grupo-largo{flex:1 1 100%}
+.app-toolbar .form-control{background:#05070d;border:1px solid #334155;color:#f8fafc}
+.app-campo-rotulo{display:flex;align-items:center;gap:6px;color:#94a3b8;margin:0}
+.app-toolbar .mapa52-actions input,.app-toolbar input[type=number]{width:100px}
+.app-toolbar select{background:#05070d;color:#f8fafc;border:1px solid #334155;border-radius:8px;padding:8px 10px}
+.app-toolbar .pg-semana-nav,.app-toolbar .pg-hh-grupo,.app-toolbar .pg-sugestao-tecnicos{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.app-toolbar .pg-hh-input{width:76px}
+.app-toolbar small{color:#94a3b8}
+.app-card-acao{align-self:flex-start}
+/* Rodapé padronizado dos formulários/cards (botões de contexto ficam no card) */
+.om-form .om-actions{margin-top:16px;padding-top:14px;border-top:1px solid #263449}
+@media(max-width:700px){.app-toolbar{position:static}.app-grupo{flex:1 1 100%}.app-grupo-botoes .btn{flex:1 1 auto}.app-grupo-busca .form-control{flex:1 1 100%}}

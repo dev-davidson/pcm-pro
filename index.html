@@ -19,7 +19,7 @@
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
-<link rel="stylesheet" href="style.css?v=20261222j">
+<link rel="stylesheet" href="style.css?v=20261222k">
 </head>
 <body>
 
@@ -182,6 +182,8 @@
 <div class="pages">
 <!-- Página Dashboard -->
 <div id="page-dashboard" class="page active">
+  <div class="om-header app-header"><div><span class="om-kicker">VISÃO GERAL</span><h2>Dashboard</h2><p>Indicadores do último cálculo e das ordens lançadas.</p></div></div>
+  <div class="app-toolbar" aria-label="Ações do dashboard"><div class="app-grupo " aria-label="Relatório"><span class="app-grupo-titulo">Relatório</span><div class="app-grupo-botoes"><button type="button" class="btn btn-primary" onclick="gerarRelatorioMensalPDF()"><i class="fas fa-file-pdf"></i> Relatório do período (PDF)</button></div></div></div>
 <!-- Cards de resumo -->
 <div class="stats-grid" id="stats-grid">
 <div class="stat-card">
@@ -226,11 +228,8 @@
 <div class="dash-ordens" id="dashboard-ordens">
 <div class="dash-ordens-topo">
 <h3><i class="fas fa-clipboard-list"></i> Dashboard calculado pelas ordens</h3>
-<p>Sai das ordens lançadas, sem digitar indicador. Os Indicadores manuais acima continuam como estão.</p>
-<div class="dash-ordens-acoes">
-<span class="dash-ordens-periodo-nota">Período selecionado no topo do app</span>
-<button type="button" class="btn btn-primary" onclick="gerarRelatorioMensalPDF()"><i class="fas fa-file-pdf"></i> Relatório do período (PDF)</button>
-</div>
+<p>Calculado das ordens do período selecionado.</p>
+
 </div>
 <div id="dashboard-ordens-conteudo"></div>
 </div>
@@ -239,7 +238,7 @@
 <div class="chart-card">
 <div class="chart-header">
 <h3><i class="fas fa-chart-simple"></i> Painel de Indicadores</h3>
-<p>Resumo dos indicadores do último cálculo realizado</p>
+<p>Último cálculo de Indicadores.</p>
 </div>
 <div id="treemap-container"></div>
 </div>
@@ -259,7 +258,7 @@
 <div class="chart-card">
 <div class="chart-header">
 <h3><i class="fas fa-chart-line"></i> Evolução da Disponibilidade</h3>
-<p>Comparação da disponibilidade entre os últimos cálculos</p>
+<p>Últimos cálculos.</p>
 </div>
 <div id="waterfall-container"></div>
 </div>
@@ -278,9 +277,11 @@
 
 <!-- Página Indicadores -->
 <div id="page-metricas" class="page">
+  <div class="om-header app-header"><div><span class="om-kicker">MTBF · MTTR · DISPONIBILIDADE</span><h2>Indicadores</h2><p>Cole do Dashboard Executivo ou preencha e calcule.</p></div></div>
+  <div class="app-toolbar" aria-label="Ações dos indicadores"><div class="app-grupo " aria-label="Cálculo"><span class="app-grupo-titulo">Cálculo</span><div class="app-grupo-botoes"><button type="button" onclick="calcularMetricas()" class="btn btn-primary"><i class="fas fa-calculator me-2"></i>Calcular</button><button type="button" onclick="limparFormulario()" class="btn btn-secondary"><i class="fas fa-eraser me-2"></i>Novo cálculo</button></div></div><div class="app-grupo " aria-label="Saída"><span class="app-grupo-titulo">Saída</span><div class="app-grupo-botoes"><span id="gerar-pdf" style="display: none;"><button onclick="gerarPDF()" class="btn btn-success"><i class="fas fa-file-pdf"></i> PDF</button> <button onclick="exportarCSV()" class="btn btn-secondary"><i class="fas fa-file-csv"></i> CSV</button></span></div></div></div>
 <div class="form-section">
 <div class="section-title"><i class="fas fa-paste"></i><h4>Colar valores do Dashboard Executivo</h4></div>
-<p class="text-muted">Copie a tabela da última página do PDF do Dashboard Executivo, cole aqui e clique em Preencher. Os campos preenchem, calculam e salvam no histórico, atualizando os cards do Dashboard. Custo e Valor do Ativo continuam manuais.</p>
+<p class="text-muted">Cole a última página do Dashboard Executivo. Custo e Valor do Ativo são manuais.</p>
 <textarea id="indicadores-colar" class="form-control" rows="6" placeholder="Cole aqui a última página do Dashboard Executivo..."></textarea>
 <div style="margin-top:12px;display:flex;gap:12px;flex-wrap:wrap;align-items:center">
 <button type="button" class="btn btn-primary" onclick="preencherIndicadoresColados()">Preencher, calcular e salvar</button>
@@ -450,21 +451,11 @@
 <textarea id="notas" class="form-control" rows="2" placeholder="Anotações importantes..."></textarea>
 </div>
 
-<div class="text-center mt-4">
-<button type="button" onclick="calcularMetricas()" class="btn btn-primary px-5 py-2">
-<i class="fas fa-calculator me-2"></i>Calcular
-</button>
-<button type="button" onclick="limparFormulario()" class="btn btn-secondary px-5 py-2 ms-2">
-<i class="fas fa-eraser me-2"></i>Novo Cálculo
-</button>
-</div>
+
 </form>
 
 <div id="resultados" class="mt-4"></div>
-<div id="gerar-pdf" class="text-center mt-3" style="display: none;">
-<button onclick="gerarPDF()" class="btn btn-success"><i class="fas fa-file-pdf"></i> PDF</button>
-<button onclick="exportarCSV()" class="btn btn-secondary"><i class="fas fa-file-csv"></i> CSV</button>
-</div>
+
 </div>
 
 <!-- Página Anotações -->
@@ -472,7 +463,7 @@
 <div class="anotacoes-container">
 <div class="anotacoes-header">
 <h3><i class="fas fa-sticky-note"></i> Bloco de Anotações</h3>
-<p>Serviços a serem programados / Lembrete de tarefas</p>
+<p>Corretivas do dia e lembretes. A Programação do Dia puxa daqui.</p>
 </div>
 
 <div class="calendario-area">
@@ -489,7 +480,7 @@
 
 <div class="nova-anotacao">
 <textarea id="nova-anotacao-texto" class="form-control" rows="3" placeholder="Digite aqui o serviço a ser programado..."></textarea>
-<button onclick="adicionarAnotacao()" class="btn btn-primary mt-2">
+<button onclick="adicionarAnotacao()" class="btn btn-primary mt-2 app-card-acao">
 <i class="fas fa-plus"></i> Adicionar Anotação
 </button>
 </div>
@@ -503,14 +494,8 @@
 
 <!-- Página Histórico -->
 <div id="page-historico" class="page">
-<div class="filtros-bar">
-<input type="text" id="filtro-equipamento" class="form-control" placeholder="Filtrar por equipamento">
-<input type="date" id="filtro-data" class="form-control">
-<button onclick="exibirHistorico()" class="btn btn-outline-primary"><i class="fas fa-search"></i> Filtrar</button>
-<button onclick="exportarHistorico()" class="btn btn-outline-secondary"><i class="fas fa-download"></i> Exportar</button>
-<button onclick="document.getElementById('importar-historico').click()" class="btn btn-outline-secondary"><i class="fas fa-upload"></i> Importar</button>
-<button onclick="atualizarInformacoes()" class="btn btn-outline-danger"><i class="fas fa-trash"></i> Limpar</button>
-</div>
+  <div class="om-header app-header"><div><span class="om-kicker">INDICADORES SALVOS</span><h2>Histórico</h2><p>Cálculos de Indicadores salvos.</p></div></div>
+  <div class="app-toolbar" aria-label="Ações do histórico"><div class="app-grupo app-grupo-busca" aria-label="Buscar"><span class="app-grupo-titulo">Buscar</span><div class="app-grupo-botoes"><input type="text" id="filtro-equipamento" class="form-control" placeholder="Filtrar por equipamento"><input type="date" id="filtro-data" class="form-control"><button onclick="exibirHistorico()" class="btn btn-outline-primary"><i class="fas fa-search"></i> Filtrar</button></div></div><div class="app-grupo " aria-label="Arquivo"><span class="app-grupo-titulo">Arquivo</span><div class="app-grupo-botoes"><button onclick="exportarHistorico()" class="btn btn-outline-secondary"><i class="fas fa-download"></i> Exportar</button><button onclick="document.getElementById('importar-historico').click()" class="btn btn-outline-secondary"><i class="fas fa-upload"></i> Importar</button></div></div><div class="app-grupo " aria-label="Limpeza"><span class="app-grupo-titulo">Limpeza</span><div class="app-grupo-botoes"><button onclick="atualizarInformacoes()" class="btn btn-outline-danger"><i class="fas fa-trash"></i> Limpar</button></div></div></div>
 <input type="file" id="importar-historico" accept=".json" class="d-none">
 <ul id="lista-historico" class="historico-list"></ul>
 </div>
@@ -520,7 +505,7 @@
 <div id="page-agenda" class="page">
     <div class="documentacao-card">
         <h3><i class="fas fa-calendar-week"></i>Agenda Semanal PCM</h3>
-        <p>Rotina padrão de Planejamento e Controle da Manutenção.</p>
+        <p>Rotina semanal padrão do PCM, segunda a sexta.</p>
         <!-- SEGUNDA -->
         <div class="agenda-dia">
             <h5>SEGUNDA-FEIRA</h5>
@@ -930,7 +915,7 @@
 <div id="page-codigos" class="page">
 <div class="documentacao-card">
 <h3><i class="fab fa-python"></i>Biblioteca Python PCM</h3>
-<p>Biblioteca de códigos para análise PCM, sistema externo, Backlog, MTBF, MTTR, Disponibilidade e Programação.</p>
+<p>Códigos Python prontos para a planilha do sistema externo.</p>
 
 <!-- CARD 01 -->
 <div class="agenda-dia">
@@ -2016,7 +2001,8 @@ plt.show()
 <div id="page-mapa52" class="page mapa52-page">
 <div class="mapa52-card">
 <h3><i class="fas fa-calendar-alt"></i> Mapa de 52 Semanas</h3>
-<p class="mapa52-sub">Cole coluna por coluna, de qualquer planilha, e gere o mapa do ano em PDF.</p>
+<p class="mapa52-sub">Cole coluna por coluna e gere o mapa do ano.</p>
+  <div class="app-toolbar" aria-label="Ações do mapa de 52 semanas"><div class="app-grupo " aria-label="Mapa"><span class="app-grupo-titulo">Mapa</span><div class="app-grupo-botoes"><label class="app-campo-rotulo">Ano <input id="mapa52-ano" type="number" min="2020" max="2100" value="2027" aria-label="Ano do mapa"></label><label class="app-campo-rotulo">Equipe <select id="mapa52-filtro" aria-label="Equipe da prévia"><option value="Mecânica">Mecânica</option><option value="Elétrica">Elétrica</option><option value="Todas">Todas</option></select></label><button type="button" class="btn btn-primary" onclick="gerarMapa52()">Gerar mapa</button><button type="button" class="btn btn-outline-light" onclick="limparMapa52()">Limpar</button></div></div><div class="app-grupo " aria-label="PDF do mapa"><span class="app-grupo-titulo">PDF do mapa</span><div class="app-grupo-botoes"><button type="button" class="btn mapa52-btn-mec" onclick="baixarPdfMapa52('Mecânica')">PDF Mecânica</button><button type="button" class="btn mapa52-btn-ele" onclick="baixarPdfMapa52('Elétrica')">PDF Elétrica</button></div></div></div>
 <h4>Cole cada coluna no seu campo</h4>
 <div class="mapa52-cols">
 <div class="mapa52-col"><label>Manutenção</label><textarea id="mapa52-manutencao" rows="8" placeholder="INS-001&#10;PM-001"></textarea><small id="mapa52-count-manutencao"></small></div>
@@ -2026,12 +2012,12 @@ plt.show()
 <div class="mapa52-col"><label>Equipe</label><textarea id="mapa52-equipe" rows="8" placeholder="Mecânica&#10;Elétrica"></textarea><small id="mapa52-count-equipe"></small></div>
 <div class="mapa52-col"><label>Data da última manutenção</label><textarea id="mapa52-data" rows="8" placeholder="28/12/2026"></textarea><small id="mapa52-count-data"></small></div>
 </div>
-<p class="mapa52-hint">Todas as colunas com o mesmo nº de linhas = dados alinhados. Se alguma ficar diferente, o app avisa qual.</p>
+<p class="mapa52-hint">Todas as colunas com o mesmo nº de linhas.</p>
 <div id="mapa52-status" class="mapa52-status"></div>
 </div>
 <div class="mapa52-card">
 <h4>Alinhar datas</h4>
-<p class="mapa52-hint">Cole o Plano e a Data, na ordem que estiverem. Se você digitar a data da última manutenção manualmente na coluna principal, não precisa preencher esta parte. O app pega a data mais recente de cada plano e preenche a coluna Data da última manutenção na ordem da sua lista.</p>
+<p class="mapa52-hint">Plano + Data: usa a data mais recente de cada plano. Data digitada na coluna principal dispensa esta parte.</p>
 <div class="mapa52-cols">
 <div class="mapa52-col"><label>Plano</label><textarea id="mapa52-alinha-plano" rows="6" placeholder="PM-001&#10;INS-001"></textarea><small id="mapa52-count-alinha-plano"></small></div>
 <div class="mapa52-col"><label>Data</label><textarea id="mapa52-alinha-data" rows="6" placeholder="15/12/2026"></textarea><small id="mapa52-count-alinha-data"></small></div>
@@ -2040,17 +2026,6 @@ plt.show()
 <button type="button" class="btn btn-primary" onclick="alinharDatasMapa52()">Alinhar datas</button>
 </div>
 <div id="mapa52-alinha-status" class="mapa52-status"></div>
-</div>
-<div class="mapa52-card">
-<h4>2. Ano do mapa (digite o ano)</h4>
-<div class="mapa52-actions">
-<input id="mapa52-ano" type="number" min="2020" max="2100" value="2027" aria-label="Ano do mapa">
-<select id="mapa52-filtro" aria-label="Equipe da prévia"><option value="Mecânica">Mecânica</option><option value="Elétrica">Elétrica</option><option value="Todas">Todas</option></select>
-<button type="button" class="btn btn-primary" onclick="gerarMapa52()">Gerar mapa</button>
-<button type="button" class="btn mapa52-btn-mec" onclick="baixarPdfMapa52('Mecânica')">PDF Mecânica</button>
-<button type="button" class="btn mapa52-btn-ele" onclick="baixarPdfMapa52('Elétrica')">PDF Elétrica</button>
-<button type="button" class="btn btn-outline-light" onclick="limparMapa52()">Limpar</button>
-</div>
 </div>
 <div class="mapa52-card">
 <h4 id="mapa52-previa-titulo">Prévia do mapa</h4>
@@ -2062,15 +2037,13 @@ plt.show()
 <div id="page-dashboard-executivo" class="page">
 <div class="documentacao-card">
 <h3><i class="fas fa-chart-pie"></i> Dashboard Executivo PCM</h3>
-<p>Relatório executivo em PDF, estilo Power BI, gerado a partir da planilha de HH: KPIs de manutenção, backlog, aderência, eficiência, MTBF, MTTR, disponibilidade, gráficos e tabelas gerenciais. A última página traz os valores prontos para copiar para a página Indicadores do PCM Pro.</p>
+<p>Script Python do relatório executivo em PDF. Última página: valores para Indicadores.</p>
 <div class="agenda-desc"><strong>Entrada:</strong> Pasta1.xlsx, aba HH, conforme configurado no código.<br>
 <strong>Saída:</strong> PCM_Relatorio_Executivo.pdf<br>
 <strong>Requisitos:</strong> pandas, openpyxl, matplotlib e reportlab.<br>
 <strong>Instalação:</strong> pip install pandas openpyxl matplotlib reportlab</div>
-<div class="om-actions" style="margin-top:16px">
-<button type="button" class="btn btn-primary" onclick="copiarCodigoDashboardExecutivo()"><i class="fas fa-copy"></i> Copiar código</button>
-<button type="button" class="btn btn-outline-light" onclick="baixarCodigoDashboardExecutivo()"><i class="fas fa-download"></i> Baixar .py</button>
-</div>
+
+  <div class="app-toolbar" aria-label="Ações do dashboard executivo"><div class="app-grupo " aria-label="Código Python"><span class="app-grupo-titulo">Código Python</span><div class="app-grupo-botoes"><button type="button" class="btn btn-primary" onclick="copiarCodigoDashboardExecutivo()"><i class="fas fa-copy"></i> Copiar código</button><button type="button" class="btn btn-outline-light" onclick="baixarCodigoDashboardExecutivo()"><i class="fas fa-download"></i> Baixar .py</button></div></div></div>
 <pre class="codigo-python" id="codigo-dashboard-executivo"># ============================================================
 # DASHBOARD EXECUTIVO PCM - ESTILO POWER BI
 # Entrada : Pasta2.xlsx (aba &quot;HH&quot;)
@@ -2550,9 +2523,9 @@ print(&#x27;CONTEM: Dashboard gerencial com KPIs de manutenção, gráficos anal
 <div id="page-documentacao" class="page">
     <div class="documentacao-card doc-card">
 <h3><i class="fas fa-book-open"></i> Documentação do PCM Pro</h3>
-<p>Como o sistema funciona, tela por tela, para não perder nem esquecer. Atualizada em 17/12/2026.</p>
+<p>Como funciona, tela por tela. Atualizada em 22/12/2026.</p>
 <h4>Visão geral</h4>
-<ul class="doc-geral"><li>Fluxo do dia a dia: cadastre os Equipamentos, cadastre os Planos, gere as ordens vencidas, cadastre os Técnicos, distribua na Programação Semanal, execute e conclua as Ordens dando baixa nos Sobressalentes, feche os Indicadores e confira o Dashboard. O Mapa de 52 Semanas mostra o ano das preventivas.</li><li>Regra de tempos em todo o sistema: abaixo de 60, minutos (ex.: 49 min); de 60 em diante, horas:minutos (ex.: 17:34 h:min).</li><li>Texto em maiúsculas: tudo que é escrito no app (ordens, planos, equipamentos, técnicos, itens/narrativa, análises, anotações e Mapa 52) aparece e salva em MAIÚSCULAS, inclusive dados antigos, importação por planilha, folha/PDF, CSV e planilha exportada. Login/senha, e-mail, datas e números não mudam.</li><li>Os dados ficam salvos neste navegador/aparelho, ligados ao nome do login. O backup completo, em Configurações, é a cópia que leva tudo para outro aparelho.</li><li>Mecânica é azul e Elétrica é laranja em Planos, Programação Semanal e Mapa de 52 Semanas.</li><li>Período de trabalho: no topo do app, ao lado da busca, o botão do calendário seleciona o mês que você quer trabalhar — o app mostra só aquele mês em Dashboard, Indicadores/Histórico, Ordens (inclusive vencidas e contadores), Planos, Programação Semanal, Análises PCM, relatório e exportações operacionais. Para analisar meses juntos, marque vários meses no painel; “Todos os meses” mostra tudo. O padrão é o mês atual e a escolha fica lembrada neste aparelho. Trocar o período não apaga nada, só filtra a exibição e os cálculos. Equipamentos, Técnicos e Sobressalentes/Itens do sistema são cadastros-base e continuam completos em qualquer período.</li><li>Data digitada no app: digite só os números que as barras entram sozinhas — 20122026 vira 20/12/2026 (dia, depois mês, depois ano; em data e hora, continua com HH:MM). Vale para abertura/prevista/início/término da ordem, última manutenção do plano, remarcar na Programação, datas das análises, indicadores e filtro do histórico. Colar a data pronta também funciona e apagar não trava na barra.</li></ul>
+<ul class="doc-geral"><li>Fluxo do dia a dia: cadastre os Equipamentos, cadastre os Planos, gere as ordens vencidas, cadastre os Técnicos, distribua na Programação Semanal, execute e conclua as Ordens dando baixa nos Sobressalentes, feche os Indicadores e confira o Dashboard. O Mapa de 52 Semanas mostra o ano das preventivas.</li><li>Regra de tempos em todo o sistema: abaixo de 60, minutos (ex.: 49 min); de 60 em diante, horas:minutos (ex.: 17:34 h:min).</li><li>Texto em maiúsculas: tudo que é escrito no app (ordens, planos, equipamentos, técnicos, itens/narrativa, análises, anotações e Mapa 52) aparece e salva em MAIÚSCULAS, inclusive dados antigos, importação por planilha, folha/PDF, CSV e planilha exportada. Login/senha, e-mail, datas e números não mudam.</li><li>Os dados ficam salvos neste navegador/aparelho, ligados ao nome do login. O backup completo, em Configurações, é a cópia que leva tudo para outro aparelho.</li><li>Mecânica é azul e Elétrica é laranja em Planos, Programação Semanal e Mapa de 52 Semanas.</li><li>Período de trabalho: no topo do app, ao lado da busca, o botão do calendário seleciona o mês que você quer trabalhar — o app mostra só aquele mês em Dashboard, Indicadores/Histórico, Ordens (inclusive vencidas e contadores), Planos, Programação Semanal, Análises PCM, relatório e exportações operacionais. Para analisar meses juntos, marque vários meses no painel; “Todos os meses” mostra tudo. O padrão é o mês atual e a escolha fica lembrada neste aparelho. Trocar o período não apaga nada, só filtra a exibição e os cálculos. Equipamentos, Técnicos e Sobressalentes/Itens do sistema são cadastros-base e continuam completos em qualquer período.</li><li>Data digitada no app: digite só os números que as barras entram sozinhas — 20122026 vira 20/12/2026 (dia, depois mês, depois ano; em data e hora, continua com HH:MM). Vale para abertura/prevista/início/término da ordem, última manutenção do plano, remarcar na Programação, datas das análises, indicadores e filtro do histórico. Colar a data pronta também funciona e apagar não trava na barra.</li><li><strong>Organização das telas:</strong> ações gerais numa barra única no topo, agrupadas por função (Cadastro, Arquivo, Buscar, Saída, Semana); botão de card, linha ou formulário fica no próprio card/linha/formulário, perto do que ele faz. Textos da tela são curtos; a explicação completa fica aqui na Documentação.</li></ul>
 <label class="doc-busca-label" for="doc-busca">Buscar na documentação</label>
 <input type="search" id="doc-busca" class="form-control doc-busca" placeholder="Ex.: backup, FT, HH, gerar ordem..." oninput="filtrarDocumentacao(this.value)">
 <div id="doc-sem-resultado" class="doc-sem-resultado" style="display:none">Nenhuma tela encontrada para essa busca.</div>
@@ -2681,10 +2654,12 @@ print(&#x27;CONTEM: Dashboard gerencial com KPIs de manutenção, gráficos anal
 
 <!-- Página Ordens de Manutenção -->
 <div id="page-equipamentos" class="page">
-  <div class="om-header">
-    <div><span class="om-kicker">BASE DO PCM</span><h2>Equipamentos</h2><p>Cadastro de equipamentos/ativos: a base antes da ordem de manutenção.</p></div>
-    <div class="om-actions"><button class="btn btn-outline-light" onclick="exportarEquipamentosCSV()"><i class="fas fa-file-csv"></i> Exportar CSV</button><button class="btn btn-outline-light" onclick="abrirImportarEquipamentos()"><i class="fas fa-file-import"></i> Importar</button><button class="btn btn-primary" onclick="novoEquipamento()"><i class="fas fa-plus"></i> Novo equipamento</button></div>
+  <div class="om-header app-header">
+    <div><span class="om-kicker">BASE DO PCM</span><h2>Equipamentos</h2><p>Ativos da planta, base das ordens.</p></div>
   </div>
+  <div class="app-toolbar" aria-label="Ações de equipamentos"><div class="app-grupo " aria-label="Cadastro"><span class="app-grupo-titulo">Cadastro</span><div class="app-grupo-botoes"><button class="btn btn-primary" onclick="novoEquipamento()"><i class="fas fa-plus"></i> Novo equipamento</button></div></div><div class="app-grupo " aria-label="Arquivo"><span class="app-grupo-titulo">Arquivo</span><div class="app-grupo-botoes"><button class="btn btn-outline-light" onclick="exportarEquipamentosCSV()"><i class="fas fa-file-csv"></i> Exportar CSV</button><button class="btn btn-outline-light" onclick="abrirImportarEquipamentos()"><i class="fas fa-file-import"></i> Importar</button></div></div><div class="app-grupo app-grupo-busca" aria-label="Buscar"><span class="app-grupo-titulo">Buscar</span><div class="app-grupo-botoes"><input id="eq-busca" class="form-control" placeholder="Buscar por tag, nome, área ou fabricante..." oninput="renderizarEquipamentos()">
+      <select id="eq-filtro-area" class="form-control" onchange="renderizarEquipamentos()"><option value="">Todas as áreas</option></select>
+      <select id="eq-filtro-criticidade" class="form-control" onchange="renderizarEquipamentos()"><option value="">Toda criticidade</option><option>Alta</option><option>Média</option><option>Baixa</option></select></div></div></div>
   <div class="om-stats">
     <div class="om-stat"><span>Equipamentos cadastrados</span><strong id="eq-total">0</strong></div>
     <div class="om-stat"><span>Criticidade alta</span><strong id="eq-total-alta">0</strong></div>
@@ -2692,11 +2667,6 @@ print(&#x27;CONTEM: Dashboard gerencial com KPIs de manutenção, gráficos anal
     <div class="om-stat"><span>Com ordens no histórico</span><strong id="eq-total-com-ordens">0</strong></div>
   </div>
   <div class="form-section">
-    <div class="om-filtros">
-      <input id="eq-busca" class="form-control" placeholder="Buscar por tag, nome, área ou fabricante..." oninput="renderizarEquipamentos()">
-      <select id="eq-filtro-area" class="form-control" onchange="renderizarEquipamentos()"><option value="">Todas as áreas</option></select>
-      <select id="eq-filtro-criticidade" class="form-control" onchange="renderizarEquipamentos()"><option value="">Toda criticidade</option><option>Alta</option><option>Média</option><option>Baixa</option></select>
-    </div>
     <div class="table-responsive"><table class="table table-hover align-middle"><thead><tr><th>Tag / Código</th><th>Equipamento</th><th>Área / Local</th><th>Criticidade</th><th>Ordens</th><th>Ações</th></tr></thead><tbody id="eq-tabela"><tr><td colspan="6" class="text-center text-muted">Nenhum equipamento cadastrado.</td></tr></tbody></table></div>
   </div>
   <div id="eq-form-area"></div>
@@ -2704,10 +2674,12 @@ print(&#x27;CONTEM: Dashboard gerencial com KPIs de manutenção, gráficos anal
 </div>
 
 <div id="page-planos" class="page">
-  <div class="om-header">
-    <div><span class="om-kicker">PREVENTIVA PROGRAMADA</span><h2>Planos de Manutenção</h2><p>Plano com FT em dias: a próxima data é a última manutenção + FT, e o plano gera a ordem preventiva.</p></div>
-    <div class="om-actions"><button class="btn btn-outline-light" onclick="exportarPlanosCSV()"><i class="fas fa-file-csv"></i> Exportar CSV</button><button class="btn btn-outline-light" onclick="abrirImportarPlanos()"><i class="fas fa-file-import"></i> Importar</button><button class="btn btn-outline-light" onclick="enviarPlanosAoMapa()"><i class="fas fa-calendar-alt"></i> Enviar ao Mapa 52</button><button class="btn btn-success" onclick="gerarOrdensPlanosVencidos()"><i class="fas fa-clipboard-list"></i> Gerar vencidos/próximos</button><button class="btn btn-primary" onclick="novoPlano()"><i class="fas fa-plus"></i> Novo plano</button></div>
+  <div class="om-header app-header">
+    <div><span class="om-kicker">PREVENTIVA PROGRAMADA</span><h2>Planos de Manutenção</h2><p>Próxima data = última manutenção + FT.</p></div>
   </div>
+  <div class="app-toolbar" aria-label="Ações de planos"><div class="app-grupo " aria-label="Cadastro"><span class="app-grupo-titulo">Cadastro</span><div class="app-grupo-botoes"><button class="btn btn-primary" onclick="novoPlano()"><i class="fas fa-plus"></i> Novo plano</button></div></div><div class="app-grupo " aria-label="Gerar"><span class="app-grupo-titulo">Gerar</span><div class="app-grupo-botoes"><button class="btn btn-success" onclick="gerarOrdensPlanosVencidos()"><i class="fas fa-clipboard-list"></i> Gerar vencidos/próximos</button><button class="btn btn-outline-light" onclick="enviarPlanosAoMapa()"><i class="fas fa-calendar-alt"></i> Enviar ao Mapa 52</button></div></div><div class="app-grupo " aria-label="Arquivo"><span class="app-grupo-titulo">Arquivo</span><div class="app-grupo-botoes"><button class="btn btn-outline-light" onclick="exportarPlanosCSV()"><i class="fas fa-file-csv"></i> Exportar CSV</button><button class="btn btn-outline-light" onclick="abrirImportarPlanos()"><i class="fas fa-file-import"></i> Importar</button></div></div><div class="app-grupo app-grupo-busca" aria-label="Buscar"><span class="app-grupo-titulo">Buscar</span><div class="app-grupo-botoes"><input id="pl-busca" class="form-control" placeholder="Buscar por plano, equipamento ou descrição..." oninput="renderizarPlanos()">
+      <select id="pl-filtro-equipe" class="form-control" onchange="renderizarPlanos()"><option value="">Todas as equipes</option><option>Mecânica</option><option>Elétrica</option></select>
+      <select id="pl-filtro-status" class="form-control" onchange="renderizarPlanos()"><option value="">Todos os status</option><option value="vencido">Vencidos</option><option value="vence7">Vencem em até 7 dias</option><option value="emdia">Em dia</option><option value="semdata">Sem data/FT</option></select></div></div></div>
   <div class="om-stats">
     <div class="om-stat"><span>Planos cadastrados</span><strong id="pl-total">0</strong></div>
     <div class="om-stat"><span>Vencidos</span><strong id="pl-total-vencidos">0</strong></div>
@@ -2715,11 +2687,6 @@ print(&#x27;CONTEM: Dashboard gerencial com KPIs de manutenção, gráficos anal
     <div class="om-stat"><span>Em dia</span><strong id="pl-total-emdia">0</strong></div>
   </div>
   <div class="form-section">
-    <div class="om-filtros">
-      <input id="pl-busca" class="form-control" placeholder="Buscar por plano, equipamento ou descrição..." oninput="renderizarPlanos()">
-      <select id="pl-filtro-equipe" class="form-control" onchange="renderizarPlanos()"><option value="">Todas as equipes</option><option>Mecânica</option><option>Elétrica</option></select>
-      <select id="pl-filtro-status" class="form-control" onchange="renderizarPlanos()"><option value="">Todos os status</option><option value="vencido">Vencidos</option><option value="vence7">Vencem em até 7 dias</option><option value="emdia">Em dia</option><option value="semdata">Sem data/FT</option></select>
-    </div>
     <div class="table-responsive"><table class="table table-hover align-middle"><thead><tr><th>Plano</th><th>Equipamento</th><th>Equipe</th><th>FT</th><th>Última</th><th>Próxima</th><th>Status</th><th>HH prev.</th><th>Ações</th></tr></thead><tbody id="pl-tabela"><tr><td colspan="9" class="text-center text-muted">Nenhum plano cadastrado.</td></tr></tbody></table></div>
   </div>
   <div id="pl-form-area"></div>
@@ -2727,10 +2694,14 @@ print(&#x27;CONTEM: Dashboard gerencial com KPIs de manutenção, gráficos anal
 
 <div id="page-ordens" class="page">
 <div id="alerta-vencidas" class="alerta-vencidas" style="display:none"></div>
-  <div class="om-header">
-    <div><span class="om-kicker">CONTROLE DE MANUTENÇÃO</span><h2>Ordens de Manutenção</h2><p>Criação e acompanhamento das ordens pelo PCM.</p></div>
-    <div class="om-actions"><button class="btn btn-outline-light" onclick="exportarOrdensCSV()"><i class="fas fa-file-csv"></i> Exportar CSV</button><button class="btn btn-primary" onclick="novaOrdemManutencao()"><i class="fas fa-plus"></i> Nova ordem</button></div>
+  <div class="om-header app-header">
+    <div><span class="om-kicker">CONTROLE DE MANUTENÇÃO</span><h2>Ordens de Manutenção</h2><p>Criação e acompanhamento das ordens.</p></div>
   </div>
+  <div class="app-toolbar" aria-label="Ações de ordens"><div class="app-grupo " aria-label="Cadastro"><span class="app-grupo-titulo">Cadastro</span><div class="app-grupo-botoes"><button class="btn btn-primary" onclick="novaOrdemManutencao()"><i class="fas fa-plus"></i> Nova ordem</button></div></div><div class="app-grupo " aria-label="Arquivo"><span class="app-grupo-titulo">Arquivo</span><div class="app-grupo-botoes"><button class="btn btn-outline-light" onclick="exportarOrdensCSV()"><i class="fas fa-file-csv"></i> Exportar CSV</button></div></div><div class="app-grupo app-grupo-busca" aria-label="Buscar"><span class="app-grupo-titulo">Buscar</span><div class="app-grupo-botoes"><input id="om-busca" class="form-control" placeholder="Buscar por OM, nº externo, plano, equipamento ou descrição..." oninput="renderizarOrdens()">
+      <select id="om-filtro-status" class="form-control" onchange="renderizarOrdens()"><option value="">Todos os status</option><option>Aberta</option><option>Planejada</option><option>Programada</option><option>Em execução</option><option>Concluída</option><option>Encerrada</option><option value="concluidas-encerradas">Concluídas/Encerradas</option><option>Cancelada</option></select>
+      <select id="om-filtro-tipo" class="form-control" onchange="renderizarOrdens()"><option value="">Todos os tipos</option><option>Corretiva</option><option>Preventiva</option><option>Preditiva</option><option>Inspeção</option><option>Melhoria</option><option>Lubrificação</option></select>
+      <select id="om-filtro-equipe" class="form-control" onchange="renderizarOrdens()"><option value="">Todas as equipes</option><option>Mecânica</option><option>Elétrica</option><option>Sem equipe</option></select>
+      <select id="om-filtro-vencimento" class="form-control" onchange="renderizarOrdens()"><option value="">Vencimento: todas</option><option value="vencidas">Só vencidas</option><option value="em-dia">Sem vencidas</option></select></div></div></div>
   <div class="om-stats">
     <div class="om-stat"><span>Ordens abertas</span><strong id="om-total-abertas">0</strong><small id="om-abertas-equipes" class="om-stat-equipes">—</small></div>
     <div class="om-stat"><span>Em execução</span><strong id="om-total-execucao">0</strong></div>
@@ -2739,23 +2710,24 @@ print(&#x27;CONTEM: Dashboard gerencial com KPIs de manutenção, gráficos anal
     <div class="om-stat"><span>HH total prevista em aberto</span><strong id="om-hh-abertas">0,0</strong><small id="om-hh-equipes" class="om-stat-equipes">—</small></div>
   </div>
   <div class="form-section">
-    <div class="om-filtros">
-      <input id="om-busca" class="form-control" placeholder="Buscar por OM, nº externo, plano, equipamento ou descrição..." oninput="renderizarOrdens()">
-      <select id="om-filtro-status" class="form-control" onchange="renderizarOrdens()"><option value="">Todos os status</option><option>Aberta</option><option>Planejada</option><option>Programada</option><option>Em execução</option><option>Concluída</option><option>Encerrada</option><option value="concluidas-encerradas">Concluídas/Encerradas</option><option>Cancelada</option></select>
-      <select id="om-filtro-tipo" class="form-control" onchange="renderizarOrdens()"><option value="">Todos os tipos</option><option>Corretiva</option><option>Preventiva</option><option>Preditiva</option><option>Inspeção</option><option>Melhoria</option><option>Lubrificação</option></select>
-      <select id="om-filtro-equipe" class="form-control" onchange="renderizarOrdens()"><option value="">Todas as equipes</option><option>Mecânica</option><option>Elétrica</option><option>Sem equipe</option></select>
-      <select id="om-filtro-vencimento" class="form-control" onchange="renderizarOrdens()"><option value="">Vencimento: todas</option><option value="vencidas">Só vencidas</option><option value="em-dia">Sem vencidas</option></select>
-    </div>
     <div class="table-responsive"><table class="table table-hover align-middle"><thead><tr><th>Ordem</th><th>Equipamento</th><th>Equipe</th><th>Tipo / Prioridade</th><th>Data prevista</th><th>Status</th><th>HH total</th><th>Ações</th></tr></thead><tbody id="om-tabela"><tr><td colspan="8" class="text-center text-muted">Nenhuma ordem cadastrada.</td></tr></tbody></table></div>
   </div>
   <div id="om-form-area"></div>
 </div>
 
 <div id="page-programacao" class="page">
-  <div class="om-header">
-    <div><span class="om-kicker">SEMANA ORGANIZADA</span><h2>Programação Semanal</h2><p>Ordens da semana por dia e equipe (segunda a domingo): preventivas dos planos e corretivas abertas entram sozinhas pela data prevista.</p></div>
-    <div class="om-actions"><button class="btn btn-outline-light" onclick="exportarProgramacaoCSV()"><i class="fas fa-file-csv"></i> Exportar CSV</button><button class="btn btn-outline-light" onclick="imprimirProgramacao()"><i class="fas fa-print"></i> Imprimir / PDF</button></div>
+  <div class="om-header app-header">
+    <div><span class="om-kicker">SEMANA ORGANIZADA</span><h2>Programação Semanal</h2><p>Ordens da semana por dia e equipe, pela data prevista.</p></div>
   </div>
+  <div class="app-toolbar" aria-label="Ações da programação semanal"><div class="app-grupo " aria-label="Semana"><span class="app-grupo-titulo">Semana</span><div class="app-grupo-botoes"><button class="btn btn-outline-light btn-sm" onclick="progMudarSemana(-1)"><i class="fas fa-chevron-left"></i> Semana anterior</button>
+        <button class="btn btn-primary btn-sm" onclick="progMudarSemana(0)">Esta semana</button>
+        <button class="btn btn-outline-light btn-sm" onclick="progMudarSemana(1)">Próxima semana <i class="fas fa-chevron-right"></i></button>
+        <strong id="pg-semana-label"></strong></div></div><div class="app-grupo " aria-label="Saída"><span class="app-grupo-titulo">Saída</span><div class="app-grupo-botoes"><button class="btn btn-outline-light" onclick="exportarProgramacaoCSV()"><i class="fas fa-file-csv"></i> Exportar CSV</button><button class="btn btn-outline-light" onclick="imprimirProgramacao()"><i class="fas fa-print"></i> Imprimir / PDF</button></div></div><div class="app-grupo app-grupo-busca" aria-label="Buscar"><span class="app-grupo-titulo">Buscar</span><div class="app-grupo-botoes"><select id="pg-filtro-equipe" class="form-control" onchange="renderizarProgramacao()"><option value="">Todas as equipes</option><option>Mecânica</option><option>Elétrica</option><option>Sem equipe</option></select>
+        <select id="pg-filtro-tipo" class="form-control" onchange="renderizarProgramacao()"><option value="">Todos os tipos</option><option>Preventiva</option><option>Corretiva</option></select></div></div><div class="app-grupo app-grupo-largo" aria-label="HH disponível padrão (técnicos × horas)"><span class="app-grupo-titulo">HH disponível padrão (técnicos × horas)</span><div class="app-grupo-botoes">
+        <span class="pg-hh-grupo"><span class="pl-equipe Mecânica">Mecânica</span> <label><input id="pg-padrao-tec-mecanica" type="number" min="0" step="1" class="form-control pg-hh-input pg-tec-input" placeholder="Ex.: 4" title="Quantidade padrão de mecânicos por dia" onchange="progSalvarPadrao('Mecânica','tecnicos',this.value)"> técnicos</label> <span>×</span> <label><input id="pg-padrao-horas-mecanica" type="number" min="0" step="0.5" class="form-control pg-hh-input" placeholder="Ex.: 8" title="Horas padrão por mecânico" onchange="progSalvarPadrao('Mecânica','horas',this.value)"> h</label> <strong id="pg-padrao-total-mecanica"></strong></span>
+        <span class="pg-hh-grupo"><span class="pl-equipe Elétrica">Elétrica</span> <label><input id="pg-padrao-tec-eletrica" type="number" min="0" step="1" class="form-control pg-hh-input pg-tec-input" placeholder="Ex.: 2" title="Quantidade padrão de eletricistas por dia" onchange="progSalvarPadrao('Elétrica','tecnicos',this.value)"> técnicos</label> <span>×</span> <label><input id="pg-padrao-horas-eletrica" type="number" min="0" step="0.5" class="form-control pg-hh-input" placeholder="Ex.: 8" title="Horas padrão por eletricista" onchange="progSalvarPadrao('Elétrica','horas',this.value)"> h</label> <strong id="pg-padrao-total-eletrica"></strong></span>
+        <small class="text-muted">Ajuste de um dia (férias/afastamento) é no cartão do dia.</small>
+        <span class="pg-sugestao-tecnicos"><span id="pg-sugestao-mecanica"></span> <button type="button" class="btn btn-outline-light btn-sm" id="pg-usar-cadastro-mecanica" onclick="progUsarCadastroTecnicos('Mecânica')">Usar cadastro</button> <span id="pg-sugestao-eletrica"></span> <button type="button" class="btn btn-outline-light btn-sm" id="pg-usar-cadastro-eletrica" onclick="progUsarCadastroTecnicos('Elétrica')">Usar cadastro</button></span></div></div></div>
   <div class="om-stats pg-stats">
     <div class="om-stat"><span>Ordens da semana</span><strong id="pg-total">0</strong></div>
     <div class="om-stat"><span>HH programada</span><strong id="pg-hh-prog">0 min</strong></div>
@@ -2764,25 +2736,6 @@ print(&#x27;CONTEM: Dashboard gerencial com KPIs de manutenção, gráficos anal
     <div class="om-stat"><span>Vencidas / sem data</span><strong id="pg-vencidas">0</strong></div>
   </div>
   <div class="form-section">
-    <div class="pg-controles">
-      <div class="pg-semana-nav">
-        <button class="btn btn-outline-light btn-sm" onclick="progMudarSemana(-1)"><i class="fas fa-chevron-left"></i> Semana anterior</button>
-        <button class="btn btn-primary btn-sm" onclick="progMudarSemana(0)">Esta semana</button>
-        <button class="btn btn-outline-light btn-sm" onclick="progMudarSemana(1)">Próxima semana <i class="fas fa-chevron-right"></i></button>
-        <strong id="pg-semana-label"></strong>
-      </div>
-      <div class="pg-filtros">
-        <select id="pg-filtro-equipe" class="form-control" onchange="renderizarProgramacao()"><option value="">Todas as equipes</option><option>Mecânica</option><option>Elétrica</option><option>Sem equipe</option></select>
-        <select id="pg-filtro-tipo" class="form-control" onchange="renderizarProgramacao()"><option value="">Todos os tipos</option><option>Preventiva</option><option>Corretiva</option></select>
-      </div>
-      <div class="pg-hh-base">
-        <span class="pg-hh-base-titulo">HH disponível padrão por dia = técnicos × horas por técnico:</span>
-        <span class="pg-hh-grupo"><span class="pl-equipe Mecânica">Mecânica</span> <label><input id="pg-padrao-tec-mecanica" type="number" min="0" step="1" class="form-control pg-hh-input pg-tec-input" placeholder="Ex.: 4" title="Quantidade padrão de mecânicos por dia" onchange="progSalvarPadrao('Mecânica','tecnicos',this.value)"> técnicos</label> <span>×</span> <label><input id="pg-padrao-horas-mecanica" type="number" min="0" step="0.5" class="form-control pg-hh-input" placeholder="Ex.: 8" title="Horas padrão por mecânico" onchange="progSalvarPadrao('Mecânica','horas',this.value)"> h</label> <strong id="pg-padrao-total-mecanica"></strong></span>
-        <span class="pg-hh-grupo"><span class="pl-equipe Elétrica">Elétrica</span> <label><input id="pg-padrao-tec-eletrica" type="number" min="0" step="1" class="form-control pg-hh-input pg-tec-input" placeholder="Ex.: 2" title="Quantidade padrão de eletricistas por dia" onchange="progSalvarPadrao('Elétrica','tecnicos',this.value)"> técnicos</label> <span>×</span> <label><input id="pg-padrao-horas-eletrica" type="number" min="0" step="0.5" class="form-control pg-hh-input" placeholder="Ex.: 8" title="Horas padrão por eletricista" onchange="progSalvarPadrao('Elétrica','horas',this.value)"> h</label> <strong id="pg-padrao-total-eletrica"></strong></span>
-        <small class="text-muted">O padrão preenche todos os dias. Num dia com férias, afastamento ou saída, ajuste técnicos/horas direto no cartão do dia — só aquele dia muda.</small>
-        <span class="pg-sugestao-tecnicos"><span id="pg-sugestao-mecanica"></span> <button type="button" class="btn btn-outline-light btn-sm" id="pg-usar-cadastro-mecanica" onclick="progUsarCadastroTecnicos('Mecânica')">Usar cadastro</button> <span id="pg-sugestao-eletrica"></span> <button type="button" class="btn btn-outline-light btn-sm" id="pg-usar-cadastro-eletrica" onclick="progUsarCadastroTecnicos('Elétrica')">Usar cadastro</button></span>
-      </div>
-    </div>
     <div id="pg-faixa" class="pg-faixa"></div>
     <div id="pg-grade" class="pg-grade"></div>
   </div>
@@ -2877,10 +2830,12 @@ print(&#x27;CONTEM: Dashboard gerencial com KPIs de manutenção, gráficos anal
 </div>
 
 <div id="page-tecnicos" class="page">
-  <div class="om-header">
-    <div><span class="om-kicker">EQUIPE DE MANUTENÇÃO</span><h2>Técnicos</h2><p>Cadastro da equipe: alimenta o responsável/executante da ordem e a sugestão de técnicos da Programação Semanal.</p></div>
-    <div class="om-actions"><button class="btn btn-outline-light" onclick="exportarTecnicosCSV()"><i class="fas fa-file-csv"></i> Exportar CSV</button><button class="btn btn-primary" onclick="novoTecnico()"><i class="fas fa-plus"></i> Novo técnico</button></div>
+  <div class="om-header app-header">
+    <div><span class="om-kicker">EQUIPE DE MANUTENÇÃO</span><h2>Técnicos</h2><p>Equipe para a ordem e a Programação Semanal.</p></div>
   </div>
+  <div class="app-toolbar" aria-label="Ações de tecnicos"><div class="app-grupo " aria-label="Cadastro"><span class="app-grupo-titulo">Cadastro</span><div class="app-grupo-botoes"><button class="btn btn-primary" onclick="novoTecnico()"><i class="fas fa-plus"></i> Novo técnico</button></div></div><div class="app-grupo " aria-label="Arquivo"><span class="app-grupo-titulo">Arquivo</span><div class="app-grupo-botoes"><button class="btn btn-outline-light" onclick="exportarTecnicosCSV()"><i class="fas fa-file-csv"></i> Exportar CSV</button></div></div><div class="app-grupo app-grupo-busca" aria-label="Buscar"><span class="app-grupo-titulo">Buscar</span><div class="app-grupo-botoes"><input id="tec-busca" class="form-control" placeholder="Buscar por nome, chapa, função ou turno..." oninput="renderizarTecnicos()">
+      <select id="tec-filtro-equipe" class="form-control" onchange="renderizarTecnicos()"><option value="">Todas as equipes</option><option>Mecânica</option><option>Elétrica</option></select>
+      <select id="tec-filtro-ativo" class="form-control" onchange="renderizarTecnicos()"><option value="">Ativos e inativos</option><option value="ativos">Só ativos</option><option value="inativos">Só inativos</option></select></div></div></div>
   <div class="om-stats">
     <div class="om-stat"><span>Técnicos cadastrados</span><strong id="tec-total">0</strong></div>
     <div class="om-stat"><span>Ativos Mecânica</span><strong id="tec-ativos-mecanica">0</strong></div>
@@ -2888,21 +2843,17 @@ print(&#x27;CONTEM: Dashboard gerencial com KPIs de manutenção, gráficos anal
     <div class="om-stat"><span>Inativos</span><strong id="tec-inativos">0</strong></div>
   </div>
   <div class="form-section">
-    <div class="om-filtros">
-      <input id="tec-busca" class="form-control" placeholder="Buscar por nome, chapa, função ou turno..." oninput="renderizarTecnicos()">
-      <select id="tec-filtro-equipe" class="form-control" onchange="renderizarTecnicos()"><option value="">Todas as equipes</option><option>Mecânica</option><option>Elétrica</option></select>
-      <select id="tec-filtro-ativo" class="form-control" onchange="renderizarTecnicos()"><option value="">Ativos e inativos</option><option value="ativos">Só ativos</option><option value="inativos">Só inativos</option></select>
-    </div>
     <div class="table-responsive"><table class="table table-hover align-middle"><thead><tr><th>Técnico</th><th>Chapa</th><th>Equipe</th><th>Função</th><th>Turno</th><th>Telefone</th><th>Status</th><th>Ações</th></tr></thead><tbody id="tec-tabela"><tr><td colspan="8" class="text-center text-muted">Nenhum técnico cadastrado.</td></tr></tbody></table></div>
   </div>
   <div id="tec-form-area"></div>
 </div>
 
 <div id="page-sobressalentes" class="page">
-  <div class="om-header">
-    <div><span class="om-kicker">ALMOXARIFADO DO PCM</span><h2>Sobressalentes</h2><p>Peças críticas com estoque mínimo: abaixo do mínimo avisa em âmbar, zerada em vermelho, antes de faltar na preventiva.</p></div>
-    <div class="om-actions"><button class="btn btn-outline-light" onclick="imprimirListaCompra()"><i class="fas fa-print"></i> Lista de compra</button><button class="btn btn-outline-light" onclick="exportarListaCompraCSV()"><i class="fas fa-shopping-cart"></i> Compras CSV</button><button class="btn btn-outline-light" onclick="exportarPecasCSV()"><i class="fas fa-file-csv"></i> Exportar CSV</button><button class="btn btn-outline-light" onclick="abrirImportarPecas()"><i class="fas fa-file-import"></i> Importar</button><button class="btn btn-primary" onclick="novaPeca()"><i class="fas fa-plus"></i> Nova peça</button></div>
+  <div class="om-header app-header">
+    <div><span class="om-kicker">ALMOXARIFADO DO PCM</span><h2>Sobressalentes</h2><p>Estoque com mínimo: âmbar abaixo, vermelho zerado.</p></div>
   </div>
+  <div class="app-toolbar" aria-label="Ações de sobressalentes"><div class="app-grupo " aria-label="Cadastro"><span class="app-grupo-titulo">Cadastro</span><div class="app-grupo-botoes"><button class="btn btn-primary" onclick="novaPeca()"><i class="fas fa-plus"></i> Nova peça</button></div></div><div class="app-grupo " aria-label="Compras"><span class="app-grupo-titulo">Compras</span><div class="app-grupo-botoes"><button class="btn btn-outline-light" onclick="imprimirListaCompra()"><i class="fas fa-print"></i> Lista de compra</button><button class="btn btn-outline-light" onclick="exportarListaCompraCSV()"><i class="fas fa-shopping-cart"></i> Compras CSV</button></div></div><div class="app-grupo " aria-label="Arquivo"><span class="app-grupo-titulo">Arquivo</span><div class="app-grupo-botoes"><button class="btn btn-outline-light" onclick="exportarPecasCSV()"><i class="fas fa-file-csv"></i> Exportar CSV</button><button class="btn btn-outline-light" onclick="abrirImportarPecas()"><i class="fas fa-file-import"></i> Importar</button></div></div><div class="app-grupo app-grupo-busca" aria-label="Buscar"><span class="app-grupo-titulo">Buscar</span><div class="app-grupo-botoes"><input id="sb-busca" class="form-control" placeholder="Buscar por código, descrição, local, equipamento ou fornecedor..." oninput="renderizarSobressalentes()">
+      <select id="sb-filtro-status" class="form-control" onchange="renderizarSobressalentes()"><option value="">Todas as peças</option><option value="abaixo">Abaixo do mínimo</option><option value="zerada">Zeradas</option><option value="ok">Em dia (OK)</option></select></div></div></div>
   <div class="om-stats">
     <div class="om-stat"><span>Peças cadastradas</span><strong id="sb-total">0</strong></div>
     <div class="om-stat"><span>Abaixo / no mínimo</span><strong id="sb-total-abaixo">0</strong></div>
@@ -2910,22 +2861,19 @@ print(&#x27;CONTEM: Dashboard gerencial com KPIs de manutenção, gráficos anal
     <div class="om-stat"><span>Valor estimado em estoque</span><strong id="sb-valor-estoque">—</strong></div>
   </div>
   <div class="form-section">
-    <div class="om-filtros">
-      <input id="sb-busca" class="form-control" placeholder="Buscar por código, descrição, local, equipamento ou fornecedor..." oninput="renderizarSobressalentes()">
-      <select id="sb-filtro-status" class="form-control" onchange="renderizarSobressalentes()"><option value="">Todas as peças</option><option value="abaixo">Abaixo do mínimo</option><option value="zerada">Zeradas</option><option value="ok">Em dia (OK)</option></select>
-    </div>
     <div class="table-responsive"><table class="table table-hover align-middle"><thead><tr><th>Código</th><th>Peça</th><th>Estoque</th><th>Local</th><th>Preço est.</th><th>Status</th><th>Ações</th></tr></thead><tbody id="sb-tabela"><tr><td colspan="8" class="text-center text-muted">Nenhuma peça cadastrada.</td></tr></tbody></table></div>
-    <p class="text-muted mt-2"><small>Quantidade sugerida de compra: voltar ao <strong>dobro do estoque mínimo</strong>. Entrada/saída no ícone de movimentar; saída pode ser ligada ao número da OM.</small></p>
+    <p class="text-muted mt-2"><small>Compra sugerida: voltar ao dobro do mínimo. Entrada/saída no ícone de movimentar.</small></p>
   </div>
   <div id="sb-form-area"></div>
   <div id="sb-detalhe-area"></div>
 </div>
 
 <div id="page-itens-sistema" class="page">
-  <div class="om-header">
-    <div><span class="om-kicker">CATÁLOGO DE PEÇAS DA EMPRESA</span><h2>Itens do sistema</h2><p>Lista completa de peças, com narrativa para compra sem erro. Quem é sobressalente aparece também na página Sobressalentes, com estoque e mínimo; quem não é fica só no catálogo, pronto para pedido de compra na ordem.</p></div>
-    <div class="om-actions"><button class="btn btn-primary" onclick="novaPeca(null,'itens')"><i class="fas fa-plus"></i> Novo item</button></div>
+  <div class="om-header app-header">
+    <div><span class="om-kicker">CATÁLOGO DE PEÇAS DA EMPRESA</span><h2>Itens do sistema</h2><p>Catálogo completo, com narrativa para compra.</p></div>
   </div>
+  <div class="app-toolbar" aria-label="Ações de itens-sistema"><div class="app-grupo " aria-label="Cadastro"><span class="app-grupo-titulo">Cadastro</span><div class="app-grupo-botoes"><button class="btn btn-primary" onclick="novaPeca(null,'itens')"><i class="fas fa-plus"></i> Novo item</button></div></div><div class="app-grupo app-grupo-busca" aria-label="Buscar"><span class="app-grupo-titulo">Buscar</span><div class="app-grupo-botoes"><input id="is-busca" class="form-control" placeholder="Buscar por código, descrição, narrativa, marca, equipamento ou fornecedor..." oninput="renderizarItensSistema()">
+      <select id="is-filtro" class="form-control" onchange="renderizarItensSistema()"><option value="">Todos os itens</option><option value="sobressalente">Sobressalentes</option><option value="catalogo">Só catálogo (não sobressalente)</option></select></div></div></div>
   <div class="om-stats">
     <div class="om-stat"><span>Itens cadastrados</span><strong id="is-total">0</strong></div>
     <div class="om-stat"><span>Sobressalentes (com estoque)</span><strong id="is-total-sob">0</strong></div>
@@ -2933,27 +2881,19 @@ print(&#x27;CONTEM: Dashboard gerencial com KPIs de manutenção, gráficos anal
     <div class="om-stat"><span>Com narrativa</span><strong id="is-total-narrativa">0</strong></div>
   </div>
   <div class="form-section">
-    <div class="om-filtros">
-      <input id="is-busca" class="form-control" placeholder="Buscar por código, descrição, narrativa, marca, equipamento ou fornecedor..." oninput="renderizarItensSistema()">
-      <select id="is-filtro" class="form-control" onchange="renderizarItensSistema()"><option value="">Todos os itens</option><option value="sobressalente">Sobressalentes</option><option value="catalogo">Só catálogo (não sobressalente)</option></select>
-    </div>
     <div class="table-responsive"><table class="table table-hover align-middle"><thead><tr><th>Código</th><th>Item</th><th>Marca</th><th>Equipamento</th><th>Tipo</th><th>Preço est.</th><th>Ações</th></tr></thead><tbody id="is-tabela"><tr><td colspan="7" class="text-center text-muted">Nenhum item cadastrado.</td></tr></tbody></table></div>
-    <p class="text-muted mt-2"><small>É a mesma base dos Sobressalentes, sem duplicar cadastro. Na ordem de manutenção, digite o código do item para vincular como <strong>requisição de estoque</strong> (baixa ao concluir) ou <strong>pedido de compra</strong> (não baixa); na ordem saem só código e descrição; a narrativa fica guardada no item para a compra.</small></p>
+    <p class="text-muted mt-2"><small>Mesma base dos Sobressalentes. Narrativa só ao clicar no item.</small></p>
   </div>
   <div id="is-form-area"></div>
 </div>
 
 <div id="page-analises" class="page">
-  <div class="om-header">
-    <div><span class="om-kicker">TRATATIVAS DO PCM</span><h2>Análises PCM</h2><p>5 Porquês, Espinha de Peixe (Ishikawa), 5W2H e PDCA — cada análise baixa em Word editável para enviar ao gestor revisar.</p></div>
-    <div class="om-actions"><button class="btn btn-outline-light" onclick="baixarTodasAnalisesWord()"><i class="fas fa-file-word"></i> Baixar todas (Word)</button></div>
+  <div class="om-header app-header">
+    <div><span class="om-kicker">TRATATIVAS DO PCM</span><h2>Análises PCM</h2><p>5 Porquês, Espinha, 5W2H e PDCA em Word para o gestor.</p></div>
   </div>
-  <div class="om-actions" style="margin-bottom:16px">
-    <button class="btn btn-primary" onclick="novaAnalise('5porques')"><i class="fas fa-question-circle"></i> 5 Porquês</button>
-    <button class="btn btn-primary" onclick="novaAnalise('ishikawa')"><i class="fas fa-fish"></i> Espinha de Peixe</button>
-    <button class="btn btn-primary" onclick="novaAnalise('5w2h')"><i class="fas fa-list-check"></i> 5W2H</button>
-    <button class="btn btn-primary" onclick="novaAnalise('pdca')"><i class="fas fa-rotate"></i> PDCA</button>
-  </div>
+  <div class="app-toolbar" aria-label="Ações de analises"><div class="app-grupo " aria-label="Nova análise"><span class="app-grupo-titulo">Nova análise</span><div class="app-grupo-botoes"><button class="btn btn-primary" onclick="novaAnalise('5porques')"><i class="fas fa-question-circle"></i> 5 Porquês</button><button class="btn btn-primary" onclick="novaAnalise('ishikawa')"><i class="fas fa-fish"></i> Espinha de Peixe</button><button class="btn btn-primary" onclick="novaAnalise('5w2h')"><i class="fas fa-list-check"></i> 5W2H</button><button class="btn btn-primary" onclick="novaAnalise('pdca')"><i class="fas fa-rotate"></i> PDCA</button></div></div><div class="app-grupo " aria-label="Saída"><span class="app-grupo-titulo">Saída</span><div class="app-grupo-botoes"><button class="btn btn-outline-light" onclick="baixarTodasAnalisesWord()"><i class="fas fa-file-word"></i> Baixar todas (Word)</button></div></div><div class="app-grupo app-grupo-busca" aria-label="Buscar"><span class="app-grupo-titulo">Buscar</span><div class="app-grupo-botoes"><input id="an-busca" class="form-control" placeholder="Buscar por título, equipamento, ordem, causa, componente..." oninput="renderizarAnalises()">
+      <select id="an-filtro-tipo" class="form-control" onchange="renderizarAnalises()"><option value="">Todas as tratativas</option><option value="5porques">5 Porquês</option><option value="ishikawa">Espinha de Peixe</option><option value="5w2h">5W2H</option><option value="pdca">PDCA</option></select>
+      <select id="an-filtro-status" class="form-control" onchange="renderizarAnalises()"><option value="">Todos os status</option><option>Aberta</option><option>Em revisão</option><option>Concluída</option></select></div></div></div>
   <div class="om-stats">
     <div class="om-stat"><span>Análises</span><strong id="an-total">0</strong></div>
     <div class="om-stat"><span>Abertas</span><strong id="an-abertas">0</strong></div>
@@ -2962,18 +2902,13 @@ print(&#x27;CONTEM: Dashboard gerencial com KPIs de manutenção, gráficos anal
   </div>
   <div id="an-ranking"></div>
   <div class="form-section">
-    <div class="om-filtros an-filtros">
-      <input id="an-busca" class="form-control" placeholder="Buscar por título, equipamento, ordem, causa, componente..." oninput="renderizarAnalises()">
-      <select id="an-filtro-tipo" class="form-control" onchange="renderizarAnalises()"><option value="">Todas as tratativas</option><option value="5porques">5 Porquês</option><option value="ishikawa">Espinha de Peixe</option><option value="5w2h">5W2H</option><option value="pdca">PDCA</option></select>
-      <select id="an-filtro-status" class="form-control" onchange="renderizarAnalises()"><option value="">Todos os status</option><option>Aberta</option><option>Em revisão</option><option>Concluída</option></select>
-    </div>
     <div class="table-responsive"><table class="table table-hover align-middle"><thead><tr><th>Análise</th><th>Tratativa</th><th>Equipamento / Ordem</th><th>Data</th><th>Status</th><th>Ações</th></tr></thead><tbody id="an-tabela"><tr><td colspan="6" class="om-empty">Nenhuma análise ainda. Comece por um 5 Porquês.</td></tr></tbody></table></div>
   </div>
   <div id="an-form-area"></div>
 </div>
 
 <div id="page-config" class="page">
-<div class="om-header"><div><span class="om-kicker">SISTEMA</span><h2>Configurações e Importação</h2><p>Usuário, atualização, backup e planilha — cada assunto no seu card.</p></div></div>
+<div class="om-header app-header"><div><span class="om-kicker">SISTEMA</span><h2>Configurações e Importação</h2><p>Usuário, atualização, backup e planilha — cada assunto no seu card.</p></div></div>
 <div class="config-grid">
 <section class="config-card config-item">
 <h3><i class="fas fa-user-circle"></i> Usuário Atual</h3>
@@ -2985,15 +2920,15 @@ print(&#x27;CONTEM: Dashboard gerencial com KPIs de manutenção, gráficos anal
 </section>
 <section class="config-card config-item">
 <h3><i class="fas fa-wrench"></i> Código de corretiva</h3>
-<p>Código que identifica ordem corretiva no campo Plano (preventiva leva o código do plano). Defina o código usado na sua empresa: ele fica <strong>só neste aparelho</strong> e no backup, nunca no código do app. Padrão genérico: CORR.</p>
+<p>Código da corretiva no campo Plano. Fica só neste aparelho e no backup. Padrão: CORR.</p>
 <label for="config-codigo-corretiva">Código de corretiva:</label>
 <input id="config-codigo-corretiva" class="form-control mb-2" maxlength="20" autocomplete="off" autocapitalize="characters" placeholder="CORR">
 <div class="config-rodape"><button type="button" class="btn btn-primary w-100" onclick="salvarCodigoCorretiva(document.getElementById('config-codigo-corretiva').value)">Salvar código</button>
-<p class="text-muted mt-2 config-nota"><small>Ordens antigas mantêm o plano já gravado; o código novo vale para ordens novas e para reconhecer corretiva na importação.</small></p></div>
+<p class="text-muted mt-2 config-nota"><small>Vale para ordens novas e importação; antigas mantêm o plano gravado.</small></p></div>
 </section>
 <section class="config-card config-item">
 <h3><i class="fas fa-sync-alt"></i> Atualização do app</h3>
-<p>Se o aviso de nova versão não aparecer, busque aqui a versão mais recente. Seus dados não são apagados.</p>
+<p>Buscar a versão mais recente. Dados não são apagados.</p>
 <button type="button" class="btn btn-outline-light w-100 config-rodape" data-atualizar-app title="Buscar e instalar a versão mais recente do PCM Pro"><i class="fas fa-sync-alt"></i> Atualizar app</button>
 <div class="atualizar-app-status" data-atualizar-status aria-live="polite"></div>
 </section>
@@ -3007,20 +2942,15 @@ print(&#x27;CONTEM: Dashboard gerencial com KPIs de manutenção, gráficos anal
 <option value="15">15 dias</option>
 <option value="0">Desligado</option>
 </select>
-<p class="text-muted mt-2 config-nota"><small>Inclui equipamentos, planos, ordens, técnicos, sobressalentes/estoque, Programação, anotações, histórico, análises PCM e Mapa 52 Semanas.</small></p><div class="config-rodape" style="padding-top:12px"><button onclick="fazerBackupCompleto()" class="btn btn-success w-100">Fazer backup agora</button>
+<p class="text-muted mt-2 config-nota"><small>Todos os dados do app, num arquivo só.</small></p><div class="config-rodape" style="padding-top:12px"><button onclick="fazerBackupCompleto()" class="btn btn-success w-100">Fazer backup agora</button>
 <button onclick="document.getElementById('backup-arquivo').click()" class="btn btn-secondary w-100 mt-2">Restaurar backup</button>
 <input type="file" id="backup-arquivo" accept=".json,application/json" class="d-none" onchange="restaurarBackupCompleto(event)">
 </div>
 </section>
 <section class="config-card config-item config-item-largo">
 <h3><i class="fas fa-file-excel"></i> Importar e exportar planilha</h3>
-<p>Alimente o sistema de uma vez: baixe o modelo, preencha no Excel e suba aqui. O app mostra a prévia (novos, atualizações e erros) e só grava ao confirmar.</p>
-<ol class="imp-passos">
-<li><strong>Baixar planilha modelo</strong> e preencher as abas Equipamentos, Sobressalentes, Planos e Ordens (opcional), apagando os exemplos.</li>
-<li><strong>Subir planilha preenchida</strong> (.xlsx ou .csv), conferir a prévia e confirmar. Antes de gravar, o app baixa o backup completo.</li>
-<li>Revisar em lote: <strong>Exportar planilha com os dados atuais</strong>, revisar no Excel e subir de volta. A exportada não se atualiza sozinha.</li>
-</ol>
-<p class="text-muted mt-2"><small>Importar nunca apaga: atualiza por tag, código + equipamento, código da peça e número externo/interno da ordem. Célula vazia não apaga cadastro.</small></p><div class="config-botoes config-rodape" style="padding-top:12px">
+<p>Modelo → preencher no Excel → subir → conferir a prévia → confirmar.</p>
+<p class="text-muted mt-2"><small>Importar nunca apaga; célula vazia não apaga cadastro.</small></p><div class="config-botoes config-rodape" style="padding-top:12px">
 <button onclick="baixarPlanilhaModelo()" class="btn btn-primary"><i class="fas fa-download"></i> Baixar planilha modelo</button>
 <button onclick="document.getElementById('imp-arquivo').click()" class="btn btn-success"><i class="fas fa-file-import"></i> Subir planilha preenchida</button>
 <button onclick="exportarPlanilhaDadosAtuais()" class="btn btn-warning"><i class="fas fa-file-export"></i> Exportar dados atuais</button>
@@ -3030,19 +2960,19 @@ print(&#x27;CONTEM: Dashboard gerencial com KPIs de manutenção, gráficos anal
 </section>
 <section class="config-card config-item">
 <h3><i class="fas fa-database"></i> Dados e limpeza</h3>
-<p>Exporte o histórico ou limpe dados quando necessário. Faça backup antes de limpar.</p>
+<p>Faça backup antes de limpar.</p>
 <div class="config-rodape"><button onclick="exportarHistorico()" class="btn btn-primary w-100">Exportar todos os dados</button>
 <button onclick="atualizarInformacoes()" class="btn btn-danger w-100 mt-2">Limpar todo o histórico</button>
 <button onclick="limparTodasAnotacoes()" class="btn btn-danger w-100 mt-2">Limpar todas as anotações</button>
 <button onclick="abrirZerarApp()" class="btn btn-outline-danger w-100 mt-2" title="Baixa o backup completo e, com confirmação forte, apaga tudo para começar do zero"><i class="fas fa-trash-alt"></i> Zerar app para começar</button>
-<p class="text-muted mt-2 config-nota"><small>Para iniciar a rotina real sem dados de teste: baixa o backup completo antes, pede digitar ZERAR e apaga tudo. Depois, suba os dados atualizados pelo Excel.</small></p></div>
+<p class="text-muted mt-2 config-nota"><small>Baixa backup, pede digitar ZERAR e apaga tudo.</small></p></div>
 </section>
 </div>
 </div>
 </main>
 </div>
 
-<script src="script.js?v=20261222j"></script>
-<script src="pwa.js?v=20261222j"></script>
+<script src="script.js?v=20261222k"></script>
+<script src="pwa.js?v=20261222k"></script>
 </body>
 </html>
