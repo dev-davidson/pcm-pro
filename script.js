@@ -5367,8 +5367,13 @@ function pdDiasSalvos(){
 function pdDiaSalvo(data){ return pdHistoricoAtual().dias[data]||null; }
 function pdLinhasComparaveis(linhas){
   return (Array.isArray(linhas)?linhas:[]).filter(pdLinhaPreenchida)
-    .map(l=>[String(l.ordem||'').trim(),String(l.atividade||'').trim(),
-      String(l.hh??'').trim(),String(l.tecnico||'').trim()].join('|'));
+    .map(l=>{
+      const hh=pdHHNumero(l.hh);
+      return [maiusculasTexto(String(l.ordem||'').trim()),
+        maiusculasTexto(String(l.atividade||'').trim()),
+        Number.isFinite(hh)?pdHHTexto(hh):String(l.hh??'').trim(),
+        maiusculasTexto(String(l.tecnico||'').trim())].join('|');
+    });
 }
 function pdEstadoIgualAoSalvo(){
   const estado=pdEstadoAtual();
@@ -5514,17 +5519,27 @@ function pdCarregarData(data){
   return !!salvo;
 }
 function pdProtegerAlteracoesAntesDeTrocar(){
-  // Trocar de dia não pode jogar fora o que foi digitado: se há linhas
-  // ainda não salvas no histórico, oferece salvar o dia aberto antes.
+  // Trocar de dia não pode jogar fora o que foi digitado — nem travar a
+  // troca: o aviso OK/Cancelar fazia selecionar o dia 23 no histórico
+  // (ou digitar 23 no campo de data) voltar para o dia 22 quando a
+  // pessoa cancelava achando que era só "não salvar". Então o dia
+  // aberto com alterações pendentes é gravado no histórico
+  // automaticamente antes de trocar: nada se perde e o dia escolhido
+  // abre sempre. Só fica no dia atual se gravar falhar de verdade.
   if(!pdTemAlteracoesNaoSalvas())return true;
   const estado=pdEstadoAtual();
-  if(confirm(`A programação de ${pdDataBR(estado.data)} tem alterações ainda não salvas no histórico.\n\nOK = salvar este dia e continuar\nCancelar = ficar neste dia`)){
-    return !!pdGravarDiaNoHistorico();
-  }
+  if(pdGravarDiaNoHistorico())return true;
+  alert(`Não consegui salvar a programação de ${pdDataBR(estado.data)} neste aparelho, então continuei neste dia para não perder o que foi digitado. Confira o espaço do navegador e clique em Salvar programação.`);
   return false;
 }
+function pdDataValidaISO(data){
+  const m=String(data||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if(!m)return false;
+  const d=new Date(+m[1],+m[2]-1,+m[3]);
+  return d.getFullYear()===+m[1]&&d.getMonth()===+m[2]-1&&d.getDate()===+m[3];
+}
 function pdAbrirData(data){
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(String(data||'')))return false;
+  if(!pdDataValidaISO(data)){renderizarProgramacaoDia();return false;}
   if(data===pdEstadoAtual().data){renderizarProgramacaoDia();return true;}
   if(!pdProtegerAlteracoesAntesDeTrocar()){renderizarProgramacaoDia();return false;}
   pdCarregarData(data);
@@ -5559,14 +5574,9 @@ function pdNovaProgramacao(){
   const hoje=dataLocalISO();
   if(destino<hoje)destino=hoje;
   if(destino===estado.data&&temLinhas)destino=pdSomarDiasISO(estado.data,1);
-  if(pdTemAlteracoesNaoSalvas()
-    &&!confirm(`Salvar a programação de ${pdDataBR(estado.data)} no histórico e abrir a nova programação de ${pdDataBR(destino)}?\n\nO dia ${pdDataBR(estado.data)} continua guardado para consultar.`)){
-    return false;
-  }
-  if(pdTemAlteracoesNaoSalvas()&&!pdGravarDiaNoHistorico()){
-    alert('Não consegui salvar o dia atual neste aparelho, então não abri a nova programação.');
-    return false;
-  }
+  // Alteração pendente do dia aberto é gravada no histórico antes de
+  // abrir a nova (sem diálogo bloqueando a troca, igual ao seletor).
+  if(!pdProtegerAlteracoesAntesDeTrocar())return false;
   const jaSalva=!!pdDiaSalvo(destino);
   pdCarregarData(destino);
   if(jaSalva)alert(`Já havia programação salva para ${pdDataBR(destino)}: abri ela para você continuar de onde parou.`);
