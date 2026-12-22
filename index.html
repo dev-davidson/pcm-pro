@@ -19,7 +19,7 @@
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
-<link rel="stylesheet" href="style.css?v=20261222i">
+<link rel="stylesheet" href="style.css?v=20261222j">
 </head>
 <body>
 
@@ -2598,7 +2598,7 @@ print(&#x27;CONTEM: Dashboard gerencial com KPIs de manutenção, gráficos anal
 <p class="doc-serve"><strong>Para que serve:</strong> Montar o relatório diário da programação para enviar por e-mail a coordenadores e gestores, com <strong>duas tabelas juntas</strong>: <strong>Preventivas</strong>, do Excel exportado do ERP da empresa, e <strong>Corretivas</strong>, puxadas da aba Anotações.</p>
 <h5>Como usar</h5><ol><li>Confira a data da programação (botão Hoje volta para o dia atual).</li><li>Na tabela <strong>Preventivas</strong>, clique em Subir Excel da programação e escolha o arquivo exportado do ERP (.xlsx ou .csv). Subir o Excel do ERP substitui só as preventivas e mantém as corretivas já montadas. Do arquivo vêm <strong>número da ordem e atividade</strong> — e <strong>HH e técnico também, se as colunas existirem na planilha</strong> (digitar no Excel e subir é mais rápido). As colunas são reconhecidas pelos cabeçalhos comuns (ordem/OS/número, atividade/descrição/serviço, HH/horas e técnico/responsável/executante), em qualquer posição. Sem planilha pronta, clique em <strong>Baixar planilha modelo</strong>: baixa um Excel neutro (aba Programação com Nº da Ordem, Atividade, HH e Técnico, exemplos genéricos e aba Instruções) para preencher HH e técnico no Excel e subir de volta. Sem arquivo, cole as colunas na caixa ao lado e clique em Usar texto colado.</li><li>Na tabela <strong>Corretivas</strong>, clique em <strong>Puxar das Anotações</strong>: cada anotação da aba Anotações com a data do dia aberto vira uma corretiva, com a atividade vinda do texto da anotação (se não houver anotação com essa data, o app pergunta se puxa todas). Complete <strong>número da ordem, HH e técnico</strong> de cada corretiva na mão. Puxar de novo <strong>não duplica</strong>: só traz anotação nova, atualiza a atividade se a anotação foi editada e preserva ordem/HH/técnico já preenchidos. Também dá para adicionar corretiva na mão.</li><li>Confira o <strong>HH</strong> e o <strong>técnico</strong> de cada linha e complete/ajuste na tabela o que faltar (HH ex.: 2,5; também aceita 2:30 e 45min; técnico da lista do cadastro ou texto livre). Ordem e atividade também podem ser ajustadas na mão, e dá para adicionar/remover linhas.</li><li>Clique em <strong>Salvar programação</strong> para guardar o dia no <strong>histórico por data</strong> (o rascunho já fica salvo ao digitar, mas é o botão que guarda o dia). Amanhã, clique em <strong>Nova programação</strong>: abre a tabela limpa do dia seguinte e o dia anterior continua salvo. Para consultar um dia anterior, escolha a data na lista <strong>Dias salvos</strong>; editar e clicar em Salvar programação de novo atualiza aquele dia. <strong>Excluir dia salvo</strong> apaga só o dia aberto, com confirmação. Trocar a data ou selecionar na lista Dias salvos abre o dia salvo daquela data (ou tabela limpa), sem apagar o dia anterior: alteração pendente do dia aberto é gravada no histórico automaticamente antes da troca.</li><li>Na área <strong>Semana</strong>, confira a semana do dia aberto (base segunda a sexta; sábado/domingo emergenciais entram na mesma semana, sem obrigação de programar fim de semana), os dias salvos nela e o HH total. <strong>Baixar semana (Excel/PDF)</strong> baixa os dias salvos da semana em arquivo neutro. No fim da semana, clique em <strong>Fechar semana e iniciar nova</strong>: o app baixa o Excel da semana, pede confirmação e só então arquiva/remove os dias daquela semana do histórico, abrindo a segunda-feira seguinte — assim o histórico não acumula datas. Dias de outras semanas ficam intactos. <strong>Guarde o Excel da semana:</strong> se o coordenador precisar da semana passada, suba esse Excel de volta em Subir Excel da programação — como ele tem coluna Data, cada dia é restaurado no histórico na data certa (título, subtotais e total são ignorados), sem apagar dias de outras datas; se algum dia já existir com conteúdo diferente, o app pergunta se substitui ou importa só os que faltam. O PDF da semana é só para enviar/mostrar: ele não volta para o app, quem restaura é o Excel.</li><li>Confira os cards (preventivas, corretivas, HH total, sem HH, sem técnico), os subtotais de cada tabela, o total geral e a <strong>Prévia do relatório</strong> no fim da tela — é assim que as duas tabelas saem juntas. O caminho principal é <strong>Copiar tabelas para e-mail</strong> e colar no corpo do e-mail; Baixar Excel/PDF é para mostrar a alguém na hora, sem ser por e-mail, também com as duas tabelas. Clique em <strong>Copiar tabelas para e-mail</strong>: as tabelas formatadas vão para a área de transferência em HTML de tabela (a cópia é feita a partir da prévia renderizada, para colar em forma de tabela também no e-mail do tablet/celular), é só colar no corpo do e-mail. Se o aparelho só aceitar texto puro, o app avisa — nesse caso baixe o Excel/PDF e anexe. Baixar Excel e Baixar PDF geram o mesmo relatório em arquivo.</li></ol>
 <h5>Regras importantes</h5><ul><li>A saída é <strong>neutra</strong> e leva <strong>as duas tabelas juntas</strong>: título “Programação de Manutenção - DD/MM/AAAA”, seção <strong>Preventivas</strong> e seção <strong>Corretivas</strong> (Ordem | Atividade | HH | Técnico), subtotal de HH de cada uma e total geral, sem nome, logo ou rodapé do app — no copiar, no Excel (aba Programação com coluna Tipo, arquivo programacao-manutencao-AAAA-MM-DD.xlsx), no PDF (mesmo nome) e na semana, inclusive nos metadados do arquivo. Tabela sem linha sai com “Nenhuma preventiva/corretiva programada”, para as duas sempre irem juntas.</li><li>Importar o Excel do ERP de novo substitui só as preventivas (as corretivas ficam); HH/técnico que vierem preenchidos na planilha entram, e célula vazia na planilha preserva o HH/técnico já preenchido no app para a ordem de mesmo número. Arquivo com coluna Tipo e corretivas dentro (o Excel do dia baixado) substitui as duas tabelas. Arquivo com colunas Data e Tipo (o Excel da semana baixado) não cai na tabela aberta: ele restaura os dias no histórico, nas datas e tabelas do arquivo, e abre o primeiro dia para conferir. Dia salvo antes das duas tabelas entra como Preventivas, sem perder nada.</li><li>O rascunho fica salvo neste aparelho ao digitar (autosave) e o <strong>histórico de dias salvos</strong> vai no backup completo; Zerar app apaga os dois. Limpar tabelas apaga só o rascunho aberto das duas tabelas — o dia salvo continua no histórico até ser excluído no botão Excluir dia salvo. Quem já tinha rascunho antes do histórico não perde nada: ele entra no histórico na data dele. Gerar com linha sem HH ou sem técnico pede confirmação antes.</li><li>Tudo que é escrito aparece e salva em MAIÚSCULAS, como no resto do app.</li></ul>
-<h5>Cuidados</h5><ul><li>Este relatório são só as tabelas do dia para o e-mail: ele não cria ordens nem mexe na Programação Semanal. A rotina de preventivas continua no ERP da empresa e as corretivas nascem nas Anotações.</li></ul>
+<h5>Organização da tela</h5><ul><li>Todos os botões principais ficam numa <strong>barra única no topo</strong>, agrupados por função: <strong>Arquivo</strong> (Subir Excel, Modelo e, recolhido, Colar colunas), <strong>Dia</strong> (data/Hoje, Salvar, Nova, Dias salvos e, discretos, excluir dia salvo e limpar tabelas), <strong>Saída</strong> (Copiar para e-mail, Excel, PDF) e <strong>Semana</strong> (Excel, PDF, Fechar semana). Nas tabelas ficam só os botões do contexto (Adicionar e Puxar das Anotações). Os textos da tela são curtos; a explicação completa fica nesta Documentação.</li></ul><h5>Cuidados</h5><ul><li>Este relatório são só as tabelas do dia para o e-mail: ele não cria ordens nem mexe na Programação Semanal. A rotina de preventivas continua no ERP da empresa e as corretivas nascem nas Anotações.</li></ul>
 </article><article class="doc-tela" id="doc-tecnicos">
 <h4>Técnicos</h4>
 <p class="doc-serve"><strong>Para que serve:</strong> Cadastrar a equipe de manutenção (nome, chapa, equipe, função, turno e telefone) para usar na ordem e na Programação Semanal sem digitar nome solto.</p>
@@ -2789,10 +2789,56 @@ print(&#x27;CONTEM: Dashboard gerencial com KPIs de manutenção, gráficos anal
 </div>
 
 <div id="page-programacao-dia" class="page">
-  <div class="om-header">
-    <div><span class="om-kicker">RELATÓRIO DIÁRIO PARA E-MAIL</span><h2>Programação do Dia</h2><p>Duas tabelas juntas: <strong>Preventivas</strong>, do Excel exportado do ERP da empresa (ordem e atividade — e HH e técnico também, se você já digitar no Excel), e <strong>Corretivas</strong>, puxadas da aba Anotações (cada anotação é uma corretiva; número da ordem, HH e técnico você completa aqui). Ao copiar ou baixar, vêm as duas tabelas juntas, com subtotal de cada e total geral, em saída neutra, sem marca do app, pronta para enviar a coordenadores e gestores.</p></div>
-    <div class="om-actions pd-saida-acoes"><button class="btn btn-success btn-lg pd-copiar-principal" onclick="copiarProgramacaoDiaEmail()"><i class="fas fa-copy"></i> Copiar tabelas para e-mail</button><button class="btn btn-outline-light" onclick="baixarProgramacaoDiaExcel()"><i class="fas fa-file-excel"></i> Baixar Excel</button><button class="btn btn-outline-light" onclick="baixarProgramacaoDiaPDF()"><i class="fas fa-file-pdf"></i> Baixar PDF</button><small class="pd-saida-dica">Caminho principal: copiar e colar no e-mail — Preventivas e Corretivas juntas. Excel/PDF neutros, também com as duas, para mostrar a alguém na hora.</small></div>
+  <div class="om-header pd-header">
+    <div><span class="om-kicker">RELATÓRIO DIÁRIO PARA E-MAIL</span><h2>Programação do Dia</h2><p>Preventivas do Excel do ERP + Corretivas das Anotações — saída neutra, as duas juntas.</p></div>
   </div>
+
+  <!-- Piloto de organização (22/12/2026): todos os botões principais numa barra única no topo, agrupados por função. -->
+  <div class="pd-toolbar" aria-label="Ações da programação do dia">
+    <div class="pd-grupo" aria-label="Arquivo">
+      <span class="pd-grupo-titulo">Arquivo</span>
+      <div class="pd-grupo-botoes">
+        <label class="btn btn-primary pd-botao-arquivo"><i class="fas fa-file-import"></i> Subir Excel<input type="file" accept=".xlsx,.xls,.csv" hidden onchange="pdImportarArquivo(event)"></label>
+        <button type="button" class="btn btn-outline-light" onclick="baixarProgramacaoDiaModelo()"><i class="fas fa-file-excel"></i> Modelo</button>
+      </div>
+    </div>
+    <div class="pd-grupo pd-grupo-dia" aria-label="Dia">
+      <span class="pd-grupo-titulo">Dia</span>
+      <div class="pd-grupo-botoes">
+        <span class="pd-data-linha"><input type="date" id="pd-data" class="form-control" aria-label="Data da programação" oninput="pdMudarData(this.value)" onchange="pdMudarData(this.value)"><button type="button" class="btn btn-outline-light btn-sm" onclick="pdDataHoje()">Hoje</button></span>
+        <button type="button" class="btn btn-success" onclick="pdSalvarProgramacao()"><i class="fas fa-save"></i> Salvar</button>
+        <button type="button" class="btn btn-primary" onclick="pdNovaProgramacao()"><i class="fas fa-calendar-plus"></i> Nova</button>
+        <select id="pd-historico" class="form-control pd-historico-select" aria-label="Dias salvos da programação" onchange="pdAbrirDiaHistorico(this.value)"><option value="">Dias salvos (0)</option></select>
+        <button type="button" id="pd-excluir-dia" class="btn btn-outline-danger btn-sm pd-btn-discreto" title="Excluir dia salvo" onclick="pdExcluirDiaSalvo()" disabled><i class="fas fa-trash"></i></button>
+        <button type="button" class="btn btn-outline-danger btn-sm pd-btn-discreto" title="Limpar tabelas (só o rascunho aberto)" onclick="pdLimparTabela()"><i class="fas fa-eraser"></i></button>
+      </div>
+      <small id="pd-status-historico" class="pd-status-historico" role="status"></small>
+    </div>
+    <div class="pd-grupo" aria-label="Saída">
+      <span class="pd-grupo-titulo">Saída</span>
+      <div class="pd-grupo-botoes">
+        <button class="btn btn-success pd-copiar-principal" onclick="copiarProgramacaoDiaEmail()"><i class="fas fa-copy"></i> Copiar para e-mail</button>
+        <button class="btn btn-outline-light" onclick="baixarProgramacaoDiaExcel()"><i class="fas fa-file-excel"></i> Excel</button>
+        <button class="btn btn-outline-light" onclick="baixarProgramacaoDiaPDF()"><i class="fas fa-file-pdf"></i> PDF</button>
+      </div>
+    </div>
+    <div class="pd-grupo pd-grupo-semana" aria-label="Semana">
+      <span class="pd-grupo-titulo">Semana</span>
+      <div class="pd-grupo-botoes">
+        <button type="button" id="pd-semana-excel" class="btn btn-outline-light" onclick="baixarProgramacaoSemanaExcel()"><i class="fas fa-file-excel"></i> Excel</button>
+        <button type="button" id="pd-semana-pdf" class="btn btn-outline-light" onclick="baixarProgramacaoSemanaPDF()"><i class="fas fa-file-pdf"></i> PDF</button>
+        <button type="button" id="pd-semana-fechar" class="btn btn-warning" onclick="pdFecharSemana()"><i class="fas fa-calendar-check"></i> Fechar semana</button>
+      </div>
+      <small class="pd-semana-info"><strong id="pd-semana-titulo">Semana</strong> · <span id="pd-semana-resumo">Nenhum dia salvo nesta semana.</span> <span id="pd-semana-dias" class="pd-semana-dias"></span></small>
+    </div>
+    <details class="pd-colar-details">
+      <summary>Colar colunas das preventivas</summary>
+      <label for="pd-colar" class="pd-colar-rotulo">Ordem, atividade e, se tiver, HH e técnico</label>
+      <textarea id="pd-colar" class="form-control" rows="3" placeholder="123456&#9;TROCAR ROLAMENTO DO MOTOR&#9;2,5&#9;JOÃO SILVA&#10;123457&#9;INSPECIONAR CORREIAS&#9;1&#9;MARIA SOUZA"></textarea>
+      <button type="button" class="btn btn-outline-light btn-sm" onclick="pdImportarColado()">Usar texto colado</button>
+    </details>
+  </div>
+
   <div class="om-stats pd-stats">
     <div class="om-stat"><span>Preventivas</span><strong id="pd-total-preventivas">0</strong></div>
     <div class="om-stat"><span>Corretivas</span><strong id="pd-total-corretivas">0</strong></div>
@@ -2800,47 +2846,11 @@ print(&#x27;CONTEM: Dashboard gerencial com KPIs de manutenção, gráficos anal
     <div class="om-stat"><span>Linhas sem HH</span><strong id="pd-sem-hh">0</strong></div>
     <div class="om-stat"><span>Linhas sem técnico</span><strong id="pd-sem-tecnico">0</strong></div>
   </div>
+
   <div class="form-section">
-    <div class="pd-historico-bar">
-      <button type="button" class="btn btn-success" onclick="pdSalvarProgramacao()"><i class="fas fa-save"></i> Salvar programação</button>
-      <button type="button" class="btn btn-primary" onclick="pdNovaProgramacao()"><i class="fas fa-calendar-plus"></i> Nova programação</button>
-      <label class="pd-historico-rotulo" for="pd-historico">Histórico</label>
-      <select id="pd-historico" class="form-control pd-historico-select" aria-label="Dias salvos da programação" onchange="pdAbrirDiaHistorico(this.value)"><option value="">Dias salvos (0) — abrir um dia anterior</option></select>
-      <button type="button" id="pd-excluir-dia" class="btn btn-outline-danger" onclick="pdExcluirDiaSalvo()" disabled><i class="fas fa-trash"></i> Excluir dia salvo</button>
-      <small id="pd-status-historico" class="pd-status-historico" role="status"></small>
-    </div>
-    <div class="pd-semana-bar" aria-label="Fechamento semanal da programação">
-      <div class="pd-semana-info">
-        <strong id="pd-semana-titulo">Semana</strong>
-        <span id="pd-semana-resumo">Nenhum dia salvo nesta semana.</span>
-        <span id="pd-semana-dias" class="pd-semana-dias"></span>
-      </div>
-      <div class="pd-semana-acoes">
-        <button type="button" id="pd-semana-excel" class="btn btn-outline-light" onclick="baixarProgramacaoSemanaExcel()"><i class="fas fa-file-excel"></i> Baixar semana (Excel)</button>
-        <button type="button" id="pd-semana-pdf" class="btn btn-outline-light" onclick="baixarProgramacaoSemanaPDF()"><i class="fas fa-file-pdf"></i> Baixar semana (PDF)</button>
-        <button type="button" id="pd-semana-fechar" class="btn btn-warning" onclick="pdFecharSemana()"><i class="fas fa-calendar-check"></i> Fechar semana e iniciar nova</button>
-      </div>
-      <small class="pd-semana-dica">A base da semana é segunda a sexta; sábado e domingo emergenciais, se houver, entram na mesma semana. Fechar baixa o Excel da semana, pede confirmação e só então arquiva/remove os dias dela do histórico, abrindo a segunda-feira seguinte. Dias de outras semanas não são mexidos. <strong>Guarde o Excel da semana:</strong> se o coordenador precisar da semana passada, suba esse Excel de volta em Subir Excel da programação e os dias são restaurados no histórico, nas datas certas. O PDF da semana é só para enviar/mostrar — ele não volta para o app.</small>
-    </div>
-    <div class="pd-importar">
-      <div class="pd-campo-data">
-        <label for="pd-data">Data da programação</label>
-        <div class="pd-data-linha"><input type="date" id="pd-data" class="form-control" oninput="pdMudarData(this.value)" onchange="pdMudarData(this.value)"><button type="button" class="btn btn-outline-light btn-sm" onclick="pdDataHoje()">Hoje</button></div>
-      </div>
-      <div class="pd-campo-arquivo">
-        <label>Excel das preventivas, exportado do ERP</label>
-        <div class="pd-botoes-arquivo"><label class="btn btn-primary pd-botao-arquivo"><i class="fas fa-file-import"></i> Subir Excel da programação<input type="file" accept=".xlsx,.xls,.csv" hidden onchange="pdImportarArquivo(event)"></label><button type="button" class="btn btn-outline-light" onclick="baixarProgramacaoDiaModelo()"><i class="fas fa-file-excel"></i> Baixar planilha modelo</button></div>
-        <small class="text-muted">O Excel do ERP alimenta a tabela <strong>Preventivas</strong>: vêm ordem e atividade; se a planilha tiver colunas de HH e técnico, elas entram junto, e as Corretivas já montadas ficam como estão. Sem planilha pronta, baixe o modelo, preencha HH e técnico no Excel e suba de volta. Se subir o <strong>Excel da semana</strong> baixado no fechamento (com colunas Data e Tipo), os dias daquela semana são restaurados no histórico, nas datas e tabelas certas, sem mexer em outras datas — guarde esse Excel; o PDF é só para enviar/mostrar e não volta para o app.</small>
-      </div>
-      <div class="pd-campo-colar">
-        <label for="pd-colar">Ou cole as colunas das preventivas (ordem, atividade e, se tiver, HH e técnico)</label>
-        <textarea id="pd-colar" class="form-control" rows="3" placeholder="123456&#9;TROCAR ROLAMENTO DO MOTOR&#9;2,5&#9;JOÃO SILVA&#10;123457&#9;INSPECIONAR CORREIAS&#9;1&#9;MARIA SOUZA"></textarea>
-        <button type="button" class="btn btn-outline-light btn-sm" onclick="pdImportarColado()">Usar texto colado</button>
-      </div>
-    </div>
     <div class="pd-tabela-bloco">
-      <div class="pd-tabela-topo"><h3><i class="fas fa-calendar-check"></i> Preventivas</h3><span>Do Excel do ERP — suba o arquivo acima ou adicione na mão.</span>
-      <button type="button" class="btn btn-outline-light btn-sm" onclick="pdAdicionarLinha('preventiva')"><i class="fas fa-plus"></i> Adicionar preventiva</button></div>
+      <div class="pd-tabela-topo"><h3><i class="fas fa-calendar-check"></i> Preventivas</h3><span>Excel do ERP (grupo Arquivo, no topo).</span>
+      <button type="button" class="btn btn-outline-light btn-sm" onclick="pdAdicionarLinha('preventiva')"><i class="fas fa-plus"></i> Adicionar</button></div>
       <div class="table-responsive pd-tabela-wrap"><table class="table table-hover align-middle pd-tabela">
         <thead><tr><th>Ordem</th><th>Atividade</th><th>HH</th><th>Técnico</th><th>Ações</th></tr></thead>
         <tbody id="pd-tabela-preventivas"></tbody>
@@ -2848,9 +2858,9 @@ print(&#x27;CONTEM: Dashboard gerencial com KPIs de manutenção, gráficos anal
       </table></div>
     </div>
     <div class="pd-tabela-bloco">
-      <div class="pd-tabela-topo"><h3><i class="fas fa-screwdriver-wrench"></i> Corretivas</h3><span>Da aba Anotações — cada anotação é uma corretiva; complete número da ordem, HH e técnico.</span>
+      <div class="pd-tabela-topo"><h3><i class="fas fa-screwdriver-wrench"></i> Corretivas</h3><span>Anotações do dia; complete ordem, HH e técnico.</span>
       <button type="button" class="btn btn-primary btn-sm" onclick="pdPuxarAnotacoes()"><i class="fas fa-note-sticky"></i> Puxar das Anotações</button>
-      <button type="button" class="btn btn-outline-light btn-sm" onclick="pdAdicionarLinha('corretiva')"><i class="fas fa-plus"></i> Adicionar corretiva</button></div>
+      <button type="button" class="btn btn-outline-light btn-sm" onclick="pdAdicionarLinha('corretiva')"><i class="fas fa-plus"></i> Adicionar</button></div>
       <div class="table-responsive pd-tabela-wrap"><table class="table table-hover align-middle pd-tabela">
         <thead><tr><th>Ordem</th><th>Atividade</th><th>HH</th><th>Técnico</th><th>Ações</th></tr></thead>
         <tbody id="pd-tabela-corretivas"></tbody>
@@ -2859,12 +2869,8 @@ print(&#x27;CONTEM: Dashboard gerencial com KPIs de manutenção, gráficos anal
     </div>
     <div class="pd-total-geral"><span>Total geral do dia (preventivas + corretivas)</span><strong><span id="pd-total-rodape">0</span> HH</strong></div>
     <datalist id="pd-tecnicos-lista"></datalist>
-    <div class="pd-acoes-tabela">
-      <button type="button" class="btn btn-outline-danger" onclick="pdLimparTabela()"><i class="fas fa-trash"></i> Limpar tabelas</button>
-      <small class="text-muted">O rascunho das duas tabelas fica salvo neste aparelho ao digitar; clique em <strong>Salvar programação</strong> para guardar o dia no histórico. Puxar das Anotações de novo não duplica: só traz anotação nova e preserva ordem/HH/técnico já preenchidos. Técnico: escolha da lista do cadastro ou digite texto livre.</small>
-    </div>
     <div class="pd-previa-bloco">
-      <div class="pd-previa-topo"><strong>Prévia do relatório</strong><span>É assim que as duas tabelas saem juntas no e-mail, no Excel e no PDF — neutras, sem marca do app.</span></div>
+      <div class="pd-previa-topo"><strong>Prévia do relatório</strong><span>Como sai no e-mail, Excel e PDF.</span></div>
       <div id="pd-previa" class="pd-previa" aria-label="Prévia neutra do relatório da programação do dia"></div>
     </div>
   </div>
@@ -3036,7 +3042,7 @@ print(&#x27;CONTEM: Dashboard gerencial com KPIs de manutenção, gráficos anal
 </main>
 </div>
 
-<script src="script.js?v=20261222i"></script>
-<script src="pwa.js?v=20261222i"></script>
+<script src="script.js?v=20261222j"></script>
+<script src="pwa.js?v=20261222j"></script>
 </body>
 </html>

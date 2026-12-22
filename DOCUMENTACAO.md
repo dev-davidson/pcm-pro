@@ -225,6 +225,10 @@ Atualizada em 20/12/2026, a pedido de Davidson: para não perder nem esquecer co
 - O fechamento semanal **nunca apaga sem baixar o Excel da semana e confirmar**; o arquivo é neutro (`programacao-manutencao-semana-AAAA-MM-DD.xlsx`, data da segunda-feira; PDF com o mesmo nome), sem marca inclusive nos metadados. Depois de fechar, aqueles dias voltam subindo de volta o Excel da semana baixado (restaura no histórico, nas datas certas) ou pelo backup completo feito antes; o PDF não restaura, é só para enviar/mostrar.
 - Tudo que é escrito aparece e salva em **MAIÚSCULAS**, como no resto do app; o HH total segue a regra de tempos (abaixo de 60 em minutos, de 60 em diante em horas:minutos) no card da tela.
 
+### Organização da tela
+
+- Todos os botões principais ficam numa **barra única no topo** da tela, agrupados por função: **Arquivo** (Subir Excel, Modelo e, recolhido, Colar colunas), **Dia** (data/Hoje, Salvar, Nova, Dias salvos e, discretos, excluir dia salvo e limpar tabelas), **Saída** (Copiar para e-mail, Excel, PDF) e **Semana** (Excel, PDF, Fechar semana). Nas tabelas ficam só os botões do contexto (**Adicionar** e **Puxar das Anotações**). Os textos da tela são curtos; a explicação completa fica nesta documentação.
+
 ### Cuidados
 
 - Este relatório são só as tabelas do dia para o e-mail: ele **não cria ordens** nem mexe na Programação Semanal. A rotina de preventivas continua no ERP da empresa e as corretivas nascem nas Anotações; aqui é apoio para montar e enviar a programação do dia.

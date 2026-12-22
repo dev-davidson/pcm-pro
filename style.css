@@ -2206,3 +2206,25 @@ textarea{text-transform:uppercase}
 .pd-previa{background:#ffffff;border-radius:12px;padding:18px;overflow-x:auto}
 .pd-previa-vazia{color:#64748b;font-family:Calibri,Arial,Helvetica,sans-serif;margin:0}
 @media(max-width:700px){.pd-semana-acoes{flex:1 1 100%}.pd-semana-acoes .btn{flex:1 1 100%}.pd-historico-bar .btn{flex:1 1 100%}.pd-historico-select{flex:1 1 100%}.pd-saida-acoes{justify-content:stretch}.pd-saida-acoes .btn{flex:1 1 100%}.pd-saida-dica{text-align:left}.pd-previa{padding:10px}}
+
+/* Piloto de organização visual — Programação do Dia (22/12/2026): barra única de ações no topo */
+.pd-header{margin-bottom:12px}
+.pd-header p{margin-bottom:0}
+.pd-toolbar{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;gap:10px;align-items:stretch;background:#05070d;border:1px solid #263449;border-radius:14px;padding:10px;margin-bottom:14px;box-shadow:0 10px 24px rgba(0,0,0,.45)}
+.pd-grupo{display:flex;flex-direction:column;gap:6px;background:#0b1220;border:1px solid #1e293b;border-radius:12px;padding:8px 10px}
+.pd-grupo-titulo{color:#7dd3fc;font-size:.72rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase}
+.pd-grupo-botoes{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.pd-grupo-dia{flex:1 1 420px}
+.pd-grupo-semana{flex:1 1 340px}
+.pd-toolbar .pd-historico-select{min-width:min(230px,100%);flex:0 1 250px}
+.pd-toolbar .pd-data-linha input{max-width:160px}
+.pd-btn-discreto{opacity:.75}
+.pd-btn-discreto:hover{opacity:1}
+.pd-toolbar .pd-status-historico{flex-basis:auto}
+.pd-toolbar .pd-semana-info{display:block;color:#94a3b8}
+.pd-toolbar .pd-semana-info strong{color:#e2e8f0}
+.pd-colar-details{flex:1 1 100%;background:#0b1220;border:1px dashed #334155;border-radius:12px;padding:8px 10px}
+.pd-colar-details summary{color:#cbd5e1;font-weight:700;cursor:pointer}
+.pd-colar-rotulo{display:block;color:#94a3b8;margin:8px 0 6px}
+.pd-colar-details textarea{background:#05070d;color:#f8fafc;border-color:#334155;margin-bottom:8px;text-transform:uppercase}
+@media(max-width:700px){.pd-toolbar{position:static}.pd-grupo{flex:1 1 100%}.pd-grupo-botoes .btn{flex:1 1 auto}.pd-toolbar .pd-historico-select{flex:1 1 100%}}
