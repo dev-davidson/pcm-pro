@@ -5971,8 +5971,149 @@ function pdExtrairLinhasMatriz(matriz){
       &&!pdEhCabecalhoOrdem(l.ordem)
       &&!(pdEhCabecalhoOrdem(l.ordem)&&pdEhCabecalhoAtividade(l.atividade)));
 }
-function pdExtrairLinhasColadas(texto){
-  const matriz=String(texto||'').split(/\r?\n/).map(linha=>{
+// ---- Reimportar o Excel da semana baixado no fechamento ----
+// Se o coordenador pedir a semana passada, o Excel baixado volta pelo
+// mesmo botão de subir: ele tem coluna Data (Data | Ordem | Atividade |
+// HH | Técnico, com título/resumo no topo e subtotal/total no meio), e
+// cada dia é restaurado no histórico na data certa. O PDF da semana
+// NÃO volta — ele é só para enviar/mostrar; quem guarda a semana para
+// restaurar é o Excel. Arquivo de um dia só (sem coluna Data) continua
+// entrando na tabela aberta, como sempre.
+function pdEhCabecalhoData(v){
+  const c=pdNormCabecalho(v);
+  return ['data','dia','data programacao','data da programacao','data programada',
+    'dia programacao','dia da programacao','dia programado'].includes(c)
+    ||/^data\b/.test(c)&&!/\b(ordem|atividade|hh|horas?|tecnico|responsavel|executante)\b/.test(c);
+}
+function pdParseDataCelula(v){
+  if(v instanceof Date&&!Number.isNaN(v.getTime()))return dataLocalISO(v);
+  if(typeof v==='number'&&Number.isFinite(v)&&v>20000&&v<80000){
+    // Data do Excel como número de série (dias desde 30/12/1899).
+    const d=new Date(Date.UTC(1899,11,30)+Math.floor(v)*86400000);
+    const iso=`${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,'0')}-${String(d.getUTCDate()).padStart(2,'0')}`;
+    return pdDataValidaISO(iso)?iso:'';
+  }
+  const texto=String(v??'').trim();
+  if(!texto)return '';
+  let m=texto.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if(m){
+    const iso=`${m[1]}-${String(+m[2]).padStart(2,'0')}-${String(+m[3]).padStart(2,'0')}`;
+    return pdDataValidaISO(iso)?iso:'';
+  }
+  // "SEGUNDA 22/12/2026", "22/12/2026", "22-12-26" etc.
+  m=texto.match(/(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})/);
+  if(m){
+    const ano=+m[3]<100?2000+ +m[3]:+m[3];
+    const iso=`${ano}-${String(+m[2]).padStart(2,'0')}-${String(+m[1]).padStart(2,'0')}`;
+    return pdDataValidaISO(iso)?iso:'';
+  }
+  m=texto.match(/\b(\d{2})(\d{2})(\d{4})\b/);
+  if(m){
+    const iso=`${m[3]}-${m[2]}-${m[1]}`;
+    return pdDataValidaISO(iso)?iso:'';
+  }
+  return '';
+}
+function pdExtrairSemanaMatriz(matriz){
+  const linhas=(Array.isArray(matriz)?matriz:[])
+    .map(l=>Array.isArray(l)?l:[l])
+    .filter(l=>l.some(c=>String(c??'').trim()!==''));
+  if(!linhas.length)return null;
+  let colData=-1,colOrdem=-1,colAtividade=-1,colHH=-1,colTecnico=-1,inicio=0;
+  for(let i=0;i<Math.min(linhas.length,15);i++){
+    const cd=linhas[i].findIndex(c=>pdEhCabecalhoData(c));
+    if(cd<0)continue;
+    const co=linhas[i].findIndex((c,j)=>j!==cd&&pdEhCabecalhoOrdem(c));
+    const ca=linhas[i].findIndex((c,j)=>j!==cd&&j!==co&&pdEhCabecalhoAtividade(c));
+    if(co<0||ca<0)continue;
+    colData=cd;colOrdem=co;colAtividade=ca;inicio=i+1;
+    colHH=linhas[i].findIndex((c,j)=>j!==cd&&j!==co&&j!==ca&&pdEhCabecalhoHH(c));
+    colTecnico=linhas[i].findIndex((c,j)=>j!==cd&&j!==co&&j!==ca&&j!==colHH&&pdEhCabecalhoTecnico(c));
+    break;
+  }
+  if(colData<0)return null;
+  const porData=new Map();
+  let ultimaData='';
+  linhas.slice(inicio).forEach(l=>{
+    const brutoData=l[colData];
+    const ordem=pdCelulaTexto(l[colOrdem]);
+    const atividade=pdCelulaTexto(l[colAtividade]);
+    const rotuloData=pdNormCabecalho(brutoData);
+    const rotuloOrdem=pdNormCabecalho(ordem);
+    // Título/resumo já ficaram acima do cabeçalho; subtotal e total da
+    // semana são só conferência — não viram linha de programação.
+    if(/^subtotal\b/.test(rotuloData)||/^total\b/.test(rotuloData)
+      ||/^subtotal\b/.test(rotuloOrdem)||/^total\b/.test(rotuloOrdem))return;
+    if(!ordem&&!atividade)return;
+    if(pdEhCabecalhoOrdem(ordem)&&pdEhCabecalhoAtividade(atividade))return;
+    let data=pdParseDataCelula(brutoData);
+    if(!data){
+      // Célula de data mesclada/em branco nas linhas seguintes do mesmo
+      // dia: vale a última data lida. Data escrita e inválida, não.
+      if(String(brutoData??'').trim()!=='')return;
+      data=ultimaData;
+      if(!data)return;
+    }
+    ultimaData=data;
+    if(!porData.has(data))porData.set(data,[]);
+    porData.get(data).push({ordem,atividade,
+      hh:colHH>=0?pdCelulaHH(l[colHH]):'',
+      tecnico:colTecnico>=0?pdCelulaTexto(l[colTecnico]):''});
+  });
+  const dias=[...porData.entries()]
+    .sort((a,b)=>a[0].localeCompare(b[0]))
+    .map(([data,linhasDia])=>({data,linhas:linhasDia}));
+  if(!dias.length)return null;
+  return {dias,totalLinhas:dias.reduce((t,d)=>t+d.linhas.length,0)};
+}
+function pdAplicarImportacaoSemana(semana,origem){
+  if(!semana||!Array.isArray(semana.dias)||!semana.dias.length)return false;
+  // Alteração pendente do dia aberto é gravada antes, como ao trocar de
+  // dia: restaurar a semana não joga fora o que foi digitado.
+  if(!pdProtegerAlteracoesAntesDeTrocar())return false;
+  const historico=pdHistoricoAtual();
+  const novos=[],conflitos=[],iguais=[];
+  semana.dias.forEach(d=>{
+    const existente=historico.dias[d.data];
+    if(!existente)novos.push(d);
+    else if(JSON.stringify(pdLinhasComparaveis(existente.linhas))
+      ===JSON.stringify(pdLinhasComparaveis(d.linhas)))iguais.push(d);
+    else conflitos.push(d);
+  });
+  let substituir=false;
+  if(conflitos.length){
+    const lista=conflitos.map(d=>`${pdDataBR(d.data)} (${d.linhas.length} linha(s) no arquivo)`).join('\n');
+    substituir=confirm(`Este arquivo é uma semana já baixada, com ${semana.dias.length} dia(s) e ${semana.totalLinhas} linha(s).\n\nEstes dia(s) já existem no histórico com conteúdo diferente:\n\n${lista}\n\nOK = substituir esses dia(s) pelo conteúdo do arquivo.\nCancelar = importar só os dias que faltam e manter os já salvos como estão.\n\nDias de outras datas não são mexidos.`);
+  }
+  const paraGravar=semana.dias.filter(d=>novos.includes(d)||(substituir&&conflitos.includes(d)));
+  if(paraGravar.length){
+    const copiaAnterior=JSON.parse(JSON.stringify(historico));
+    const agora=new Date().toISOString();
+    paraGravar.forEach(d=>{
+      historico.dias[d.data]={data:d.data,
+        linhas:d.linhas.map(l=>pdNovaLinha(l.ordem,l.atividade,l.hh,l.tecnico)),
+        atualizadaEm:agora,salvaEm:agora};
+    });
+    if(!pdSalvarHistoricoLocal()){
+      pdHistorico=copiaAnterior;
+      pdUsuarioHistorico=usuarioAtual;
+      alert('Não consegui restaurar a semana neste aparelho. Confira o espaço do navegador e tente de novo — nada foi alterado no histórico.');
+      renderizarProgramacaoDia();
+      return false;
+    }
+  }
+  // Abre o primeiro dia do arquivo para conferir na hora; o resto fica
+  // na lista de Dias salvos, nas datas certas.
+  pdCarregarData(semana.dias[0].data);
+  const atualizados=substituir?conflitos.length:0;
+  const mantidos=iguais.length+(substituir?0:conflitos.length);
+  alert(paraGravar.length
+    ?`Semana restaurada de ${origem}: ${paraGravar.length} dia(s) gravado(s) no histórico (${novos.length} novo(s)${atualizados?` e ${atualizados} atualizado(s)`:''}), ${semana.totalLinhas} linha(s) no arquivo${mantidos?`; ${mantidos} dia(s) já salvo(s) mantido(s) como estava(m)`:''}. Dias de outras datas não foram mexidos. Abri ${pdDataBR(semana.dias[0].data)}; os outros dias estão na lista Dias salvos.`
+    :`Nenhum dia novo para restaurar de ${origem}: os ${semana.dias.length} dia(s) do arquivo já estavam no histórico e foram mantidos como estavam. Abri ${pdDataBR(semana.dias[0].data)} para conferir.`);
+  return true;
+}
+function pdMatrizColada(texto){
+  return String(texto||'').split(/\r?\n/).map(linha=>{
     const limpa=linha.trim();
     if(!limpa)return [];
     if(/[\t;|]/.test(limpa))return limpa.split(/\t|;|\|/).map(c=>c.trim());
@@ -5980,7 +6121,9 @@ function pdExtrairLinhasColadas(texto){
     const m=limpa.match(/^(\S+)\s*[-–—:]\s*(.+)$/);
     return m?[m[1],m[2]]:[limpa];
   }).filter(l=>l.length);
-  return pdExtrairLinhasMatriz(matriz);
+}
+function pdExtrairLinhasColadas(texto){
+  return pdExtrairLinhasMatriz(pdMatrizColada(texto));
 }
 function pdAplicarImportacao(novas,origem){
   if(!novas.length){
@@ -6019,7 +6162,14 @@ function pdImportarArquivo(event){
   if(nome.endsWith('.csv')){
     const reader=new FileReader();
     reader.onload=()=>{
-      try{pdAplicarImportacao(pdExtrairLinhasMatriz(impParseCSV(reader.result)),'CSV');}
+      try{
+        const matriz=impParseCSV(reader.result);
+        // Com coluna Data é a semana baixada: restaura os dias no
+        // histórico. Sem Data, é o arquivo de um dia só, como sempre.
+        const semana=pdExtrairSemanaMatriz(matriz);
+        if(semana)pdAplicarImportacaoSemana(semana,'CSV');
+        else pdAplicarImportacao(pdExtrairLinhasMatriz(matriz),'CSV');
+      }
       catch(e){alert('Não consegui ler o CSV: '+e.message);}
     };
     reader.readAsText(file,'UTF-8');
@@ -6034,13 +6184,19 @@ function pdImportarArquivo(event){
     reader.onload=()=>{
       try{
         const wb=XLSX.read(new Uint8Array(reader.result),{type:'array',cellDates:true});
-        let melhor=[];
+        let melhor=[],melhorSemana=null;
         wb.SheetNames.forEach(nomeAba=>{
           const matriz=XLSX.utils.sheet_to_json(wb.Sheets[nomeAba],{header:1,defval:'',raw:true});
+          // Com coluna Data é o Excel da semana baixado no fechamento:
+          // restaura cada dia no histórico, na data certa. Sem Data, é
+          // o arquivo de um dia só e entra na tabela aberta, como sempre.
+          const semana=pdExtrairSemanaMatriz(matriz);
+          if(semana&&(!melhorSemana||semana.totalLinhas>melhorSemana.totalLinhas))melhorSemana=semana;
           const extraidas=pdExtrairLinhasMatriz(matriz);
           if(extraidas.length>melhor.length)melhor=extraidas;
         });
-        pdAplicarImportacao(melhor,'Excel');
+        if(melhorSemana)pdAplicarImportacaoSemana(melhorSemana,'Excel');
+        else pdAplicarImportacao(melhor,'Excel');
       }catch(e){alert('Não consegui ler a planilha: '+e.message);}
     };
     reader.readAsArrayBuffer(file);
@@ -6050,8 +6206,12 @@ function pdImportarArquivo(event){
 }
 function pdImportarColado(){
   const area=document.getElementById('pd-colar');
-  const linhas=pdExtrairLinhasColadas(area?area.value:'');
-  if(pdAplicarImportacao(linhas,'texto colado')&&area)area.value='';
+  const matriz=pdMatrizColada(area?area.value:'');
+  const semana=pdExtrairSemanaMatriz(matriz);
+  const ok=semana
+    ?pdAplicarImportacaoSemana(semana,'texto colado')
+    :pdAplicarImportacao(pdExtrairLinhasMatriz(matriz),'texto colado');
+  if(ok&&area)area.value='';
 }
 // ---- Saída NEUTRA para e-mail (sem marca do app) ----
 function pdDadosSaida(){
