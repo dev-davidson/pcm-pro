@@ -598,14 +598,14 @@ function atualizarDataHora() {
 const agora = new Date();
 const diasSemana = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
 const diaSemana = diasSemana[agora.getDay()];
-const dataFormatada = `${diaSemana}, ${agora.toLocaleDateString('pt-BR')}`;
+const dataFormatada = agora.toLocaleDateString('pt-BR');
 const horaFormatada = agora.toLocaleTimeString('pt-BR');
 
 const dataElement = document.getElementById('data-atual');
 const horaElement = document.getElementById('hora-atual');
 
-if (dataElement) dataElement.innerHTML = `<i class="fas fa-calendar-day"></i> ${dataFormatada}`;
-if (horaElement) horaElement.innerHTML = `<i class="fas fa-clock"></i> ${horaFormatada}`;
+if (dataElement) dataElement.innerHTML = `<i class="fas fa-calendar-day"></i><strong>${diaSemana}</strong><span class="anotacoes-agora-data">${dataFormatada}</span>`;
+if (horaElement) horaElement.textContent = horaFormatada;
 }
 
 function atualizarHeaderDataHora() {
@@ -1063,6 +1063,11 @@ window.addEventListener('load',()=>agendarAjusteTopbar());
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>agendarAjusteTopbar());
 
 function alternarPagina(pageId) {
+// Busca global do topo não aparece no Dashboard, em Indicadores, Equipamentos, Planos, Ordens de Manutenção, Programação Semanal, Programação do Dia, Técnicos, Sobressalentes, Itens do sistema, Análises PCM, Mapa 52 Semanas, Anotações, Histórico, Configurações e Importação, Documentação nem Agenda PCM, Códigos Python nem Dashboard Executivo
+// (pedido de Davidson, 22/12/2026); nas outras telas continua igual:
+// Enter filtra o Histórico.
+const buscaWrap=document.getElementById('busca-global-wrap');
+if(buscaWrap)buscaWrap.hidden=(pageId==='dashboard'||pageId==='metricas'||pageId==='equipamentos'||pageId==='planos'||pageId==='ordens'||pageId==='programacao'||pageId==='programacao-dia'||pageId==='tecnicos'||pageId==='sobressalentes'||pageId==='itens-sistema'||pageId==='analises'||pageId==='mapa52'||pageId==='anotacoes'||pageId==='historico'||pageId==='config'||pageId==='documentacao'||pageId==='agenda'||pageId==='codigos'||pageId==='dashboard-executivo');
 document.querySelectorAll('.page').forEach(page => page.classList.remove('active'));
 document.getElementById(`page-${pageId}`).classList.add('active');
 
@@ -1272,12 +1277,10 @@ function atualizarDashboardOrdens(){
   <div class="dash-ordens-paineis">
     <div class="dash-ordens-painel">
       <h4>Preventiva × Corretiva (${escapeHtml(c.rotuloPeriodoCurto)})</h4>
-      <p class="dash-ordens-sub">Ordens do período pela data prevista: ${c.tiposMes.total}</p>
       ${barras}
     </div>
     <div class="dash-ordens-painel">
       <h4>Equipamentos que mais quebram</h4>
-      <p class="dash-ordens-sub">Por corretivas do período</p>
       <ul class="dash-ordens-top">${top}</ul>
     </div>
   </div>`;
@@ -5822,7 +5825,7 @@ function pdAtualizarStatusHistorico(){
   if(!pdLinhasPreenchidas().length){
     status.textContent=salvo
       ?`Dia ${pdDataBR(estado.data)} salvo no histórico; tabela aberta vazia (rascunho).`
-      :'Tabelas vazias: suba o Excel, puxe das Anotações ou adicione linhas.';
+      :'';
   }else if(pdEstadoIgualAoSalvo()){
     status.textContent=`✓ Programação de ${pdDataBR(estado.data)} salva no histórico.`;
   }else if(salvo){
@@ -6008,17 +6011,9 @@ function pdDadosSemana(){
     titulo:`Programação de Manutenção - Semana de ${pdDataBR(semana.segunda)} a ${pdDataBR(semana.domingo)}`};
 }
 function pdAtualizarSemana(){
-  const titulo=document.getElementById('pd-semana-titulo');
-  if(!titulo)return;
+  // Bloco visual da semana removido da tela (22/12/2026); aqui só
+  // habilita/desabilita os botões da semana conforme há dia salvo.
   const dados=pdDadosSemana();
-  titulo.textContent=`Semana de ${pdDataBR(dados.segunda)} a ${pdDataBR(dados.domingo)}`;
-  const resumo=document.getElementById('pd-semana-resumo');
-  if(resumo)resumo.textContent=dados.dias.length
-    ?`${dados.dias.length} dia(s) salvo(s) · ${dados.totalPreventivas} prev. · ${dados.totalCorretivas} corr. · ${dados.totalTexto} HH`
-    :'Nenhum dia salvo nesta semana.';
-  const chips=document.getElementById('pd-semana-dias');
-  if(chips)chips.innerHTML=dados.dias.map(d=>
-    `<span class="pd-semana-dia${d.data===dados.diaAberto?' pd-semana-dia-aberto':''}">${escapeHtml(d.diaSemana)}${d.emergencial?' (EMERGENCIAL)':''} ${escapeHtml(d.dataBR.slice(0,5))} · ${d.secoes[0].linhas.length} prev. · ${d.secoes[1].linhas.length} corr. · ${escapeHtml(d.totalTexto)} HH</span>`).join('');
   const semDias=!dados.dias.length&&!pdLinhasPreenchidas().length;
   ['pd-semana-excel','pd-semana-pdf','pd-semana-fechar'].forEach(id=>{
     const btn=document.getElementById(id);
@@ -6718,7 +6713,9 @@ function pdValidarSaida(){
     `Ainda há ${semHH} linha(s) sem HH e ${semTecnico} linha(s) sem técnico (preventivas + corretivas).\n\nGerar o relatório com as duas tabelas mesmo assim?`))return null;
   return dados;
 }
-function pdTabelaEmailHTML(dados){
+function pdTabelaEmailHTML(dados,escuro){
+  // escuro=true só na prévia da tela (fundo preto, pedido 22/12/2026);
+  // a saída copiada/baixada usa o padrão claro neutro, sem mudança.
   // Visual profissional e neutro, como uma planilha bem montada, com as
   // DUAS tabelas juntas: Preventivas e Corretivas, subtotal de cada e
   // total geral. Tabela ÚNICA (sem tabela dentro de tabela): clientes
@@ -6726,14 +6723,23 @@ function pdTabelaEmailHTML(dados){
   // corrido. Todo o estilo vai inline em cada célula + atributos
   // antigos (border, bgcolor, width, align). Sem marca do app.
   const fonte="font-family:Calibri,Arial,Helvetica,sans-serif;";
-  const cel=`border:1px solid #c9d2de;padding:7px 10px;${fonte}font-size:13px;color:#1f2937;vertical-align:top;`;
-  const cab=`border:1px solid #1e3a5f;padding:8px 10px;${fonte}font-size:13px;font-weight:bold;color:#ffffff;background-color:#1e3a5f;text-align:left;`;
-  const tituloCel=`${fonte}background-color:#1e3a5f;color:#ffffff;padding:12px 14px;border:1px solid #1e3a5f;`;
-  const secaoCel=`${fonte}background-color:#dbe5f1;color:#1e3a5f;padding:8px 10px;border:1px solid #c9d2de;font-size:13px;font-weight:bold;letter-spacing:.04em;`;
-  const subCel=`${cel}background-color:#eef2f7;font-weight:bold;`;
-  const totalCel=`${cel}background-color:#dbe5f1;font-weight:bold;`;
+  const borda=escuro?'#334155':'#c9d2de';
+  const texto=escuro?'#e2e8f0':'#1f2937';
+  const azul='#1e3a5f';
+  const secaoFundo=escuro?'#1e293b':'#dbe5f1';
+  const secaoTexto=escuro?'#dbeafe':'#1e3a5f';
+  const subFundo=escuro?'#111827':'#eef2f7';
+  const zebra=escuro?['#0b1220','#111827']:['#ffffff','#eef2f7'];
+  const vazioTexto=escuro?'#94a3b8':'#64748b';
+  const resumoTexto=escuro?'#c7d5e8':'#c7d5e8';
+  const cel=`border:1px solid ${borda};padding:7px 10px;${fonte}font-size:13px;color:${texto};vertical-align:top;`;
+  const cab=`border:1px solid ${azul};padding:8px 10px;${fonte}font-size:13px;font-weight:bold;color:#ffffff;background-color:${azul};text-align:left;`;
+  const tituloCel=`${fonte}background-color:${azul};color:#ffffff;padding:12px 14px;border:1px solid ${azul};`;
+  const secaoCel=`${fonte}background-color:${secaoFundo};color:${secaoTexto};padding:8px 10px;border:1px solid ${borda};font-size:13px;font-weight:bold;letter-spacing:.04em;`;
+  const subCel=`${cel}background-color:${subFundo};font-weight:bold;`;
+  const totalCel=`${cel}background-color:${secaoFundo};font-weight:bold;`;
   const linhaHTML=(l,i)=>{
-    const fundo=i%2?'#eef2f7':'#ffffff';
+    const fundo=zebra[i%2];
     return `<tr>`
       +`<td bgcolor="${fundo}" style="${cel}background-color:${fundo};font-weight:bold;white-space:nowrap;">${escapeHtml(l.ordem)}</td>`
       +`<td bgcolor="${fundo}" style="${cel}background-color:${fundo};">${escapeHtml(l.atividade)}</td>`
@@ -6743,25 +6749,25 @@ function pdTabelaEmailHTML(dados){
   const secaoHTML=secao=>{
     const corpo=secao.linhas.length
       ?secao.linhas.map(linhaHTML).join('')
-      :`<tr><td colspan="4" bgcolor="#ffffff" style="${cel}background-color:#ffffff;color:#64748b;">Nenhuma ${secao.tipo} programada.</td></tr>`;
-    return `<tr><td colspan="4" bgcolor="#dbe5f1" style="${secaoCel}">${escapeHtml(secao.titulo.toUpperCase())}</td></tr>`
-      +`<tr><th bgcolor="#1e3a5f" width="16%" style="${cab}">Ordem</th><th bgcolor="#1e3a5f" style="${cab}">Atividade</th><th bgcolor="#1e3a5f" width="10%" align="right" style="${cab}text-align:right;">HH</th><th bgcolor="#1e3a5f" width="26%" style="${cab}">Técnico</th></tr>`
+      :`<tr><td colspan="4" bgcolor="${zebra[0]}" style="${cel}background-color:${zebra[0]};color:${vazioTexto};">Nenhuma ${secao.tipo} programada.</td></tr>`;
+    return `<tr><td colspan="4" bgcolor="${secaoFundo}" style="${secaoCel}">${escapeHtml(secao.titulo.toUpperCase())}</td></tr>`
+      +`<tr><th bgcolor="${azul}" width="16%" style="${cab}">Ordem</th><th bgcolor="${azul}" style="${cab}">Atividade</th><th bgcolor="${azul}" width="10%" align="right" style="${cab}text-align:right;">HH</th><th bgcolor="${azul}" width="26%" style="${cab}">Técnico</th></tr>`
       +corpo
-      +`<tr><td colspan="2" bgcolor="#eef2f7" style="${subCel}">Subtotal ${escapeHtml(secao.titulo)}</td>`
-      +`<td bgcolor="#eef2f7" align="right" style="${subCel}text-align:right;">${escapeHtml(secao.subtotalTexto)}</td>`
-      +`<td bgcolor="#eef2f7" style="${subCel}"></td></tr>`;
+      +`<tr><td colspan="2" bgcolor="${subFundo}" style="${subCel}">Subtotal ${escapeHtml(secao.titulo)}</td>`
+      +`<td bgcolor="${subFundo}" align="right" style="${subCel}text-align:right;">${escapeHtml(secao.subtotalTexto)}</td>`
+      +`<td bgcolor="${subFundo}" style="${subCel}"></td></tr>`;
   };
   const [prev,corr]=dados.secoes;
   const resumo=`${prev.linhas.length} preventiva(s) &nbsp;·&nbsp; ${corr.linhas.length} corretiva(s) &nbsp;·&nbsp; HH total: ${escapeHtml(dados.totalTexto)}`;
-  return `<table border="1" cellpadding="0" cellspacing="0" width="100%" style="border-collapse:collapse;border:1px solid #c9d2de;width:100%;max-width:920px;${fonte}">`
+  return `<table border="1" cellpadding="0" cellspacing="0" width="100%" style="border-collapse:collapse;border:1px solid ${borda};width:100%;max-width:920px;${fonte}">`
     +`<colgroup><col style="width:16%"><col><col style="width:10%"><col style="width:26%"></colgroup>`
     +`<tbody>`
-    +`<tr><td colspan="4" bgcolor="#1e3a5f" style="${tituloCel}font-size:17px;font-weight:bold;">${escapeHtml(dados.titulo)}</td></tr>`
-    +`<tr><td colspan="4" bgcolor="#1e3a5f" style="${tituloCel}border-top:none;padding-top:0;font-size:12px;color:#c7d5e8;">${resumo}</td></tr>`
+    +`<tr><td colspan="4" bgcolor="${azul}" style="${tituloCel}font-size:17px;font-weight:bold;">${escapeHtml(dados.titulo)}</td></tr>`
+    +`<tr><td colspan="4" bgcolor="${azul}" style="${tituloCel}border-top:none;padding-top:0;font-size:12px;color:${resumoTexto};">${resumo}</td></tr>`
     +dados.secoes.map(secaoHTML).join('')
-    +`<tr><td colspan="2" bgcolor="#dbe5f1" style="${totalCel}">Total geral</td>`
-    +`<td bgcolor="#dbe5f1" align="right" style="${totalCel}text-align:right;">${escapeHtml(dados.totalTexto)}</td>`
-    +`<td bgcolor="#dbe5f1" style="${totalCel}"></td></tr>`
+    +`<tr><td colspan="2" bgcolor="${secaoFundo}" style="${totalCel}">Total geral</td>`
+    +`<td bgcolor="${secaoFundo}" align="right" style="${totalCel}text-align:right;">${escapeHtml(dados.totalTexto)}</td>`
+    +`<td bgcolor="${secaoFundo}" style="${totalCel}"></td></tr>`
     +`</tbody></table>`;
 }
 function pdAtualizarPrevia(){
@@ -6769,7 +6775,7 @@ function pdAtualizarPrevia(){
   if(!previa)return;
   const dados=pdDadosSaida();
   previa.innerHTML=dados.linhas.length
-    ?pdTabelaEmailHTML(dados)
+    ?pdTabelaEmailHTML(dados,true)
     :'<p class="pd-previa-vazia">Importe o Excel das preventivas e puxe as corretivas das Anotações para ver a prévia do relatório com as duas tabelas.</p>';
 }
 function pdTabelaEmailTexto(dados){
@@ -6793,12 +6799,13 @@ function pdCopiarSelecionandoPrevia(dados){
   // navegadores Android e caía no texto puro (um campo em frente ao
   // outro ao colar). Retorna true só se o navegador confirmou a cópia.
   const previa=document.getElementById('pd-previa');
-  const tabela=previa?previa.querySelector('table'):null;
-  if(!tabela||typeof document.execCommand!=='function')return false;
-  // Garante que a prévia está com os dados atuais antes de selecionar.
-  if(typeof pdAtualizarPrevia==='function')pdAtualizarPrevia();
+  if(!previa||typeof document.execCommand!=='function')return false;
+  // A prévia na tela é escura (fundo preto); para copiar, troca pela
+  // tabela clara neutra de sempre e restaura a escura no fim — o que
+  // cola no e-mail não muda.
+  previa.innerHTML=pdTabelaEmailHTML(dados);
   const tabelaAtual=previa.querySelector('table');
-  if(!tabelaAtual)return false;
+  if(!tabelaAtual){ if(typeof pdAtualizarPrevia==='function')pdAtualizarPrevia(); return false; }
   const selecao=window.getSelection();
   if(!selecao)return false;
   const faixasAnteriores=[];
@@ -6815,6 +6822,7 @@ function pdCopiarSelecionandoPrevia(dados){
   }finally{
     selecao.removeAllRanges();
     faixasAnteriores.forEach(f=>{try{selecao.addRange(f);}catch(e){}});
+    if(typeof pdAtualizarPrevia==='function')pdAtualizarPrevia();
     if((window.scrollX||0)!==rolagem.x||(window.scrollY||0)!==rolagem.y)
       window.scrollTo(rolagem.x,rolagem.y);
   }
@@ -7628,15 +7636,90 @@ function preencherIndicadoresColados(){
 
 // ==================== DOCUMENTAÇÃO (BUSCA) ====================
 function filtrarDocumentacao(termo){
+  // Busca por palavra-chave no texto inteiro de cada seção (título e
+  // conteúdo), sem acento e sem diferenciar maiúsculas: ex. "backlog"
+  // mostra só as seções que falam de backlog, com o termo destacado.
+  // Limpar a busca desfaz o destaque e volta a mostrar tudo.
   const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
   const busca=norm(termo).trim();
+  const pagina=document.getElementById('page-documentacao');
+  if(!pagina)return;
+  // Desfaz destaques anteriores antes de filtrar de novo.
+  pagina.querySelectorAll('mark.doc-destaque').forEach(m=>{
+    m.replaceWith(document.createTextNode(m.textContent));
+  });
+  pagina.normalize();
   let visiveis=0;
-  document.querySelectorAll('#page-documentacao .doc-tela').forEach(sec=>{
+  const idsVisiveis=new Set();
+  pagina.querySelectorAll('.doc-tela').forEach(sec=>{
     const mostrar=!busca||norm(sec.textContent).includes(busca);
     sec.style.display=mostrar?'':'none';
-    if(mostrar)visiveis++;
+    if(mostrar){visiveis++;idsVisiveis.add(sec.id);}
+    if(mostrar&&busca)destacarTermoDocumentacao(sec,busca,norm);
+  });
+  // Índice acompanha: chip só aparece se a seção dele está visível.
+  pagina.querySelectorAll('.doc-chip').forEach(chip=>{
+    const id=(chip.getAttribute('href')||'').slice(1);
+    chip.style.display=(!busca||idsVisiveis.has(id))?'':'none';
   });
   const vazio=document.getElementById('doc-sem-resultado');
+  if(vazio)vazio.style.display=visiveis?'none':'block';
+}
+
+function destacarTermoDocumentacao(raiz,busca,norm){
+  const walker=document.createTreeWalker(raiz,NodeFilter.SHOW_TEXT);
+  const nos=[];
+  while(walker.nextNode())nos.push(walker.currentNode);
+  nos.forEach(no=>{
+    const original=no.nodeValue;
+    if(!original||!norm(original).includes(busca))return;
+    // Mapa índice normalizado -> índice no texto original (acentos somem
+    // na normalização, então os índices não batem direto).
+    let normTexto='';const mapa=[];
+    for(let i=0;i<original.length;i++){
+      const n=norm(original[i]);
+      for(const ch of n){normTexto+=ch;mapa.push(i);}
+    }
+    mapa.push(original.length);
+    const trechos=[];let pos=0,ini;
+    while((ini=normTexto.indexOf(busca,pos))!==-1){
+      trechos.push([mapa[ini],mapa[ini+busca.length]]);
+      pos=ini+busca.length;
+    }
+    if(!trechos.length)return;
+    const frag=document.createDocumentFragment();
+    let cursor=0;
+    trechos.forEach(([a,b])=>{
+      if(a>cursor)frag.appendChild(document.createTextNode(original.slice(cursor,a)));
+      const mark=document.createElement('mark');
+      mark.className='doc-destaque';
+      mark.textContent=original.slice(a,b);
+      frag.appendChild(mark);
+      cursor=b;
+    });
+    if(cursor<original.length)frag.appendChild(document.createTextNode(original.slice(cursor)));
+    no.replaceWith(frag);
+  });
+}
+
+function filtrarCodigosPython(termo){
+  // Mesma busca por palavra-chave da Documentação: título, descrição,
+  // código e resultado de cada código, sem acento/caixa, com destaque.
+  const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  const busca=norm(termo).trim();
+  const pagina=document.getElementById('page-codigos');
+  if(!pagina)return;
+  pagina.querySelectorAll('mark.doc-destaque').forEach(m=>{
+    m.replaceWith(document.createTextNode(m.textContent));
+  });
+  pagina.normalize();
+  let visiveis=0;
+  pagina.querySelectorAll('.agenda-dia').forEach(card=>{
+    const mostrar=!busca||norm(card.textContent).includes(busca);
+    card.style.display=mostrar?'':'none';
+    if(mostrar){visiveis++;if(busca)destacarTermoDocumentacao(card,busca,norm);}
+  });
+  const vazio=document.getElementById('codigos-sem-resultado');
   if(vazio)vazio.style.display=visiveis?'none':'block';
 }
 

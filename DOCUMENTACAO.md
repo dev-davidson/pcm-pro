@@ -69,11 +69,11 @@ Atualizada em 22/12/2026, a pedido de Davidson: para não perder nem esquecer co
 1. Entre no app: o Dashboard é a primeira tela.
 2. O alerta de ordens vencidas fica fixo no topo da página Ordens de Manutenção (não no Dashboard); o contador vermelho no menu mostra quantas são.
 3. Confira os cards MTBF, MTTR, Disponibilidade e Confiabilidade.
-4. Logo abaixo, o **Dashboard calculado pelas ordens** mostra sozinho, sem digitar indicador, só do **período selecionado no topo**: **backlog do período** (ordens abertas e HH prevista total, com quebra Mecânica/Elétrica), **HH prevista × realizada do período** (concluídas no período), **aderência da semana**, **idade média das abertas do período**, **preventiva × corretiva do período** (quantidade e %, pela data prevista) e **equipamentos que mais quebram** (top por corretivas do período). Atualiza ao lançar ou concluir ordem e ao trocar o período.
+4. Logo abaixo, os **cards calculados pelas ordens** mostram sozinhos, sem digitar indicador, só do **período selecionado no topo**: **backlog do período** (ordens abertas e HH prevista total, com quebra Mecânica/Elétrica), **HH prevista × realizada do período** (concluídas no período), **aderência da semana**, **idade média das abertas do período**, **preventiva × corretiva do período** (quantidade e %, pela data prevista) e **equipamentos que mais quebram** (top por corretivas do período). Atualiza ao lançar ou concluir ordem e ao trocar o período.
 5. Para fechar o período, confira o mês selecionado no topo do app e clique em **Relatório do período (PDF)**: sai um PDF A4 só do período selecionado (um mês, vários meses juntos ou todos), com o resumo das ordens do período (total, concluídas, abertas, vencidas e quebra Mecânica/Elétrica), o dashboard calculado do período (backlog, HH prevista × realizada, aderência, idade média das abertas e preventiva × corretiva com %), os equipamentos que mais quebraram no período, os indicadores salvos do período (cálculo mais recente), as análises PCM do período e os sobressalentes abaixo do mínimo. Período sem dados gera o PDF com aviso, sem quebrar.
 6. Veja o Painel de Indicadores, o medidor de Disponibilidade (meta de 85%) e a evolução entre os últimos cálculos.
 7. Em Últimos Cálculos, clique num registro para abri-lo em Indicadores; Ver Todos abre o Histórico.
-8. Na busca do topo, digite um equipamento e aperte Enter para filtrar o Histórico.
+8. A busca de equipamento do topo não aparece no Dashboard, em Indicadores, em Equipamentos, em Planos de Manutenção, em Ordens de Manutenção, na Programação Semanal, na Programação do Dia, em Técnicos, em Sobressalentes, em Itens do sistema nem em Análises PCM, no Mapa 52 Semanas, em Anotações, no Histórico, em Configurações e Importação, na Documentação, na Agenda PCM, em Códigos Python nem no Dashboard Executivo (essas telas têm busca própria ou campos próprios); nas outras telas, digite um equipamento nela e aperte Enter para filtrar o Histórico.
 
 ### Regras importantes
 
@@ -84,7 +84,7 @@ Atualizada em 22/12/2026, a pedido de Davidson: para não perder nem esquecer co
 
 ### Cuidados
 
-- Os cards MTBF/MTTR/Disponibilidade/Confiabilidade vêm dos Indicadores manuais; a seção Dashboard calculado pelas ordens é automática e não altera esses indicadores.
+- Os cards MTBF/MTTR/Disponibilidade/Confiabilidade vêm dos Indicadores manuais; a seção de cards calculados pelas ordens é automática e não altera esses indicadores.
 - No relatório do período, tudo é do período selecionado no topo, exceto sobressalentes abaixo do mínimo, que são a foto de hoje do estoque (cadastro-base).
 - Sem ordens lançadas, a seção calculada mostra o aviso de estado vazio; ordem cancelada não entra em nenhum cálculo.
 - Se os cards estiverem velhos, faça um novo cálculo em Indicadores.
@@ -213,7 +213,7 @@ Atualizada em 22/12/2026, a pedido de Davidson: para não perder nem esquecer co
 3. Na tabela **Corretivas**, clique em **Puxar das Anotações**: cada anotação da aba Anotações com a data do dia aberto vira uma corretiva, com a atividade vinda do texto da anotação (se não houver anotação com essa data, o app pergunta se puxa todas as anotações). Complete **número da ordem, HH e técnico** de cada corretiva na mão. Puxar de novo **não duplica**: só traz anotação nova, atualiza a atividade se a anotação foi editada e preserva ordem/HH/técnico já preenchidos; também dá para adicionar corretiva na mão.
 4. Confira nas duas tabelas o **HH** e o **técnico** de cada linha e complete/ajuste o que faltar (HH ex.: 2,5; também aceita 2:30 e 45min; técnico da lista do cadastro de técnicos ou texto livre). Editar HH/técnico no app continua valendo a qualquer momento, porque o HH pode mudar durante a programação. Ordem e atividade também podem ser ajustadas na mão; dá para adicionar e remover linhas.
 5. Clique em **Salvar programação** para guardar o dia no **histórico por data**. O rascunho já fica salvo neste aparelho ao digitar (autosave), mas é esse botão que guarda o dia: hoje fica salvo com a data de hoje. Amanhã, clique em **Nova programação**: abre a tabela limpa do dia seguinte e o dia anterior continua guardado. Para consultar um dia anterior, escolha a data na lista **Dias salvos** (mostra data, linhas e HH de cada dia); editar e clicar em **Salvar programação** de novo atualiza aquele dia. **Excluir dia salvo** apaga só o dia aberto no histórico, com confirmação, sem mexer nos outros dias. Trocar a data no campo ou selecionar na lista **Dias salvos** abre o dia salvo daquela data — ou tabela limpa, se ainda não houver — sem apagar o dia anterior: se o dia aberto tiver alterações ainda não salvas, elas são gravadas no histórico automaticamente antes da troca, sem travar a abertura do dia escolhido; a linha de status abaixo dos botões diz se o dia aberto já está salvo ou tem alterações pendentes.
-6. Confira os cards (preventivas, corretivas, HH total do dia, linhas sem HH e sem técnico), os subtotais de cada tabela, o total geral e a **Prévia do relatório** no fim da tela — é exatamente assim que as duas tabelas saem juntas. O caminho principal é **Copiar tabelas para e-mail** e colar no corpo do e-mail: as tabelas formatadas vão para a área de transferência em HTML de tabela (cópia feita a partir da prévia renderizada, para colar em forma de tabela também no e-mail do tablet/celular; se o aparelho só aceitar texto puro, o app avisa e o caminho é baixar Excel/PDF e anexar). **Baixar Excel** e **Baixar PDF** geram o mesmo relatório em arquivo, para mostrar a alguém na hora sem ser por e-mail.
+6. Confira os cards (preventivas, corretivas, HH total do dia, linhas sem HH e sem técnico), os subtotais de cada tabela, o total geral e a **Prévia do relatório** no fim da tela (fundo preto na tela; o que é copiado/baixado sai neutro e claro, com as duas tabelas juntas). O caminho principal é **Copiar tabelas para e-mail** e colar no corpo do e-mail: as tabelas formatadas vão para a área de transferência em HTML de tabela (cópia feita a partir da prévia renderizada, para colar em forma de tabela também no e-mail do tablet/celular; se o aparelho só aceitar texto puro, o app avisa e o caminho é baixar Excel/PDF e anexar). **Baixar Excel** e **Baixar PDF** geram o mesmo relatório em arquivo, para mostrar a alguém na hora sem ser por e-mail.
 
 7. Na área **Semana**, confira a semana do dia aberto (**base segunda a sexta**; a semana fecha na sexta, mas **sábado e domingo emergenciais entram na mesma semana** para baixar/fechar, sem obrigação de programar fim de semana), os dias salvos nela (com preventivas, corretivas e HH de cada dia) e o HH total da semana. **Baixar semana (Excel)** baixa os dias salvos da semana em aba única **Semana**, com colunas **Data** e **Tipo** (Ordem | Atividade | HH | Técnico), subtotal de cada tabela por dia, subtotal do dia e total da semana; **Baixar semana (PDF)** gera o mesmo em PDF, por dia, com as tabelas Preventivas e Corretivas de cada dia. No fim da semana, clique em **Fechar semana e iniciar nova**: o app **baixa o Excel da semana, pede confirmação** listando os dias e só então **arquiva/remove os dias daquela semana do histórico**, abrindo a **segunda-feira seguinte** com a tabela limpa para a nova semana — assim a lista de dias salvos não acumula datas. Se cancelar a confirmação, nada é removido; dias de outras semanas ficam intactos. Alteração pendente do dia aberto é salva no histórico antes de baixar/fechar, para a semana baixada ser a de verdade. **Guarde o Excel da semana:** se o coordenador precisar da semana passada, suba esse Excel de volta em **Subir Excel da programação** — como ele tem colunas **Data** e **Tipo**, cada dia é restaurado no histórico na data e na tabela certas (linhas de título/resumo, subtotal e total são ignoradas), sem apagar dias existentes de outras datas, e o primeiro dia do arquivo abre para conferir. Se algum dia do arquivo já existir no histórico com conteúdo diferente, o app pergunta: **OK** substitui esses dias pelo arquivo; **Cancelar** importa só os dias que faltam e mantém os já salvos. O **PDF da semana é só para enviar/mostrar** — ele não volta para o app; quem restaura a semana é o Excel guardado.
 
@@ -367,7 +367,7 @@ Atualizada em 22/12/2026, a pedido de Davidson: para não perder nem esquecer co
 
 1. Digite o serviço ou lembrete na caixa e clique em Adicionar Anotação, na barra superior do app.
 2. Na lista, use Concluir para tachar, Desfazer para voltar, Alterar para corrigir o texto e Excluir para apagar.
-3. O cartão ao lado mostra a data e a hora atuais.
+3. No topo, uma linha compacta mostra o dia da semana, a data e a hora atual (relógio ao vivo).
 
 ### Regras importantes
 
@@ -387,7 +387,7 @@ Atualizada em 22/12/2026, a pedido de Davidson: para não perder nem esquecer co
 1. Filtre por equipamento e/ou data; a lista atualiza ao digitar/escolher.
 2. No ícone do olho, abra o cálculo em Indicadores para ver o resultado.
 3. No ícone da lixeira, exclua um cálculo.
-4. Exportar baixa o histórico em JSON; Importar lê um JSON de histórico e junta com o atual; Limpar apaga todo o histórico, com confirmação.
+4. Arquivo e Limpeza ficam logo depois do título Histórico, como nas outras telas. Exportar baixa o histórico em JSON; Importar lê um JSON de histórico e junta com o atual; Limpar apaga todo o histórico, com confirmação.
 
 ### Regras importantes
 
@@ -401,7 +401,7 @@ Atualizada em 22/12/2026, a pedido de Davidson: para não perder nem esquecer co
 
 ## Configurações e Importação {#config}
 
-**Para que serve:** Ver o usuário, cuidar do backup completo, importar a planilha que alimenta o sistema e limpar dados quando necessário. A tela é uma grade de cards compactos lado a lado (Usuário Atual, Código de corretiva, Atualização do app, Backup completo, Importar e exportar planilha e Dados e limpeza); no celular os cards empilham um por linha.
+**Para que serve:** Ver o usuário, cuidar do backup completo, importar a planilha que alimenta o sistema e limpar dados quando necessário. A tela é uma grade limpa de seis cards escuros do mesmo tamanho, três por linha, no modelo: linha azul no topo, ícone grande centralizado com o título centralizado embaixo — bonequinho em Usuário Atual, chave de boca em Código de corretiva, setas de atualizar em Atualização do app, disquete em Backup completo, planilha em Importar e exportar planilha e vassoura em Dados e limpeza — sem números nos cards e com os botões coloridos dentro de cada card, no rodapé; em tela estreita, dois por linha e, no celular, um por linha. A busca de equipamento do topo não aparece nesta tela.
 
 ### Como usar
 
@@ -442,7 +442,7 @@ Atualizada em 22/12/2026, a pedido de Davidson: para não perder nem esquecer co
 ### Como usar
 
 1. Use o índice no topo para pular direto para a tela procurada.
-2. Use a busca para filtrar as seções por palavra, por exemplo “backup”, “FT” ou “HH”.
+2. Use a busca por palavra-chave: ela procura no texto inteiro das seções (título e conteúdo), sem acento e sem diferenciar maiúsculas — por exemplo, “backlog” mostra só as seções que falam de backlog, com o termo destacado em amarelo; “dashboard” continua achando pelo título. O índice acompanha o filtro e limpar a busca volta a mostrar tudo. A busca de equipamento do topo não aparece nesta tela, e o bloco “Visão geral” saiu da tela: as regras gerais dele (fluxo do dia a dia, tempos, maiúsculas, cores Mecânica/Elétrica, período de trabalho, data digitada e organização das telas) estão nas seções das telas (Login, Dashboard, Ordens, Planos/Programação/Mapa e Documentação) e continuam na Visão geral deste arquivo.
 3. Cada tela explica para que serve, como usar, as regras importantes e os cuidados.
 
 ### Regras importantes
@@ -456,7 +456,7 @@ Atualizada em 22/12/2026, a pedido de Davidson: para não perder nem esquecer co
 
 ## Agenda PCM {#agenda}
 
-**Para que serve:** A rotina semanal padrão do PCM, de segunda a sexta, com horários e códigos ideais de cada bloco.
+**Para que serve:** A rotina semanal padrão do PCM, de segunda a sexta, com horários e códigos ideais de cada bloco. A busca de equipamento do topo não aparece nesta tela.
 
 ### Como usar
 
@@ -479,10 +479,11 @@ Atualizada em 22/12/2026, a pedido de Davidson: para não perder nem esquecer co
 
 ### Como usar
 
-1. Ache o código pelo tema: conferência da planilha do sistema externo, consulta de OMs por equipamento, controle de HH e cumprimento, backlog e carteira pendente, planos preventivos/equipes/planejadores, indicadores de falha, resumo gerencial, gráficos e salvar Excel/enviar resultados.
-2. Leia a descrição e o resultado esperado de cada código.
-3. Selecione e copie o código da tela e rode fora do app, no seu Python, sobre a planilha exportada, em geral Pasta2.xlsx, aba HH.
-4. Ajuste nome do arquivo, aba e colunas se a sua exportação vier diferente.
+1. Use a busca por palavra-chave no topo da tela (igual à da Documentação): ela procura no título, na descrição, no código e no resultado de cada código, sem acento e sem diferenciar maiúsculas — ex.: “backlog” ou “pandas” mostra só os códigos que contêm a palavra, com o termo destacado; limpar a busca volta a mostrar todos. A busca de equipamento do topo não aparece nesta tela.
+2. Ache o código pelo tema: conferência da planilha do sistema externo, consulta de OMs por equipamento, controle de HH e cumprimento, backlog e carteira pendente, planos preventivos/equipes/planejadores, indicadores de falha, resumo gerencial, gráficos e salvar Excel/enviar resultados.
+3. Leia a descrição e o resultado esperado de cada código.
+4. Selecione e copie o código da tela e rode fora do app, no seu Python, sobre a planilha exportada, em geral Pasta2.xlsx, aba HH.
+5. Ajuste nome do arquivo, aba e colunas se a sua exportação vier diferente.
 
 ### Regras importantes
 
@@ -496,7 +497,7 @@ Atualizada em 22/12/2026, a pedido de Davidson: para não perder nem esquecer co
 
 ## Dashboard Executivo {#dashboard-executivo}
 
-**Para que serve:** O código Python que gera o relatório executivo em PDF a partir da planilha de HH.
+**Para que serve:** O código Python que gera o relatório executivo em PDF a partir da planilha de HH. A busca de equipamento do topo não aparece nesta tela, que abre direto nos botões Copiar código/Baixar .py e no código.
 
 ### Como usar
 
