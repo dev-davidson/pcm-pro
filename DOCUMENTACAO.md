@@ -365,7 +365,7 @@ Atualizada em 22/12/2026, a pedido de Davidson: para não perder nem esquecer co
 
 ### Como usar
 
-1. Digite o serviço ou lembrete na caixa e clique em Adicionar Anotação, na barra superior do app.
+1. Digite o serviço ou lembrete na caixa e clique em Salvar anotação, logo abaixo da caixa de texto.
 2. Na lista, use Concluir para tachar, Desfazer para voltar, Alterar para corrigir o texto e Excluir para apagar.
 3. No topo, uma linha compacta mostra o dia da semana, a data e a hora atual (relógio ao vivo).
 

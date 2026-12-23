@@ -2326,14 +2326,14 @@ html,body{overflow-x:clip}
 @media print{.topbar-acoes-linha{display:none !important}}
 
 /* Anotações: data/hora em linha compacta (sem faixa alta) */
-#page-anotacoes .anotacoes-agora{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 14px;margin-bottom:14px;background:linear-gradient(90deg,rgba(37,99,235,.16),rgba(37,99,235,.03));border:1px solid #263449;border-radius:12px}
-#page-anotacoes .data-atual{display:inline-flex;align-items:baseline;gap:8px;min-width:0;font-size:.95rem;font-weight:400;white-space:nowrap}
-#page-anotacoes .data-atual i{align-self:center;color:#58a6ff;font-size:.9rem}
+#page-anotacoes .anotacoes-agora{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;margin-bottom:14px;background:linear-gradient(90deg,rgba(37,99,235,.16),rgba(37,99,235,.03));border:1px solid #263449;border-radius:12px}
+#page-anotacoes .data-atual{display:inline-flex;align-items:baseline;gap:8px;min-width:0;font-size:1.12rem;font-weight:400;white-space:nowrap}
+#page-anotacoes .data-atual i{align-self:center;color:#58a6ff;font-size:1.05rem}
 #page-anotacoes .data-atual strong{font-weight:650;color:#f0f6fc}
 #page-anotacoes .anotacoes-agora-data{color:#8b949e !important;font-variant-numeric:tabular-nums}
-#page-anotacoes .hora-atual{display:inline-flex;align-items:center;gap:7px;flex:0 0 auto;padding:3px 11px;background:rgba(88,166,255,.10);border:1px solid rgba(88,166,255,.35);border-radius:999px;font-size:1rem;font-weight:700;font-family:inherit;letter-spacing:.05em;font-variant-numeric:tabular-nums}
+#page-anotacoes .hora-atual{display:inline-flex;align-items:center;gap:7px;flex:0 0 auto;padding:5px 14px;background:rgba(88,166,255,.10);border:1px solid rgba(88,166,255,.35);border-radius:999px;font-size:1.18rem;font-weight:700;font-family:inherit;letter-spacing:.05em;font-variant-numeric:tabular-nums}
 #page-anotacoes .hora-atual::before{content:"";width:7px;height:7px;border-radius:50%;background:#3fb950;box-shadow:0 0 0 3px rgba(63,185,80,.18)}
-@media(max-width:560px){#page-anotacoes .anotacoes-agora{padding:8px 11px}#page-anotacoes .data-atual{font-size:.86rem;gap:6px}#page-anotacoes .hora-atual{font-size:.92rem;padding:2px 9px}}
+@media(max-width:560px){#page-anotacoes .anotacoes-agora{padding:8px 11px}#page-anotacoes .data-atual{font-size:1rem;gap:6px}#page-anotacoes .hora-atual{font-size:1.05rem;padding:2px 9px}}
 
 /* Colar colunas: janela suspensa grande (menu Arquivo só com itens) */
 .pd-colar-modal[hidden]{display:none !important}
@@ -2343,3 +2343,7 @@ html,body{overflow-x:clip}
 .pd-colar-rotulo{color:#94a3b8;font-size:.95rem;margin:0}
 .pd-colar-texto{min-height:min(52dvh,460px);background:#05070d;color:#f8fafc;border-color:#334155;text-transform:uppercase;resize:vertical;font-size:1rem;line-height:1.5}
 .pd-colar-acoes{display:flex;justify-content:flex-end}
+
+/* Anotações: botão de salvar junto à caixa de texto (fora da barra do topo) */
+#page-anotacoes .anotacoes-acoes{display:flex;justify-content:flex-end;margin-top:12px}
+#page-anotacoes .anotacoes-acoes .btn{padding:10px 22px;font-size:1rem;font-weight:650}
