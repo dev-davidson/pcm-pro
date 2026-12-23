@@ -462,19 +462,58 @@ function inicializarPeriodo(){
 
 
 // Leitura segura: evita que um JSON corrompido interrompa toda a aplicação.
+// Cache só dentro do mesmo clique/tarefa: várias telas releem a mesma
+// lista dezenas de vezes seguidas (ex.: contar ordens de cada equipamento
+// relia TODAS as ordens por equipamento), e cada leitura fazia parse do
+// JSON inteiro + conversão para maiúsculas de tudo, inclusive anexos.
+// Dentro da mesma tarefa, a segunda leitura em diante reaproveita o
+// resultado (cópia rasa por leitura, para quem altera a lista não mexer
+// no cache); no clique seguinte lê do aparelho de novo, como antes.
+const cacheLeituraLocal = new Map();
+let cacheLeituraLimpeza = null;
 function lerListaLocalStorage(chave) {
 try {
-const valor = JSON.parse(localStorage.getItem(chave) || '[]');
-return Array.isArray(valor) ? dadosEmMaiusculas(valor) : [];
+const bruto = localStorage.getItem(chave) || '[]';
+const cache = cacheLeituraLocal.get(chave);
+if (cache && cache.bruto === bruto) {
+return cache.valor.map(item => (item && typeof item === 'object' && !Array.isArray(item)) ? {...item} : item);
+}
+const valor = JSON.parse(bruto);
+const lista = Array.isArray(valor) ? dadosEmMaiusculas(valor) : [];
+cacheLeituraLocal.set(chave, {bruto, valor: lista});
+if (!cacheLeituraLimpeza) {
+cacheLeituraLimpeza = setTimeout(() => { cacheLeituraLocal.clear(); cacheLeituraLimpeza = null; }, 0);
+}
+return lista.map(item => (item && typeof item === 'object' && !Array.isArray(item)) ? {...item} : item);
 } catch (erro) {
 console.warn(`Não foi possível ler ${chave}:`, erro);
 return [];
 }
 }
+// Lista grande (milhares de linhas) entra na tela em lotes: as primeiras
+// linhas aparecem na hora do clique e o restante completa nos quadros
+// seguintes, sem travar a tela montando tudo de uma vez. O resultado
+// final é a mesma lista completa; uma nova busca/filtro cancela os
+// lotes pendentes da renderização anterior.
+function renderizarLinhasEmLotes(tbody, itens, montarLinha) {
+const token = (tbody._loteToken || 0) + 1;
+tbody._loteToken = token;
+const PRIMEIRAS = 120, LOTE = 400;
+tbody.innerHTML = itens.slice(0, PRIMEIRAS).map(montarLinha).join('');
+let i = PRIMEIRAS;
+const passo = () => {
+if (tbody._loteToken !== token || i >= itens.length) return;
+tbody.insertAdjacentHTML('beforeend', itens.slice(i, i + LOTE).map(montarLinha).join(''));
+i += LOTE;
+if (i < itens.length) requestAnimationFrame(passo);
+};
+if (i < itens.length) requestAnimationFrame(passo);
+}
 
 function salvarLocalStorage(chave, valor) {
 try {
 localStorage.setItem(chave, JSON.stringify(dadosEmMaiusculas(valor)));
+cacheLeituraLocal.delete(chave);
 return true;
 } catch (erro) {
 console.error(`Falha ao salvar ${chave}:`, erro);
@@ -604,15 +643,22 @@ const horaFormatada = agora.toLocaleTimeString('pt-BR');
 const dataElement = document.getElementById('data-atual');
 const horaElement = document.getElementById('hora-atual');
 
-if (dataElement) dataElement.innerHTML = `<i class="fas fa-calendar-day"></i><strong>${diaSemana}</strong><span class="anotacoes-agora-data">${dataFormatada}</span>`;
-if (horaElement) horaElement.textContent = horaFormatada;
+const chaveData = diaSemana + dataFormatada;
+if (dataElement && dataElement._chaveData !== chaveData) {
+dataElement._chaveData = chaveData;
+dataElement.innerHTML = `<i class="fas fa-calendar-day"></i><strong>${diaSemana}</strong><span class="anotacoes-agora-data">${dataFormatada}</span>`;
+}
+if (horaElement && horaElement.textContent !== horaFormatada) horaElement.textContent = horaFormatada;
 }
 
 function atualizarHeaderDataHora() {
 const agora = new Date();
 const dataHoraFormatada = agora.toLocaleDateString('pt-BR') + ' ' + agora.toLocaleTimeString('pt-BR');
 const headerElement = document.getElementById('header-data-hora');
-if (headerElement) headerElement.innerHTML = `<i class="fas fa-calendar-alt"></i> ${dataHoraFormatada}`;
+if (headerElement && headerElement._texto !== dataHoraFormatada) {
+headerElement._texto = dataHoraFormatada;
+headerElement.innerHTML = `<i class="fas fa-calendar-alt"></i> ${dataHoraFormatada}`;
+}
 }
 
 // ==================== ANOTAÇÕES ====================
@@ -2135,10 +2181,10 @@ function chaveEquipamentos(){ return `pcm_equipamentos_${usuarioAtual}`; }
 function lerEquipamentos(){ return lerListaLocalStorage(chaveEquipamentos()); }
 function salvarEquipamentos(lista){ const ok=salvarLocalStorage(chaveEquipamentos(), lista); if(ok)marcarDadosAlterados('equipamentos'); return ok; }
 function normalizarTextoEq(v){ return String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase(); }
-function ordensDoEquipamento(eq){
+function ordensDoEquipamento(eq, ordens){
   const tag = normalizarTextoEq(eq && eq.tag);
   if(!tag) return [];
-  return ordensNoPeriodo(lerOrdens()).filter(o => normalizarTextoEq(o.equipamento).includes(tag));
+  return (ordens || ordensNoPeriodo(lerOrdens())).filter(o => normalizarTextoEq(o.equipamento).includes(tag));
 }
 function criticidadeValidaEq(v){
   const n = normalizarTextoEq(v);
@@ -2157,7 +2203,8 @@ function renderizarEquipamentos(){
     const areas = [...new Set(lista.map(e => String(e.area || '').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
     areaSel.innerHTML = '<option value="">Todas as áreas</option>' + areas.map(a=>`<option ${a===areaFiltro?'selected':''}>${escapeHtml(a)}</option>`).join('');
   }
-  const ordensPorEq = new Map(lista.map(e => [e.id, ordensDoEquipamento(e).length]));
+  const ordensPeriodo = ordensNoPeriodo(lerOrdens());
+  const ordensPorEq = new Map(lista.map(e => [e.id, ordensDoEquipamento(e, ordensPeriodo).length]));
   const setTxt = (id,v)=>{ const el=document.getElementById(id); if(el) el.textContent=v; };
   setTxt('eq-total', lista.length);
   setTxt('eq-total-alta', lista.filter(e=>e.criticidade==='Alta').length);
@@ -2174,14 +2221,14 @@ function renderizarEquipamentos(){
     tbody.innerHTML = `<tr><td colspan="6" class="om-empty">${lista.length ? 'Nenhum equipamento encontrado para os filtros selecionados.' : 'Nenhum equipamento cadastrado. Clique em “Novo equipamento” ou importe a lista da planta.'}</td></tr>`;
     return;
   }
-  tbody.innerHTML = filtrados.map(e=>`<tr>
+  renderizarLinhasEmLotes(tbody, filtrados, e=>`<tr>
     <td><span class="eq-tag">${escapeHtml(e.tag)}</span></td>
     <td>${escapeHtml(e.nome || '—')}${e.fabricanteModelo?`<br><small class="text-muted">${escapeHtml(e.fabricanteModelo)}${e.ano?' · '+escapeHtml(e.ano):''}</small>`:''}</td>
     <td>${escapeHtml(e.area || '—')}</td>
     <td><span class="eq-criticidade ${escapeHtml(e.criticidade || 'Média')}">${escapeHtml(e.criticidade || 'Média')}</span></td>
     <td>${ordensPorEq.get(e.id) || 0}</td>
     <td><button class="om-icon-btn" title="Visualização rápida" onclick="verEquipamentoRapido('${e.id}')"><i class="fas fa-eye"></i></button><button class="om-icon-btn" title="Histórico de ordens" onclick="abrirEquipamento('${e.id}')"><i class="fas fa-history"></i></button><button class="om-icon-btn" title="Editar" onclick="novoEquipamento('${e.id}')"><i class="fas fa-edit"></i></button><button class="om-icon-btn" title="Excluir" onclick="excluirEquipamento('${e.id}')"><i class="fas fa-trash"></i></button></td>
-  </tr>`).join('');
+  </tr>`);
 }
 // Formulário do equipamento em janela suspensa na frente da lista
 // (editar e novo equipamento), mesmo padrão aprovado em Ordens/Planos:
@@ -2407,7 +2454,7 @@ function renderizarTecnicos(){
     tbody.innerHTML=`<tr><td colspan="8" class="om-empty">${lista.length?'Nenhum técnico encontrado para os filtros selecionados.':'Nenhum técnico cadastrado. Clique em “Novo técnico” — o cadastro de técnicos é só aqui no app.'}</td></tr>`;
     return;
   }
-  tbody.innerHTML=filtrados.map(t=>`<tr>
+  renderizarLinhasEmLotes(tbody, filtrados, t=>`<tr>
     <td><strong>${escapeHtml(t.nome||'—')}</strong></td>
     <td>${escapeHtml(t.chapa||'—')}</td>
     <td><span class="pl-equipe ${escapeHtml(equipeValidaPlano(t.equipe))}">${escapeHtml(equipeValidaPlano(t.equipe))}</span></td>
@@ -2416,7 +2463,7 @@ function renderizarTecnicos(){
     <td>${escapeHtml(t.telefone||'—')}</td>
     <td><span class="tec-status ${tecnicoAtivo(t)?'ativo':'inativo'}">${tecnicoAtivo(t)?'Ativo':'Inativo'}</span></td>
     <td><button class="om-icon-btn" title="Visualização rápida" onclick="verTecnicoRapido('${t.id}')"><i class="fas fa-eye"></i></button><button class="om-icon-btn" title="Editar" onclick="novoTecnico('${t.id}')"><i class="fas fa-edit"></i></button><button class="om-icon-btn" title="Excluir" onclick="excluirTecnico('${t.id}')"><i class="fas fa-trash"></i></button></td>
-  </tr>`).join('');
+  </tr>`);
 }
 // Formulário do técnico em janela suspensa na frente da lista
 // (editar e novo técnico), mesmo padrão de Ordens/Planos/Equipamentos:
@@ -2744,7 +2791,7 @@ function renderizarPlanos(){
     return;
   }
   const ordensPlanos=lerOrdens();
-  tbody.innerHTML=filtrados.map(({p,st})=>{
+  renderizarLinhasEmLotes(tbody, filtrados, ({p,st})=>{
     const aberta=st.proxima?ordemAbertaDoPlano(p,dataLocalISO(st.proxima),ordensPlanos):null;
     const ultimaEncerrada=textoUltimaOrdemEncerradaPlano(p,ordensPlanos);
     return `<tr>
@@ -2757,7 +2804,7 @@ function renderizarPlanos(){
     <td><span class="pl-status ${st.classe}">${escapeHtml(st.rotulo)}</span></td>
     <td>${Number(p.hhPrevista||0)?escapeHtml(formatarHorasMinutos(Number(p.hhPrevista)*60)):'—'}</td>
     <td><button class="om-icon-btn" title="Visualização rápida" onclick="verPlanoRapido('${p.id}')"><i class="fas fa-eye"></i></button><button class="om-icon-btn" title="Gerar ordem preventiva" onclick="gerarOrdemDoPlano('${p.id}')"><i class="fas fa-clipboard-list"></i></button><button class="om-icon-btn" title="Editar" onclick="novoPlano('${p.id}')"><i class="fas fa-edit"></i></button><button class="om-icon-btn" title="Excluir" onclick="excluirPlano('${p.id}')"><i class="fas fa-trash"></i></button></td>
-  </tr>`;}).join('');
+  </tr>`;});
 }
 // Formulário do plano em janela suspensa na frente da lista (editar e
 // novo plano), mesmo padrão aprovado em Ordens: modal com X, clique
@@ -3143,7 +3190,7 @@ function renderizarSobressalentes(){
     tbody.innerHTML=`<tr><td colspan="8" class="om-empty">${lista.length?'Nenhuma peça encontrada para os filtros selecionados.':'Nenhuma peça cadastrada. Clique em “Nova peça” ou importe a lista do almoxarifado.'}</td></tr>`;
     return;
   }
-  tbody.innerHTML=filtradas.map(({p,st})=>{
+  renderizarLinhasEmLotes(tbody, filtradas, ({p,st})=>{
     const sugerida=qtdSugeridaCompra(p);
     return `<tr class="sb-linha ${st.classe}">
     <td><span class="eq-tag">${escapeHtml(p.codigo)}</span></td>
@@ -3153,7 +3200,7 @@ function renderizarSobressalentes(){
     <td>${numEstoque(p.preco)>0?escapeHtml(fmtPrecoEstoque(p.preco)):'—'}</td>
     <td><span class="sb-status ${st.classe}">${escapeHtml(st.rotulo)}</span>${sugerida>0?`<br><small class="sb-comprar">Comprar ${escapeHtml(fmtQtdEstoque(sugerida))} ${escapeHtml(p.unidade||'un')}</small>`:''}</td>
     <td><button class="om-icon-btn" title="Ver narrativa completa" onclick="verNarrativaItem('${p.id}','sobressalentes')"><i class="fas fa-eye"></i></button><button class="om-icon-btn" title="Entrada / saída de estoque" onclick="abrirMovimentacaoPeca('${p.id}')"><i class="fas fa-exchange-alt"></i></button><button class="om-icon-btn" title="Histórico de movimentações" onclick="abrirHistoricoPeca('${p.id}')"><i class="fas fa-history"></i></button><button class="om-icon-btn" title="Editar" onclick="novaPeca('${p.id}')"><i class="fas fa-edit"></i></button><button class="om-icon-btn" title="Excluir" onclick="excluirPeca('${p.id}')"><i class="fas fa-trash"></i></button></td>
-  </tr>`;}).join('');
+  </tr>`;});
 }
 
 // Itens do sistema: lista completa (mesma base). Sobressalente marcado
@@ -3177,7 +3224,7 @@ function renderizarItensSistema(){
     tbody.innerHTML=`<tr><td colspan="7" class="om-empty">${lista.length?'Nenhum item encontrado para os filtros selecionados.':'Nenhum item cadastrado. Clique em “Novo item” ou importe a lista completa na planilha (aba Sobressalentes, coluna Sobressalente sim/não).'}</td></tr>`;
     return;
   }
-  tbody.innerHTML=filtradas.map(p=>{
+  renderizarLinhasEmLotes(tbody, filtradas, p=>{
     const sob=ehSobressalente(p); const st=sob?statusPeca(p):null;
     return `<tr>
     <td><span class="eq-tag">${escapeHtml(p.codigo)}</span></td>
@@ -3187,7 +3234,7 @@ function renderizarItensSistema(){
     <td>${sob?`<span class="sb-status ${st.classe}">Sobressalente</span><br><small class="text-muted">estoque ${escapeHtml(fmtQtdEstoque(p.estoque))} ${escapeHtml(p.unidade||'un')} · mín. ${escapeHtml(fmtQtdEstoque(p.minimo))}${p.local?' · '+escapeHtml(p.local):''}</small>`:'<span class="sb-mov ajuste">Só catálogo</span><br><small class="text-muted">para pedido de compra</small>'}</td>
     <td>${numEstoque(p.preco)>0?escapeHtml(fmtPrecoEstoque(p.preco)):'—'}</td>
     <td><button class="om-icon-btn" title="Ver narrativa completa" onclick="verNarrativaItem('${p.id}','itens')"><i class="fas fa-eye"></i></button>${sob?`<button class="om-icon-btn" title="Entrada / saída de estoque" onclick="abrirMovimentacaoPeca('${p.id}')"><i class="fas fa-exchange-alt"></i></button><button class="om-icon-btn" title="Histórico de movimentações" onclick="abrirHistoricoPeca('${p.id}')"><i class="fas fa-history"></i></button>`:''}<button class="om-icon-btn" title="Editar (marcar/desmarcar sobressalente)" onclick="novaPeca('${p.id}','itens')"><i class="fas fa-edit"></i></button><button class="om-icon-btn" title="Excluir" onclick="excluirPeca('${p.id}')"><i class="fas fa-trash"></i></button></td>
-  </tr>`;}).join('');
+  </tr>`;});
 }
 let itemDetalheModalEstado=null;
 function fecharDetalheItem(){
@@ -4963,7 +5010,7 @@ function renderizarOrdens(){
  if(vencimento==='vencidas')filtradas=filtradas.slice().sort((a,b)=>String(a.dataPrevista).localeCompare(String(b.dataPrevista)));
  atualizarAlertaVencidas();
  const tbody=document.getElementById('om-tabela'); if(!filtradas.length){tbody.innerHTML=`<tr><td colspan="8" class="om-empty">Nenhuma ordem em ${escapeHtml(periodoRotulo())} para os filtros selecionados. Troque o mês no seletor do topo para ver outros meses.</td></tr>`;return;}
- tbody.innerHTML=filtradas.map(o=>{const eq=progEquipeOrdem(o);const q=qtdTecnicosOrdem(o);const venc=ordemVencida(o,hojeISO);const histRem=historicoRemarcacoesOrdem(o).length;return `<tr><td><strong>${escapeHtml(o.numero)}</strong>${o.numeroExterno?`<br><small class="text-muted">Nº externo: ${escapeHtml(o.numeroExterno)}</small>`:''}<br><small class="text-muted">${escapeHtml(o.dataAbertura||'')}</small></td><td>${escapeHtml(o.equipamento)}<br><small class="text-muted">${escapeHtml(o.setor||'')}</small></td><td><span class="pl-equipe ${escapeHtml(eq)}">${escapeHtml(eq)}</span>${o.responsavel&&normalizarTextoEq(o.responsavel)!==normalizarTextoEq(eq)?`<br><small class="text-muted">${escapeHtml(o.responsavel)}</small>`:''}</td><td>${escapeHtml(o.tipo)}${planoOrdemTexto(o)?`<br><small class="text-muted">Plano: <strong>${escapeHtml(planoOrdemTexto(o))}</strong></small>`:''}<br><span class="om-prioridade ${escapeHtml(o.prioridade)}">${escapeHtml(o.prioridade)}</span></td><td>${escapeHtml(o.dataPrevista?dataBRPlano(o.dataPrevista):'—')}${venc?`<br><span class="om-atraso">${diasAtrasoOrdem(o,hojeISO)} dia${diasAtrasoOrdem(o,hojeISO)===1?'':'s'} de atraso</span>`:''}${histRem?`<br><small class="text-muted">remarcada ${histRem}×</small>`:''}</td><td><span class="om-status" data-status="${escapeHtml(o.status)}">${escapeHtml(o.status)}</span>${anexosOrdem(o).length?`<br><span class="om-anexos-lista-cont" title="Anexos da ordem (fotos/desenhos)">📎 ${anexosOrdem(o).length} anexo${anexosOrdem(o).length>1?'s':''}</span>`:''}${(()=>{const ck=checklistProgresso(o);return ck.total?`<br><span class="om-check-progresso-lista" title="Checklist: ${ck.feitas} de ${ck.total} tarefas feitas">☑ ${ck.feitas}/${ck.total}</span><span class="om-check-mini"><span style="width:${ck.pct}%"></span></span>`:'';})()}</td><td><strong>${fmtHHDecimal(hhTotalOrdem(o))} HH</strong><br><small class="text-muted">${fmtHHDecimal(o.hhPrevista)}h x ${q} téc.</small></td><td><button class="om-icon-btn" title="Visualização rápida" onclick="verOrdemRapido('${o.id}')"><i class="fas fa-eye"></i></button>${venc?`<button class="om-icon-btn" title="Remarcar ordem vencida" onclick="abrirRemarcarVencidas('${o.id}')"><i class="fas fa-calendar-days"></i></button>`:''}<button class="om-icon-btn" title="Editar" onclick="novaOrdemManutencao('${o.id}')"><i class="fas fa-edit"></i></button><button class="om-icon-btn" title="Visualizar folha da ordem" onclick="visualizarOrdem('${o.id}')"><i class="fas fa-file-alt"></i></button><button class="om-icon-btn" title="Baixar ordem (PDF)" onclick="baixarOrdem('${o.id}')"><i class="fas fa-download"></i></button><button class="om-icon-btn" title="Excluir" onclick="excluirOrdem('${o.id}')"><i class="fas fa-trash"></i></button></td></tr>`;}).join('');
+ renderizarLinhasEmLotes(tbody, filtradas, o=>{const eq=progEquipeOrdem(o);const q=qtdTecnicosOrdem(o);const venc=ordemVencida(o,hojeISO);const histRem=historicoRemarcacoesOrdem(o).length;return `<tr><td><strong>${escapeHtml(o.numero)}</strong>${o.numeroExterno?`<br><small class="text-muted">Nº externo: ${escapeHtml(o.numeroExterno)}</small>`:''}<br><small class="text-muted">${escapeHtml(o.dataAbertura||'')}</small></td><td>${escapeHtml(o.equipamento)}<br><small class="text-muted">${escapeHtml(o.setor||'')}</small></td><td><span class="pl-equipe ${escapeHtml(eq)}">${escapeHtml(eq)}</span>${o.responsavel&&normalizarTextoEq(o.responsavel)!==normalizarTextoEq(eq)?`<br><small class="text-muted">${escapeHtml(o.responsavel)}</small>`:''}</td><td>${escapeHtml(o.tipo)}${planoOrdemTexto(o)?`<br><small class="text-muted">Plano: <strong>${escapeHtml(planoOrdemTexto(o))}</strong></small>`:''}<br><span class="om-prioridade ${escapeHtml(o.prioridade)}">${escapeHtml(o.prioridade)}</span></td><td>${escapeHtml(o.dataPrevista?dataBRPlano(o.dataPrevista):'—')}${venc?`<br><span class="om-atraso">${diasAtrasoOrdem(o,hojeISO)} dia${diasAtrasoOrdem(o,hojeISO)===1?'':'s'} de atraso</span>`:''}${histRem?`<br><small class="text-muted">remarcada ${histRem}×</small>`:''}</td><td><span class="om-status" data-status="${escapeHtml(o.status)}">${escapeHtml(o.status)}</span>${anexosOrdem(o).length?`<br><span class="om-anexos-lista-cont" title="Anexos da ordem (fotos/desenhos)">📎 ${anexosOrdem(o).length} anexo${anexosOrdem(o).length>1?'s':''}</span>`:''}${(()=>{const ck=checklistProgresso(o);return ck.total?`<br><span class="om-check-progresso-lista" title="Checklist: ${ck.feitas} de ${ck.total} tarefas feitas">☑ ${ck.feitas}/${ck.total}</span><span class="om-check-mini"><span style="width:${ck.pct}%"></span></span>`:'';})()}</td><td><strong>${fmtHHDecimal(hhTotalOrdem(o))} HH</strong><br><small class="text-muted">${fmtHHDecimal(o.hhPrevista)}h x ${q} téc.</small></td><td><button class="om-icon-btn" title="Visualização rápida" onclick="verOrdemRapido('${o.id}')"><i class="fas fa-eye"></i></button>${venc?`<button class="om-icon-btn" title="Remarcar ordem vencida" onclick="abrirRemarcarVencidas('${o.id}')"><i class="fas fa-calendar-days"></i></button>`:''}<button class="om-icon-btn" title="Editar" onclick="novaOrdemManutencao('${o.id}')"><i class="fas fa-edit"></i></button><button class="om-icon-btn" title="Visualizar folha da ordem" onclick="visualizarOrdem('${o.id}')"><i class="fas fa-file-alt"></i></button><button class="om-icon-btn" title="Baixar ordem (PDF)" onclick="baixarOrdem('${o.id}')"><i class="fas fa-download"></i></button><button class="om-icon-btn" title="Excluir" onclick="excluirOrdem('${o.id}')"><i class="fas fa-trash"></i></button></td></tr>`;});
 }
 function excluirOrdem(id){if(!confirm('Excluir esta ordem de manutenção?'))return;const nova=lerOrdens().filter(o=>o.id!==id);if(salvarOrdens(nova))renderizarOrdens();}
 function folhaOrdemHTML(o){
@@ -8528,13 +8575,13 @@ function renderizarAnalises(){
   const filtradas=lista.filter(a=>(!tipo||a.tipo===tipo)&&(!status||a.status===status)&&(!busca||[a.titulo,a.equipamento,a.ordemNumero,a.ordemExterno,a.responsavel,a.dados?.causa,a.dados?.componente,a.dados?.causaRaiz].some(x=>String(x||'').toLowerCase().includes(busca))));
   const tbody=document.getElementById('an-tabela'); if(!tbody)return;
   if(!filtradas.length){tbody.innerHTML=`<tr><td colspan="6" class="om-empty">Nenhuma análise em ${escapeHtml(periodoRotulo())}. Comece por um 5 Porquês ou troque o mês no seletor do topo.</td></tr>`;return;}
-  tbody.innerHTML=filtradas.map(a=>`<tr>
+  renderizarLinhasEmLotes(tbody, filtradas, a=>`<tr>
     <td><strong>${escapeHtml(a.titulo||'(sem título)')}</strong>${a.dados?.causaRaiz?`<br><small class="text-muted">Causa raiz: ${escapeHtml(a.dados.causaRaiz)}</small>`:''}</td>
     <td><span class="an-tipo">${escapeHtml(AN_TIPOS[a.tipo]||a.tipo)}</span></td>
     <td>${escapeHtml(a.equipamento||'—')}${a.ordemNumero||a.ordemExterno?`<br><small class="text-muted">${escapeHtml([a.ordemNumero,a.ordemExterno?'Nº externo: '+a.ordemExterno:''].filter(Boolean).join(' · '))}</small>`:''}</td>
     <td>${escapeHtml(anDataBR(a.data))}</td>
     <td><span class="an-status ${anStatusClasse(a.status)}">${escapeHtml(a.status||'Aberta')}</span></td>
-    <td><button class="om-icon-btn" title="Visualização rápida" onclick="verAnaliseRapido('${a.id}')"><i class="fas fa-eye"></i></button><button class="om-icon-btn" title="Baixar Word para o gestor" onclick="baixarAnaliseWord('${a.id}')"><i class="fas fa-file-word"></i></button><button class="om-icon-btn" title="Editar" onclick="novaAnalise('${a.tipo}','${a.id}')"><i class="fas fa-edit"></i></button><button class="om-icon-btn" title="Excluir" onclick="excluirAnalise('${a.id}')"><i class="fas fa-trash"></i></button></td></tr>`).join('');
+    <td><button class="om-icon-btn" title="Visualização rápida" onclick="verAnaliseRapido('${a.id}')"><i class="fas fa-eye"></i></button><button class="om-icon-btn" title="Baixar Word para o gestor" onclick="baixarAnaliseWord('${a.id}')"><i class="fas fa-file-word"></i></button><button class="om-icon-btn" title="Editar" onclick="novaAnalise('${a.tipo}','${a.id}')"><i class="fas fa-edit"></i></button><button class="om-icon-btn" title="Excluir" onclick="excluirAnalise('${a.id}')"><i class="fas fa-trash"></i></button></td></tr>`);
 }
 function renderizarRankingAnalises(lista){
   const area=document.getElementById('an-ranking'); if(!area)return;
