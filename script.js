@@ -750,7 +750,6 @@ input.value = '';
 }
 });
 document.getElementById('resultados').innerHTML = '';
-document.getElementById('gerar-pdf').style.display = 'none';
 alert('Formulário limpo.');
 }
 }
@@ -896,6 +895,25 @@ function topbarMontarMenus(toolbar,pageId){
     if(principal) principal.classList.add('topbar-principal');
     // Grupo de um botão só e ele é o principal: fica visível, sem menu.
     if(principal&&botoes.children.length===1){
+      grupo.classList.add('topbar-grupo-inline');
+      estado.push({tipo:'inline',grupo,principal});
+      return;
+    }
+    // Menu nunca nasce vazio: se nao sobrou item visivel alem do principal
+    // (ex.: botoes escondidos ate alguma acao), o grupo fica inline na barra
+    // em vez de abrir um painel fino sem nada dentro.
+    const itemVisivel=(el)=>{
+      let atual=el;
+      while(atual&&atual!==botoes){
+        if(atual.hidden||atual.classList?.contains('d-none')) return false;
+        if((atual.getAttribute?.('style')||'').replace(/\s/g,'').includes('display:none')) return false;
+        atual=atual.parentElement;
+      }
+      return true;
+    };
+    const restantesVisiveis=Array.from(botoes.querySelectorAll('button,label.btn,input:not([type="file"]),select,textarea'))
+      .filter(el=>el!==principal&&itemVisivel(el));
+    if(!restantesVisiveis.length){
       grupo.classList.add('topbar-grupo-inline');
       estado.push({tipo:'inline',grupo,principal});
       return;
@@ -1809,7 +1827,6 @@ document.getElementById('taxa_atraso').value = resultados["Taxa Atraso"];
 
 if (Object.keys(resultados).length === 0) {
 document.getElementById('resultados').innerHTML = '<div class="alert alert-warning">Preencha pelo menos um campo.</div>';
-document.getElementById('gerar-pdf').style.display = 'none';
 return;
 }
 
@@ -1821,7 +1838,6 @@ timestamp: new Date().toISOString(), usuario: usuarioAtual
 };
 
 salvarResultados(dadosHistorico);
-document.getElementById('gerar-pdf').style.display = 'block';
 if(typeof agendarAjusteTopbar==='function')agendarAjusteTopbar();
 }
 
@@ -1988,6 +2004,7 @@ const registro = historico.find(item =>
   item.timestamp && Math.abs(Date.now() - new Date(item.timestamp).getTime()) < 120000
 ) || historico[0];
 const resultados = registro?.resultados || {};
+if (!registro || Object.keys(resultados).length === 0) { alert('Calcule os indicadores antes de baixar o PDF.'); return; }
 const fmt = (v, casas=2) => Number.isFinite(Number(v)) ? Number(v).toLocaleString('pt-BR',{minimumFractionDigits:casas,maximumFractionDigits:casas}) : 'Não informado';
 const unidade = {
   'MTBF':'','MTTR':'','Confiabilidade':'%','CPMV':'%',

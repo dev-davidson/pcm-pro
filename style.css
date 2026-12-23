@@ -2255,7 +2255,6 @@ html,body{overflow-x:clip}
 .topbar-menu-painel .pg-hh-input{width:70px}
 .topbar-menu-painel .app-campo-rotulo{color:#cbd5e1}
 .topbar-menu-painel small{display:block;color:#94a3b8}
-.topbar-menu-painel #gerar-pdf{display:flex;flex-direction:column;gap:6px}
 .topbar-info-inline{color:#cbd5e1;font-size:.88rem;white-space:nowrap}
 .topbar-filtros-caixa{display:flex;flex-direction:column;gap:6px;min-width:220px}
 /* Buscar inline: só o campo encolhe; filtros ficam no menu */
