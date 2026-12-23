@@ -2175,10 +2175,6 @@ textarea{text-transform:uppercase}
 .pd-toolbar .pd-status-historico{flex-basis:auto}
 .pd-toolbar .pd-semana-info{display:block;color:#94a3b8}
 .pd-toolbar .pd-semana-info strong{color:#e2e8f0}
-.pd-colar-details{flex:1 1 100%;background:#0b1220;border:1px dashed #334155;border-radius:12px;padding:8px 10px}
-.pd-colar-details summary{color:#cbd5e1;font-weight:700;cursor:pointer}
-.pd-colar-rotulo{display:block;color:#94a3b8;margin:8px 0 6px}
-.pd-colar-details textarea{background:#05070d;color:#f8fafc;border-color:#334155;margin-bottom:8px;text-transform:uppercase}
 @media(max-width:700px){.pd-toolbar{position:static}.pd-grupo{flex:1 1 100%}.pd-grupo-botoes .btn{flex:1 1 auto}.pd-toolbar .pd-historico-select{flex:1 1 100%}}
 
 /* Organização visual de todas as telas (22/12/2026), padrão do piloto da Programação do Dia:
@@ -2262,12 +2258,6 @@ html,body{overflow-x:clip}
 .topbar-menu-painel #gerar-pdf{display:flex;flex-direction:column;gap:6px}
 .topbar-info-inline{color:#cbd5e1;font-size:.88rem;white-space:nowrap}
 .topbar-filtros-caixa{display:flex;flex-direction:column;gap:6px;min-width:220px}
-/* Colar colunas dentro do menu Arquivo: abre inline no painel */
-.topbar-menu-painel .pd-colar-details{margin-top:6px;border-top:1px solid #263449;padding-top:8px}
-.topbar-menu-painel .pd-colar-details summary{white-space:nowrap;border:1px solid #475569;border-radius:8px;padding:7px 10px;font-size:.88rem;color:#e2e8f0;list-style:none;cursor:pointer}
-.topbar-menu-painel .pd-colar-details summary::-webkit-details-marker{display:none}
-.pd-colar-painel{display:flex;flex-direction:column;gap:6px;margin-top:8px}
-.pd-colar-rotulo{color:#94a3b8;font-size:.85rem}
 /* Buscar inline: só o campo encolhe; filtros ficam no menu */
 .topbar-toolbar .app-grupo-busca{flex:1 1 240px;min-width:150px}
 .topbar-toolbar .app-grupo-busca .app-grupo-botoes{display:flex;flex-wrap:nowrap;gap:6px;align-items:center;flex:1 1 auto;min-width:0}
@@ -2344,3 +2334,12 @@ html,body{overflow-x:clip}
 #page-anotacoes .hora-atual{display:inline-flex;align-items:center;gap:7px;flex:0 0 auto;padding:3px 11px;background:rgba(88,166,255,.10);border:1px solid rgba(88,166,255,.35);border-radius:999px;font-size:1rem;font-weight:700;font-family:inherit;letter-spacing:.05em;font-variant-numeric:tabular-nums}
 #page-anotacoes .hora-atual::before{content:"";width:7px;height:7px;border-radius:50%;background:#3fb950;box-shadow:0 0 0 3px rgba(63,185,80,.18)}
 @media(max-width:560px){#page-anotacoes .anotacoes-agora{padding:8px 11px}#page-anotacoes .data-atual{font-size:.86rem;gap:6px}#page-anotacoes .hora-atual{font-size:.92rem;padding:2px 9px}}
+
+/* Colar colunas: janela suspensa grande (menu Arquivo só com itens) */
+.pd-colar-modal[hidden]{display:none !important}
+.item-detalhe-janela.pd-colar-janela{width:min(920px,100%)}
+.pd-colar-janela .item-detalhe-topo h3 i{color:#3b82f6}
+.pd-colar-corpo{display:flex;flex-direction:column;gap:10px;overflow:auto}
+.pd-colar-rotulo{color:#94a3b8;font-size:.95rem;margin:0}
+.pd-colar-texto{min-height:min(52dvh,460px);background:#05070d;color:#f8fafc;border-color:#334155;text-transform:uppercase;resize:vertical;font-size:1rem;line-height:1.5}
+.pd-colar-acoes{display:flex;justify-content:flex-end}

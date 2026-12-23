@@ -850,7 +850,7 @@ function topbarCriarMenu(rotulo,conteudo){
   if(conteudo) painel.appendChild(conteudo);
   // Clicar numa ação fecha o menu; campo/select/data mantém aberto.
   painel.addEventListener('click',(e)=>{
-    if(e.target.closest('button,label.btn')&&!e.target.closest('summary')) topbarFecharMenus();
+    if(e.target.closest('button,label.btn')) topbarFecharMenus();
   });
   menu.appendChild(botao);
   menu.appendChild(painel);
@@ -863,10 +863,7 @@ function topbarMontarMenus(toolbar,pageId){
   const estado=[];
   toolbar._topbarMenus=estado;
   const filhos=Array.from(toolbar.children);
-  let menuArquivo=null;
-  let colarColunas=null;
   filhos.forEach(grupo=>{
-    if(grupo.classList.contains('pd-colar-details')){ colarColunas=grupo; return; }
     if(!grupo.classList.contains('app-grupo')&&!grupo.classList.contains('pd-grupo')) return;
     const rotulo=(grupo.getAttribute('aria-label')||'').trim();
     const botoes=grupo.querySelector(':scope > .app-grupo-botoes, :scope > .pd-grupo-botoes');
@@ -930,21 +927,13 @@ function topbarMontarMenus(toolbar,pageId){
       if(infoInline){ infoInline.classList.add('topbar-info-inline'); grupo.insertBefore(infoInline,menu); }
     }
     grupo.classList.add('topbar-grupo-menu');
-    if(rotulo==='Arquivo') menuArquivo=menu;
     estado.push({tipo:'menu',grupo,botoes,menu,principal,principalIndice,rotulosAlterados,infoInline});
   });
-  // Colar colunas (Programação do Dia) entra no menu Arquivo.
-  if(colarColunas&&menuArquivo){
-    menuArquivo.querySelector(':scope > .topbar-menu-painel').appendChild(colarColunas);
-    estado.push({tipo:'colar',grupo:colarColunas});
-  }
 }
 // Desfaz os menus: botões/campos voltam ao grupo e à ordem original.
 function topbarDesmontarMenus(toolbar){
   if(!toolbar||!toolbar._topbarMenus) return;
   topbarFecharMenus();
-  // Colar colunas volta a ser filho direto da barra (ordem restaurada depois).
-  toolbar._topbarMenus.filter(e=>e.tipo==='colar').forEach(e=>toolbar.appendChild(e.grupo));
   toolbar._topbarMenus.forEach(e=>{
     if(e.tipo==='menu'){
       (e.rotulosAlterados||[]).forEach(r=>{ r.el.innerHTML=r.html; });
@@ -972,7 +961,7 @@ function topbarDesmontarMenus(toolbar){
 function topbarRestaurarGrupos(toolbar){
   if(!toolbar||!toolbar._topbarFilhos) return;
   // Só volta quem saiu para o painel "Mais"; quem está dentro de um menu
-  // suspenso (ex.: Colar colunas no menu Arquivo) fica onde está.
+  // suspenso fica onde está.
   toolbar._topbarFilhos.forEach(filho=>{
     if(filho.closest&&filho.closest('.topbar-menu-painel')) return;
     toolbar.appendChild(filho);
@@ -6017,13 +6006,17 @@ function pdDadosSemana(){
     titulo:`Programação de Manutenção - Semana de ${pdDataBR(semana.segunda)} a ${pdDataBR(semana.domingo)}`};
 }
 function pdAtualizarSemana(){
-  // Bloco visual da semana removido da tela (22/12/2026); aqui só
-  // habilita/desabilita os botões da semana conforme há dia salvo.
+  // Botões da semana NUNCA desabilitados: desabilitado, o clique não
+  // faz nada e não explica (Davidson testou e "nenhum botão funciona").
+  // Sem dia salvo na semana, o clique avisa para salvar um dia antes
+  // (pdPrepararSemanaParaSaida).
   const dados=pdDadosSemana();
   const semDias=!dados.dias.length&&!pdLinhasPreenchidas().length;
   ['pd-semana-excel','pd-semana-pdf','pd-semana-fechar'].forEach(id=>{
     const btn=document.getElementById(id);
-    if(btn)btn.disabled=semDias;
+    if(!btn)return;
+    btn.disabled=false;
+    btn.title=semDias?'Salve a programação de pelo menos um dia desta semana antes':'' ;
   });
 }
 function pdPrepararSemanaParaSaida(){
@@ -6676,6 +6669,32 @@ function pdImportarArquivo(event){
   }
   alert('Formato não aceito. Suba o Excel exportado do sistema (.xlsx) ou um .csv.');
 }
+// Colar colunas em janela suspensa grande (22/12/2026): o menu
+// Arquivo fica só com Subir Excel, Modelo e Colar colunas; a caixa
+// de texto abre na frente da tela, espaçosa, com X/clique fora/Esc.
+let pdColarEstado=null;
+function teclaPdColar(event){ if(event.key==='Escape')pdFecharColarColunas(); }
+function pdAbrirColarColunas(){
+  const modal=document.getElementById('pd-colar-modal');
+  if(!modal)return;
+  pdColarEstado={overflowAnterior:document.body.style.overflow,elementoAnterior:document.activeElement};
+  modal.hidden=false;
+  document.body.style.overflow='hidden';
+  document.addEventListener('keydown',teclaPdColar);
+  modal.onclick=event=>{if(event.target===modal)pdFecharColarColunas();};
+  document.getElementById('pd-colar')?.focus({preventScroll:true});
+}
+function pdFecharColarColunas(){
+  const modal=document.getElementById('pd-colar-modal');
+  if(modal)modal.hidden=true;
+  document.removeEventListener('keydown',teclaPdColar);
+  if(pdColarEstado){
+    document.body.style.overflow=pdColarEstado.overflowAnterior||'';
+    const anterior=pdColarEstado.elementoAnterior;
+    pdColarEstado=null;
+    if(anterior&&document.contains(anterior)&&typeof anterior.focus==='function')anterior.focus({preventScroll:true});
+  }
+}
 function pdImportarColado(){
   const area=document.getElementById('pd-colar');
   const matriz=pdMatrizColada(area?area.value:'');
@@ -6683,7 +6702,7 @@ function pdImportarColado(){
   const ok=semana
     ?pdAplicarImportacaoSemana(semana,'texto colado')
     :pdAplicarImportacao(pdExtrairLinhasMatriz(matriz),'texto colado');
-  if(ok&&area)area.value='';
+  if(ok){ if(area)area.value=''; pdFecharColarColunas(); }
 }
 // ---- Saída NEUTRA para e-mail (sem marca do app) ----
 function pdSecoesSaida(linhas){
