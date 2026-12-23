@@ -2216,17 +2216,21 @@ html,body{overflow-x:clip}
 .main-content{min-width:0}
 .pages{min-width:0}
 .main-header{flex-direction:column;align-items:stretch;gap:6px;padding-top:calc(10px + env(safe-area-inset-top));padding-bottom:8px}
-.topbar-linha{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:nowrap;min-width:0}
-.header-left{display:flex;align-items:center;gap:10px;flex:1 1 auto;min-width:0}
+.topbar-linha{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;min-width:0}
+.header-left{display:flex;align-items:center;gap:10px;min-width:0;justify-self:start}
 .search-bar{flex:1 1 auto;min-width:0;max-width:420px}
 .search-bar input{width:100%;min-width:0}
-.header-right{display:flex;align-items:center;gap:12px;flex:0 0 auto;min-width:0}
+.header-right{display:flex;align-items:center;gap:12px;min-width:0;justify-self:end}
 .date-time{white-space:nowrap}
 .user-info{flex:0 0 auto}
 .user-name{max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .topbar-acoes-linha{position:relative;display:flex;align-items:center;gap:10px;border-top:1px solid #263449;padding-top:6px;min-height:44px;min-width:0}
-/* Título inteiro ou omitido — nunca truncado ("Program...") */
-.topbar-titulo{color:#f8fafc;font-weight:800;font-size:.98rem;white-space:nowrap;flex:0 0 auto}
+/* Nome da tela bem grande, centralizado no topo (onde ficava a busca):
+   ícone azul + texto branco em negrito, como "Biblioteca Python PCM".
+   Sem título pequeno duplicado na linha de botões. */
+.topbar-titulo-grande{display:flex;align-items:center;justify-content:center;gap:12px;min-width:0;max-width:100%;color:#fff;font-weight:800;font-size:clamp(1.15rem,2.7vw,2rem);line-height:1.1;letter-spacing:.01em;text-align:center}
+.topbar-titulo-grande i{color:#3b82f6;flex:0 0 auto}
+.topbar-titulo-grande span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .topbar-acoes{flex:1 1 auto;min-width:0;display:flex}
 .topbar-acoes:empty{display:none}
 .topbar-toolbar{position:static !important;flex:1 1 auto;min-width:0;flex-wrap:nowrap !important;overflow:visible;background:transparent !important;border:0 !important;border-radius:0 !important;padding:0 !important;margin:0 !important;box-shadow:none !important;align-items:center;gap:6px}
@@ -2298,8 +2302,8 @@ html,body{overflow-x:clip}
 .pd-tabela{min-width:640px}
 .pd-tabela th:last-child,.pd-tabela td:last-child{width:52px;text-align:center}
 .pd-col-ordem{width:132px}.pd-col-hh{width:82px}.pd-col-tecnico{width:176px}.pd-col-acoes{width:52px}
-@media(max-width:1400px){
-  .topbar-titulo{display:none}
+@media(max-width:700px){
+  .topbar-titulo-grande{gap:8px;font-size:clamp(1rem,5vw,1.35rem)}
 }
 @media(max-width:1280px){
   .topbar-toolbar .btn i:not(:only-child){display:none}

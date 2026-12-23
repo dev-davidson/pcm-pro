@@ -1029,9 +1029,15 @@ function atualizarTopbarAcoes(pageId){
     topbarAncoraAtual=null;
   }
   topbarPaginaAtual=pageId;
-  const titulo=document.getElementById('topbar-titulo');
-  const itemMenu=document.querySelector(`[data-page="${pageId}"] span`);
-  if(titulo) titulo.textContent=itemMenu?itemMenu.textContent.trim():'';
+  // Título bem grande centralizado no topo (ícone azul + nome da tela),
+  // no lugar onde ficava a busca; sem título pequeno duplicado na toolbar.
+  const tituloTexto=document.getElementById('topbar-titulo-texto');
+  const tituloIcone=document.getElementById('topbar-titulo-icone');
+  const itemMenu=document.querySelector(`[data-page="${pageId}"]`);
+  const nomeTela=itemMenu?itemMenu.querySelector('span')?.textContent.trim():'';
+  if(tituloTexto) tituloTexto.textContent=nomeTela||'';
+  const iconeMenu=itemMenu?itemMenu.querySelector('i'):null;
+  if(tituloIcone&&iconeMenu) tituloIcone.className=iconeMenu.className;
   const pagina=document.getElementById(`page-${pageId}`);
   const toolbar=pagina?pagina.querySelector('.app-toolbar,.pd-toolbar'):null;
   const botaoMais=document.getElementById('topbar-mais');
