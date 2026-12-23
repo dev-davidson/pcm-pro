@@ -2268,6 +2268,27 @@ html,body{overflow-x:clip}
 .topbar-mais-painel[hidden]{display:none !important}
 .topbar-mais-painel .app-grupo,.topbar-mais-painel .pd-grupo{flex:1 1 auto;min-width:0}
 .topbar-mais-painel .form-control,.topbar-mais-painel select{max-width:100%}
+/* Itens dentro de menu/painel nunca gigantes (23/12/2026, print de Davidson:
+   selects de Filtros em caixas enormes). Causa: o flex-basis pensado para a
+   LARGURA na barra (busca flex:1 1 120px, Dias salvos flex:0 1 250px) virava
+   ALTURA ao entrar na coluna do painel. Aqui todo campo/botão de menu fica
+   compacto: sem crescer/esticar na vertical, altura normal de campo. */
+.topbar-menu-painel .app-grupo-botoes,.topbar-menu-painel .pd-grupo-botoes,.topbar-filtros-caixa{align-items:stretch}
+.topbar-menu-painel select,.topbar-menu-painel input:not([type=checkbox]):not([type=radio]):not([type=file]),.topbar-menu-painel .form-control,
+.topbar-mais-painel select,.topbar-mais-painel input:not([type=checkbox]):not([type=radio]):not([type=file]),.topbar-mais-painel .form-control{flex:0 0 auto !important;height:40px;min-height:40px;max-height:40px;width:100%;max-width:100%;box-sizing:border-box;padding:6px 10px;font-size:.9rem;line-height:1.25}
+.topbar-menu-painel .btn,.topbar-mais-painel .btn{flex:0 0 auto !important;min-height:38px;height:auto;max-height:none;box-sizing:border-box}
+.topbar-menu-painel label,.topbar-menu-painel .app-campo-rotulo,.topbar-menu-painel .pg-hh-grupo,.topbar-menu-painel .pg-sugestao-tecnicos,.topbar-menu-painel .pd-data-linha,.topbar-menu-painel small,
+.topbar-mais-painel label,.topbar-mais-painel .app-campo-rotulo,.topbar-mais-painel .pg-hh-grupo,.topbar-mais-painel .pg-sugestao-tecnicos,.topbar-mais-painel .pd-data-linha,.topbar-mais-painel small{flex:0 0 auto !important;min-height:0;max-height:none}
+/* Campos curtos dentro de rótulo/linha mantêm a largura própria, sem virar faixa */
+.topbar-menu-painel .pg-hh-input,.topbar-mais-painel .pg-hh-input{width:70px !important}
+.topbar-menu-painel .app-campo-rotulo input,.topbar-menu-painel .app-campo-rotulo select,.topbar-mais-painel .app-campo-rotulo input,.topbar-mais-painel .app-campo-rotulo select{width:auto !important;flex:0 1 auto !important;min-width:0}
+.topbar-menu-painel .pd-data-linha input,.topbar-mais-painel .pd-data-linha input{width:auto !important;flex:1 1 auto !important;min-width:0}
+.topbar-menu-painel .pd-data-linha .btn,.topbar-mais-painel .pd-data-linha .btn{width:auto}
+/* Painel Mais: grupos em coluna compacta, sem caixa alta nem item esticado */
+.topbar-mais-painel .app-grupo,.topbar-mais-painel .pd-grupo{flex:0 0 auto !important}
+.topbar-mais-painel .app-grupo-botoes,.topbar-mais-painel .pd-grupo-botoes{display:flex;flex-direction:column;align-items:stretch;gap:6px;flex-wrap:nowrap}
+.topbar-mais-painel .btn{justify-content:flex-start;width:100%}
+.topbar-mais-painel .topbar-menu-painel{position:static;display:block;min-width:0;max-width:100%;max-height:none;overflow:visible;border:0;border-radius:0;padding:0;box-shadow:none;background:transparent}
 /* Título da tela já está na barra superior: página fica só com a descrição curta */
 .pages .om-header{margin-bottom:8px}
 .pages .om-header h2,.pages .om-header .om-kicker{display:none}
