@@ -8742,6 +8742,194 @@ function exportarPlanilhaDadosAtuais(){
   XLSX.writeFile(wb,`pcm-pro-dados-${dataLocalISO()}.xlsx`);
 }
 
+// ---- Planilha completa: TUDO que está no app, uma aba por parte ----
+// Diferente de "Exportar dados atuais" (formato do modelo, período
+// selecionado, só ordens abertas/planejadas, para revisar e reimportar),
+// esta sai com tudo mesmo, sem filtro de período: todas as ordens
+// (inclusive concluídas/encerradas/canceladas), técnicos, apontamentos,
+// movimentações, programação semanal e do dia com histórico, anotações,
+// análises, indicadores, agenda e Mapa 52 Semanas. É para enxergar,
+// conferir e guardar os dados fora do app (empresa sem software nenhum);
+// não substitui o backup completo (JSON), que é o arquivo de restaurar,
+// nem leva senha/login nem o conteúdo binário dos anexos (só a lista).
+function pcCel(v){ return typeof v==='string'?maiusculasTexto(v):(v===undefined||v===null?'':v); }
+function pcLinhas(linhas){ return linhas.map(l=>l.map(pcCel)); }
+function pcTempoHoras(h){
+  if(h===null||h===undefined||h==='')return '';
+  const n=Number(h); return Number.isFinite(n)?formatarHorasMinutos(Math.round(n*60)):'';
+}
+function pcData(v){
+  if(!v)return '';
+  const s=String(v);
+  if(/^\d{2}\/\d{2}\/\d{4}/.test(s))return s.slice(0,10);
+  return impDataBR(s)||s;
+}
+function pcDataHora(v){
+  if(!v)return '';
+  const s=String(v);
+  if(/^\d{2}\/\d{2}\/\d{4}/.test(s))return s;
+  return impDataHoraBR(s)||s;
+}
+function pcSimNao(v){ return v?'SIM':'NÃO'; }
+function planilhaCompletaAbas(){
+  const equipamentos=lerEquipamentos();
+  const itens=lerSobressalentes();
+  const movs=lerMovEstoque();
+  const planos=lerPlanos();
+  const ordens=lerOrdens();
+  const tecnicos=lerTecnicos();
+  const progCfg=lerProgramacaoConfig();
+  const pdRascunho=lerProgramacaoDia();
+  const pdHistorico=lerProgramacaoDiaHistorico();
+  const anotacoes=lerListaLocalStorage(`pcm_anotacoes_${usuarioAtual}`);
+  const analises=lerAnalises();
+  const indicadores=lerListaLocalStorage(`historicoMetricas_${usuarioAtual}`);
+  let mapa52=null;
+  try{ const m=JSON.parse(localStorage.getItem('pcmProMapa52')||'null'); mapa52=m?dadosEmMaiusculas(m):null; }catch(e){}
+  const diasSalvos=Object.values(pdHistorico.dias||{}).sort((a,b)=>String(a.data).localeCompare(String(b.data)));
+  const linhasPd=[];
+  diasSalvos.forEach(dia=>{
+    (dia.linhas||[]).filter(pdLinhaPreenchida).forEach(l=>linhasPd.push([
+      pcData(dia.data),'SALVA',pdTipoLinha(l)==='corretiva'?'Corretiva':'Preventiva',
+      l.ordem||'',l.atividade||'',impNumExport(pdHHNumero(l.hh)),pcTempoHoras(pdHHNumero(l.hh)),l.tecnico||'',pcDataHora(dia.salvaEm||dia.atualizadaEm)]));
+  });
+  // Rascunho do dia aberto entra também, marcado, se ainda não é um dia salvo igual.
+  const rascunhoLinhas=(pdRascunho.linhas||[]).filter(pdLinhaPreenchida);
+  const jaSalvo=diasSalvos.find(d=>d.data===pdRascunho.data);
+  const rascunhoIgualSalvo=jaSalvo&&JSON.stringify(pdLinhasComparaveis(rascunhoLinhas).sort())===JSON.stringify(pdLinhasComparaveis(jaSalvo.linhas).sort());
+  if(rascunhoLinhas.length&&!rascunhoIgualSalvo){
+    rascunhoLinhas.forEach(l=>linhasPd.push([
+      pcData(pdRascunho.data),'DIA ABERTO (RASCUNHO)',pdTipoLinha(l)==='corretiva'?'Corretiva':'Preventiva',
+      l.ordem||'',l.atividade||'',impNumExport(pdHHNumero(l.hh)),pcTempoHoras(pdHHNumero(l.hh)),l.tecnico||'',pcDataHora(pdRascunho.atualizadaEm)]));
+  }
+  linhasPd.sort((a,b)=>String(a[0]).split('/').reverse().join('').localeCompare(String(b[0]).split('/').reverse().join('')));
+  const apontamentos=[];
+  ordens.forEach(o=>{
+    tecnicosApontamentoOrdem(o).forEach((t,i)=>apontamentos.push([
+      o.numero||'',o.numeroExterno||'',pcData(o.dataAbertura),o.equipamento||'',o.tag||'',o.status||'',
+      i+1,t.nome||'',t.chapa||'',impNumExport(t.horas),pcTempoHoras(t.horas),
+      pcDataHora(o.dataHoraInicio),pcDataHora(o.dataHoraFim),impNumExport(o.hhRealizada),pcTempoHoras(o.hhRealizada)]));
+  });
+  const progSemanal=[];
+  ['Mecânica','Elétrica'].forEach(eq=>{
+    const p=progCfg.padrao?.[eq]||{};
+    progSemanal.push(['PADRÃO (TODO DIA)',eq,impNumExport(progNum(p.tecnicos)||''),impNumExport(progNum(p.horas)||''),pcTempoHoras(progNum(p.horas)||''),impNumExport(progNum(p.tecnicos)*progNum(p.horas)||''),pcTempoHoras(progNum(p.tecnicos)*progNum(p.horas)||'')]);
+  });
+  Object.entries(progCfg.porData||{}).sort(([a],[b])=>a.localeCompare(b)).forEach(([data,equipes])=>{
+    ['Mecânica','Elétrica'].forEach(eq=>{
+      if(!equipes||equipes[eq]===undefined)return;
+      const c=equipes[eq]||{};
+      progSemanal.push([pcData(data),eq,impNumExport(progNum(c.tecnicos)||''),impNumExport(progNum(c.horas)||''),pcTempoHoras(progNum(c.horas)||''),impNumExport(progNum(c.tecnicos)*progNum(c.horas)||''),pcTempoHoras(progNum(c.tecnicos)*progNum(c.horas)||'')]);
+    });
+  });
+  const listaTexto=v=>(Array.isArray(v)?v:[]).map(x=>String(x??'').trim()).filter(Boolean).join('\n');
+  const acoesTexto=(lista,fmt)=>(Array.isArray(lista)?lista:[]).map(fmt).filter(Boolean).join('\n');
+  const analisesLinhas=analises.map(a=>{
+    const d=a.dados||{};
+    return [a.titulo||'',AN_TIPOS[a.tipo]||a.tipo||'',pcData(a.data),a.status||'',a.equipamento||'',a.tag||'',
+      a.ordemNumero||'',a.ordemExterno||'',a.responsavel||'',
+      d.descricao||'',d.fato||'',d.componente||'',d.causa||'',
+      listaTexto(d.porques),d.causaRaiz||'',
+      acoesTexto(d.corretivas,c=>{const n=anNormalizarCorretiva(c);return [n.acao,n.responsavel?'RESP.: '+n.responsavel:'',n.data?'DATA: '+pcData(n.data):''].filter(Boolean).join(' · ');}),
+      acoesTexto(d.preventivas,p=>[p?.acao,p?.responsavel?'RESP.: '+p.responsavel:'',p?.prazo?'PRAZO: '+pcData(p.prazo):''].filter(Boolean).join(' · ')),
+      d.problema||'',listaTexto(d.maquina),listaTexto(d.metodo),listaTexto(d.material),listaTexto(d.maoObra),
+      listaTexto(d.meioAmbiente),listaTexto(d.medicao),d.conclusao||'',
+      acoesTexto(d.acoes,x=>[x?.oque?'O QUÊ: '+x.oque:'',x?.porque?'POR QUÊ: '+x.porque:'',x?.onde?'ONDE: '+x.onde:'',x?.quando?'QUANDO: '+pcData(x.quando):'',x?.quem?'QUEM: '+x.quem:'',x?.como?'COMO: '+x.como:'',x?.quanto?'QUANTO: '+x.quanto:''].filter(Boolean).join(' · ')),
+      d.planejar||'',d.executar||'',d.verificar||'',d.agir||'',d.resultado||'',
+      pcDataHora(a.criadaEm),pcDataHora(a.atualizadaEm)];
+  });
+  const chavesIndicadores=[];
+  indicadores.forEach(h=>Object.keys(h?.resultados||{}).forEach(k=>{if(!chavesIndicadores.includes(k))chavesIndicadores.push(k);}));
+  const indicadoresLinhas=indicadores.map(h=>[
+    h.equipamento||'',pcData(h.data),pcDataHora(h.timestamp),h.notas||'',
+    ...chavesIndicadores.map(k=>{
+      const v=h.resultados?.[k];
+      if(v===undefined||v===null||v==='')return '';
+      return (k==='MTBF'||k==='MTTR')?formatarHorasMinutos(v):impNumExport(v);
+    })]);
+  // Agenda PCM é a rotina fixa da tela (não é cadastro): sai como está no app.
+  const agendaLinhas=[];
+  if(typeof document!=='undefined'){
+    document.querySelectorAll('#page-agenda .agenda-dia').forEach(dia=>{
+      const nomeDia=(dia.querySelector('h5')?.textContent||'').trim();
+      dia.querySelectorAll('.agenda-item').forEach(item=>{
+        const descs=[...item.querySelectorAll('.agenda-desc')].map(e=>e.textContent.trim());
+        agendaLinhas.push([nomeDia,(item.querySelector('.agenda-hora')?.textContent||'').trim(),
+          (item.querySelector('.agenda-titulo')?.textContent||'').trim(),descs.join('\n')]);
+      });
+    });
+  }
+  const mapaLinhas=[];
+  if(mapa52){
+    const cols={};let max=0;
+    MAPA52_CAMPOS.forEach(c=>{cols[c]=String(mapa52[c]||'').split(/\r?\n/);max=Math.max(max,cols[c].length);});
+    for(let i=0;i<max;i++){
+      const linha=[mapa52.ano||'',...MAPA52_CAMPOS.map(c=>(cols[c][i]||'').trim())];
+      if(linha.slice(1).some(Boolean))mapaLinhas.push(linha);
+    }
+  }
+  const hoje=impDataBR(dataLocalISO());
+  const resumo=[
+    ['PCM Pro — Planilha completa (tudo do app), exportada em '+hoje],
+    [''],
+    ['Esta planilha traz TUDO que está salvo no app neste aparelho, uma aba por parte, sem filtro de período:'],
+    ['Equipamentos: '+equipamentos.length+' · Sobressalentes/Itens: '+itens.length+' ('+itens.filter(ehSobressalente).length+' sobressalentes, '+(itens.length-itens.filter(ehSobressalente).length)+' só catálogo) · Movimentações de estoque: '+movs.length],
+    ['Planos: '+planos.length+' · Ordens (todas, inclusive concluídas/encerradas/canceladas): '+ordens.length+' · Apontamentos de técnicos: '+apontamentos.length+' · Técnicos: '+tecnicos.length],
+    ['Programação do Dia: '+linhasPd.length+' linha(s) em '+diasSalvos.length+' dia(s) salvo(s) (+ dia aberto, se houver) · Anotações: '+anotacoes.length+' · Análises PCM: '+analises.length+' · Indicadores salvos: '+indicadores.length],
+    [''],
+    ['Para que serve: enxergar, conferir, filtrar e guardar os dados fora do app — por exemplo, numa empresa sem software nenhum, depois de muito tempo usando o PCM Pro.'],
+    ['Ela NÃO substitui o backup completo (JSON), que continua sendo o arquivo para restaurar tudo no app, e não leva senha/login nem o conteúdo dos anexos das ordens (na aba Ordens vai só a lista de anexos).'],
+    ['Para revisar cadastro e subir de volta, use Exportar dados atuais (formato do modelo de importação). Esta planilha completa é de leitura/conferência.'],
+    ['Equipamento e TAG vão em colunas separadas, como no ERP. Datas em dd/mm/aaaa. Tempos: abaixo de 60 em minutos; de 60 em diante em horas:minutos (h:min), com a coluna em horas decimais ao lado para somar/filtrar.'],
+    ['Usuário: '+usuarioAtual+' · Código de corretiva configurado: '+codigoCorretiva()+' · Período selecionado no app (não filtra esta planilha): '+periodoRotulo()]
+  ];
+  const abas=[
+    {nome:'Instruções',linhas:resumo},
+    {nome:'Equipamentos',linhas:[['TAG','Equipamento','Área/Local','Criticidade','Fabricante/Modelo','Ano','Observações','Criado em','Atualizado em'],
+      ...equipamentos.map(e=>[e.tag||'',e.nome||'',e.area||'',e.criticidade||'',e.fabricanteModelo||'',impNumExport(e.ano),e.observacoes||'',pcDataHora(e.criadaEm),pcDataHora(e.atualizadaEm)])]},
+    {nome:'Sobressalentes e Itens',linhas:[['Código','Descrição','Narrativa completa','Sobressalente','Marca/Fabricante','Unidade','Estoque atual','Estoque mínimo','Local guardado','Equipamentos (TAGs)','Fornecedor','Preço estimado (R$)','Valor em estoque (R$)','Situação','Comprar (sugerido)','Observações','Criado em','Atualizado em'],
+      ...itens.map(p=>[p.codigo||'',p.descricao||'',p.narrativa||'',pcSimNao(ehSobressalente(p)),p.marca||'',p.unidade||'un',impNumExport(p.estoque),impNumExport(p.minimo),p.local||'',p.equipamentos||'',p.fornecedor||'',impNumExport(p.preco),ehSobressalente(p)?impNumExport(numEstoque(p.estoque)*numEstoque(p.preco)):'',ehSobressalente(p)?statusPeca(p).rotulo:'Só catálogo',ehSobressalente(p)?impNumExport(qtdSugeridaCompra(p)):'',p.observacoes||'',pcDataHora(p.criadaEm),pcDataHora(p.atualizadaEm)])]},
+    {nome:'Movimentações Estoque',linhas:[['Data','Código','Tipo','Quantidade','Efeito no estoque','Motivo','Ordem (OM)','Registrado em'],
+      ...movs.map(m=>[pcData(m.data),m.codigo||'',m.tipo||'',impNumExport(m.quantidade),impNumExport(efeitoMovEstoque(m)),m.motivo||'',m.om||'',pcDataHora(m.criadaEm)])]},
+    {nome:'Planos',linhas:[['Código do plano','Equipamento','TAG','Equipe','Descrição','FT (dias)','HH prevista (h)','HH prevista (tempo)','Data da última manutenção','Próxima manutenção','Situação','Tarefas / Checklist','Peças necessárias','Criado em','Atualizado em'],
+      ...planos.map(p=>{const st=planoStatus(p);return [p.codigo||'',p.equipamento||'',p.tag||'',p.equipe||'',p.descricao||'',impNumExport(p.ft),impNumExport(p.hhPrevista),pcTempoHoras(p.hhPrevista),pcData(p.ultimaData),st.proxima?dataBRPlano(st.proxima):'',st.rotulo,String(p.tarefas||''),String(p.pecasNecessarias||''),pcDataHora(p.criadaEm),pcDataHora(p.atualizadaEm)];})]},
+    {nome:'Ordens',linhas:[['Número interno (PCM Pro)','Número externo','Data de abertura','Equipamento','TAG','Setor','Tipo','Plano','Prioridade','Solicitante','Responsável/Equipe','Chapa do responsável','Status','Data prevista','HH prevista (h)','HH prevista (tempo)','Qtd. técnicos','HH total prevista (h)','HH total prevista (tempo)','HH realizada (h)','HH realizada (tempo)','Técnicos apontados (chapa - nome: horas)','Descrição do serviço','Falha/Necessidade','Materiais/Recursos','Checklist','Itens vinculados','Anexos (lista)','Início','Término','Serviço executado','Observação da atividade','Execução confirmada','Criada em','Atualizada em'],
+      ...ordens.map(o=>[o.numero||'',o.numeroExterno||'',pcData(o.dataAbertura),o.equipamento||'',o.tag||'',o.setor||'',o.tipo||'',planoOrdemTexto(o),o.prioridade||'',o.solicitante||'',o.responsavel||progEquipeOrdem(o),responsavelChapaOrdem(o),o.status||'',pcData(o.dataPrevista),impNumExport(o.hhPrevista),pcTempoHoras(o.hhPrevista),qtdTecnicosOrdem(o),impNumExport(hhTotalOrdem(o)),pcTempoHoras(hhTotalOrdem(o)),impNumExport(o.hhRealizada),pcTempoHoras(o.hhRealizada),textoTecnicosApontamento(o),descricaoSemChecklist(o.descricao||''),o.falha||'',o.materiais||'',checklistOrdem(o).map(i=>(i.feito?'☑ ':'☐ ')+i.texto+(checklistMetaTexto(i)?' ('+checklistMetaTexto(i)+')':'')).join('\n'),itensVinculadosOrdem(o).map(i=>`${i.codigo} x ${fmtQtdEstoque(i.quantidade)} ${i.unidade} — ${i.descricao} (${rotuloTipoVinculo(i.tipo)})`).join('\n'),anexosOrdem(o).map(a=>[a.tipo,a.nome,a.legenda,fmtTamanhoArquivo(a.tamanho)].filter(Boolean).join(' · ')).join('\n'),pcDataHora(o.dataHoraInicio),pcDataHora(o.dataHoraFim),o.execucao||'',o.observacaoAtividade||'',pcSimNao(!!o.assinaturaConfirmada),pcDataHora(o.criadaEm),pcDataHora(o.atualizadaEm)])]},
+    {nome:'Apontamentos Técnicos',linhas:[['Ordem (interno)','Número externo','Data de abertura','Equipamento','TAG','Status da ordem','Nº do técnico na atividade','Técnico','Chapa','Horas dele (h)','Horas dele (tempo)','Início','Término','HH realizada da ordem (h)','HH realizada da ordem (tempo)'],...apontamentos]},
+    {nome:'Técnicos',linhas:[['Nome','Chapa','Equipe','Função','Turno','Telefone','Situação','Criado em','Atualizado em'],
+      ...tecnicos.map(t=>[t.nome||'',t.chapa||'',equipeValidaPlano(t.equipe),t.funcao||'',t.turno||'',t.telefone||'',tecnicoAtivo(t)?'Ativo':'Inativo',pcDataHora(t.criadaEm),pcDataHora(t.atualizadaEm)])]},
+    {nome:'Programação Semanal',linhas:[['Data / padrão','Equipe','Qtd. técnicos','Horas por técnico (h)','Horas por técnico (tempo)','HH disponível (h)','HH disponível (tempo)'],...progSemanal]},
+    {nome:'Programação do Dia',linhas:[['Data','Situação do dia','Tipo','Nº da Ordem','Atividade','HH (h)','HH (tempo)','Técnico','Salva em'],...linhasPd]},
+    {nome:'Anotações',linhas:[['Data','Hora','Anotação','Concluída'],
+      ...anotacoes.map(a=>[pcData(a.data),a.hora||'',a.texto||'',pcSimNao(!!a.concluida)])]},
+    {nome:'Análises PCM',linhas:[['Título','Tipo de análise','Data','Status','Equipamento','TAG','Ordem (interno)','Número externo','Responsável','Descrição da ocorrência','Fato','Componente que falhou','Causa (ranking)','5 Porquês','Causa raiz','Corretivas','Preventivas','Problema','Ishikawa — Máquina','Ishikawa — Método','Ishikawa — Material','Ishikawa — Mão de obra','Ishikawa — Meio ambiente','Ishikawa — Medição','Conclusão Ishikawa','Ações 5W2H','PDCA — Planejar','PDCA — Executar','PDCA — Verificar','PDCA — Agir','PDCA — Resultado','Criada em','Atualizada em'],...analisesLinhas]},
+    {nome:'Indicadores',linhas:[['Equipamento','Data de referência','Calculado em','Notas',...chavesIndicadores],...indicadoresLinhas]},
+    {nome:'Agenda PCM',linhas:[['Dia da semana','Horário','Atividade da rotina','Descrição'],...agendaLinhas]},
+    {nome:'Mapa 52 Semanas',linhas:[['Ano','Manutenção (plano)','Equipamento','Descrição','FT','Equipe','Data (última manutenção)'],...mapaLinhas]}
+  ];
+  return abas.map(a=>({nome:a.nome,linhas:pcLinhas(a.linhas)}));
+}
+function baixarPlanilhaCompleta(){
+  if(typeof XLSX==='undefined'){
+    alert('A biblioteca de planilha ainda não carregou. Conecte na internet uma vez e recarregue o app; depois ela fica guardada para uso offline.');
+    return;
+  }
+  if(!usuarioAtual){alert('Entre no sistema para baixar a planilha completa.');return;}
+  const wb=XLSX.utils.book_new();
+  const abas=planilhaCompletaAbas();
+  abas.forEach(({nome,linhas})=>{
+    const ws=XLSX.utils.aoa_to_sheet(linhas.length?linhas:[['']]);
+    const largura=Math.max(...linhas.map(l=>l.length),1);
+    ws['!cols']=Array.from({length:largura},(_,i)=>({wch:Math.min(46,Math.max(14,...linhas.map(l=>String(l[i]??'').split('\n')[0].length+2)))}));
+    if(nome!=='Instruções'&&linhas.length>1){
+      ws['!autofilter']={ref:XLSX.utils.encode_range({s:{r:0,c:0},e:{r:linhas.length-1,c:largura-1}})};
+    }
+    XLSX.utils.book_append_sheet(wb,ws,nome);
+  });
+  XLSX.writeFile(wb,`pcm-pro-planilha-completa-${dataLocalISO()}.xlsx`);
+  alert(`Planilha completa gerada com ${abas.length} abas: ${abas.map(a=>a.nome).join(', ')}. Ela traz tudo que está no app, sem filtro de período. Para restaurar o app, o arquivo continua sendo o backup completo (JSON).`);
+}
+
 // ---- Leitura do arquivo (.xlsx via SheetJS, .csv próprio) ----
 function impParseCSV(texto){
   const primeiraLinha=String(texto).split(/\r?\n/)[0]||'';
