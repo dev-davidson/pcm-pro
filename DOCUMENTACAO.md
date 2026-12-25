@@ -24,12 +24,12 @@ Atualizada em 22/12/2026, a pedido de Davidson: para não perder nem esquecer co
 - [Ordens de Manutenção](#ordens)
 - [Programação Semanal](#programacao)
 - [Programação do Dia](#programacao-dia)
+- [Anotações](#anotacoes)
 - [Técnicos](#tecnicos)
 - [Sobressalentes e Itens do sistema](#sobressalentes)
 - [Análises PCM](#analises)
 - [Mapa de 52 Semanas](#mapa52)
 - [Indicadores](#indicadores)
-- [Anotações](#anotacoes)
 - [Histórico](#historico)
 - [Configurações e Importação](#config)
 - [Documentação](#documentacao)
@@ -235,6 +235,25 @@ Atualizada em 22/12/2026, a pedido de Davidson: para não perder nem esquecer co
 
 - Este relatório são só as tabelas do dia para o e-mail: ele **não cria ordens** nem mexe na Programação Semanal. A rotina de preventivas continua no ERP da empresa e as corretivas nascem nas Anotações; aqui é apoio para montar e enviar a programação do dia.
 
+## Anotações {#anotacoes}
+
+**Para que serve:** Bloco rápido de serviços a programar e lembretes de tarefas, com data e hora. Fica no menu lateral, logo abaixo da Programação do Dia (as anotações viram as corretivas dela).
+
+### Como usar
+
+1. Digite o serviço ou lembrete na caixa e clique em Salvar anotação, logo abaixo da caixa de texto.
+2. Na lista, use Concluir para tachar, Desfazer para voltar, Alterar para corrigir o texto e Excluir para apagar.
+3. No topo, uma linha compacta mostra o dia da semana, a data e a hora atual (relógio ao vivo).
+
+### Regras importantes
+
+- A anotação é salva em maiúsculas, com data e hora da criação, neste navegador e ligada ao nome do login.
+- Anotações entram no backup completo.
+
+### Cuidados
+
+- Limpar todas as anotações fica em Configurações e não tem volta pelo app.
+
 ## Técnicos {#tecnicos}
 
 **Para que serve:** Cadastrar a equipe de manutenção (nome, chapa, equipe, função, turno e telefone) para usar na ordem e na Programação Semanal sem digitar nome solto. Fica no menu lateral, logo abaixo da Programação Semanal.
@@ -359,25 +378,6 @@ Atualizada em 22/12/2026, a pedido de Davidson: para não perder nem esquecer co
 
 - Valor negativo é bloqueado e campo vazio simplesmente não gera aquele indicador.
 - O CSV baixa todo o histórico de métricas, não só o cálculo da tela.
-
-## Anotações {#anotacoes}
-
-**Para que serve:** Bloco rápido de serviços a programar e lembretes de tarefas, com data e hora.
-
-### Como usar
-
-1. Digite o serviço ou lembrete na caixa e clique em Salvar anotação, logo abaixo da caixa de texto.
-2. Na lista, use Concluir para tachar, Desfazer para voltar, Alterar para corrigir o texto e Excluir para apagar.
-3. No topo, uma linha compacta mostra o dia da semana, a data e a hora atual (relógio ao vivo).
-
-### Regras importantes
-
-- A anotação é salva em maiúsculas, com data e hora da criação, neste navegador e ligada ao nome do login.
-- Anotações entram no backup completo.
-
-### Cuidados
-
-- Limpar todas as anotações fica em Configurações e não tem volta pelo app.
 
 ## Histórico {#historico}
 
