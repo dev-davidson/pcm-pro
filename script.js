@@ -1602,12 +1602,6 @@ function gerarRelatorioMensalPDF(){
         String(sem.totalCorretivas),fmtHH(sem.hhCorretivas),fmtHH(sem.totalHH)]],
       {0:{cellWidth:48},1:{cellWidth:26,halign:'center'},2:{cellWidth:30,halign:'center'},
        3:{cellWidth:26,halign:'center'},4:{cellWidth:30,halign:'center'},5:{cellWidth:18,halign:'center'}});
-    tabela(['Data','Tipo','Ordem','Atividade','HH','Técnico'],
-      sem.dias.flatMap(dia=>dia.linhas.map(l=>[dia.dataBR,
-        l.tipo==='corretiva'?'CORRETIVA':'PREVENTIVA',l.ordem||'—',l.atividade||'—',
-        Number.isFinite(l.hh)?fmtHH(l.hh):'—',l.tecnico||'—'])),
-      {0:{cellWidth:22},1:{cellWidth:24},2:{cellWidth:20},3:{cellWidth:66},
-       4:{cellWidth:20,halign:'center'},5:{cellWidth:26}});
   }else aviso(`Nenhuma programação registrada na semana de ${sem?sem.segundaBR:''} a ${sem?sem.domingoBR:''}. Monte a programação em Programação do Dia (subindo o Excel das preventivas ou puxando as corretivas das Anotações) e salve o dia para ela entrar neste relatório.`);
   doc.setFont('helvetica','normal');doc.setFontSize(8.5);doc.setTextColor(...cinza);
   if(y>272){doc.addPage();y=18;}
