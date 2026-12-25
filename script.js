@@ -1371,6 +1371,66 @@ function relatorioMesRotulo(mes){
   const nome=REL_MESES[Number(m)-1];
   return nome?`${nome} de ${ano}`:String(mes||'');
 }
+
+function relatorioProgramacaoSemana(hojeISO,fontes){
+  // Item 6 do relatório: programação da semana (Programação do Dia).
+  // Escolha da semana: de sexta a domingo, se a próxima semana já tem
+  // programação salva, ela é a semana útil que vem; senão a semana de
+  // hoje; sem dados nela, a próxima semana com programação; por fim a
+  // semana salva mais recente. O dia aberto ainda não salvo também conta.
+  fontes=fontes||{};
+  const hoje=/^\d{4}-\d{2}-\d{2}$/.test(String(hojeISO||''))?hojeISO:dataLocalISO();
+  let historico=fontes.programacaoHistorico;
+  if(historico===undefined){try{historico=lerProgramacaoDiaHistorico();}catch(e){historico=null;}}
+  let diaAtual=fontes.programacaoDia;
+  if(diaAtual===undefined){try{diaAtual=lerProgramacaoDia();}catch(e){diaAtual=null;}}
+  const diasPorData={};
+  const registrar=(diaBruto,dataChave)=>{
+    if(!diaBruto||typeof diaBruto!=='object')return;
+    const dia=pdNormalizarDiaHistorico(diaBruto,dataChave);
+    const linhas=dia.linhas.filter(pdLinhaPreenchida);
+    if(linhas.length)diasPorData[dia.data]={data:dia.data,linhas};
+  };
+  const histNorm=pdNormalizarHistorico(historico||{});
+  Object.entries(histNorm.dias).forEach(([data,dia])=>registrar(dia,data));
+  registrar(diaAtual,diaAtual&&diaAtual.data);
+  const segundas=[...new Set(Object.keys(diasPorData).map(d=>pdSegundaDaSemana(d)))].sort();
+  const segundaHoje=pdSegundaDaSemana(hoje);
+  const proximaSegunda=pdSomarDiasISO(segundaHoje,7);
+  const diaSemanaHoje=new Date(+hoje.slice(0,4),+hoje.slice(5,7)-1,+hoje.slice(8,10)).getDay();
+  let segunda=null;
+  if(diaSemanaHoje>=5||diaSemanaHoje===0){
+    if(segundas.includes(proximaSegunda))segunda=proximaSegunda;
+  }
+  if(!segunda&&segundas.includes(segundaHoje))segunda=segundaHoje;
+  if(!segunda)segunda=segundas.find(m=>m>segundaHoje)||null;
+  if(!segunda&&segundas.length)segunda=segundas[segundas.length-1];
+  if(!segunda)segunda=segundaHoje;
+  const nomes=['SEGUNDA','TERÇA','QUARTA','QUINTA','SEXTA','SÁBADO','DOMINGO'];
+  const datas=Array.from({length:7},(_,i)=>pdSomarDiasISO(segunda,i));
+  const dias=datas.map((data,i)=>{
+    const salvo=diasPorData[data];
+    if(!salvo)return null;
+    const linhas=salvo.linhas.map(l=>({
+      ordem:maiusculasTexto(String(l.ordem||'').trim()),
+      atividade:maiusculasTexto(String(l.atividade||'').trim()),
+      hh:pdHHNumero(l.hh),
+      tecnico:maiusculasTexto(String(l.tecnico||'').trim()),
+      tipo:pdTipoLinha(l)
+    }));
+    const prev=linhas.filter(l=>l.tipo==='preventiva');
+    const corr=linhas.filter(l=>l.tipo==='corretiva');
+    const hhPrev=pdSomarHHLinhas(prev),hhCorr=pdSomarHHLinhas(corr);
+    return {data,dataBR:pdDataBR(data),diaSemana:nomes[i],linhas,
+      preventivas:prev.length,corretivas:corr.length,
+      hhPreventivas:hhPrev,hhCorretivas:hhCorr,totalHH:hhPrev+hhCorr};
+  }).filter(Boolean);
+  const soma=campo=>dias.reduce((t,d)=>t+d[campo],0);
+  return {segunda,domingo:datas[6],segundaBR:pdDataBR(segunda),domingoBR:pdDataBR(datas[6]),
+    dias,totalPreventivas:soma('preventivas'),totalCorretivas:soma('corretivas'),
+    hhPreventivas:soma('hhPreventivas'),hhCorretivas:soma('hhCorretivas'),
+    totalHH:soma('totalHH')};
+}
 function relatorioMensalDados(mes,hojeISO,fontes){
   // mes: 'AAAA-MM', lista de meses ou objeto do período (incl. Todos).
   const periodo=Array.isArray(mes)?periodoNormalizar({meses:mes})
@@ -1380,7 +1440,6 @@ function relatorioMensalDados(mes,hojeISO,fontes){
   const ordensTodas=fontes.ordens||lerOrdens();
   const historico=fontes.historico||lerListaLocalStorage(`historicoMetricas_${usuarioAtual}`);
   const analisesTodas=fontes.analises||lerAnalises();
-  const sobressalentes=fontes.sobressalentes||lerSobressalentes();
   const ordens=(ordensTodas||[]).filter(o=>o&&o.status!=='Cancelada');
   const concluidas=ordens.filter(o=>['Concluída','Encerrada'].includes(o.status));
   const abertas=ordens.filter(o=>!['Concluída','Encerrada'].includes(o.status));
@@ -1419,16 +1478,13 @@ function relatorioMensalDados(mes,hojeISO,fontes){
   const indicadores=doHistorico.length?doHistorico[0]:null;
   const analisesMes=analisesNoPeriodo(analisesTodas||[],periodo)
     .sort((a,b)=>String(a.data||'').localeCompare(String(b.data||'')));
-  const abaixoMinimo=(sobressalentes||[]).filter(p=>ehSobressalente(p))
-    .filter(peca=>qtdSugeridaCompra(peca)>0)
-    .sort((a,b)=>numEstoque(a.estoque)-numEstoque(b.estoque)
-      ||String(a.codigo||'').localeCompare(String(b.codigo||''),'pt-BR',{numeric:true}));
+  const programacaoSemana=relatorioProgramacaoSemana(hojeISO,fontes);
   return {
     mes:periodo.meses[0]||'',meses:periodo.meses,periodo,rotulo:periodoRotulo(periodo),
     temDadosMes:!!(doMes.length||concluidasMes.length||analisesMes.length||indicadores),
     resumo:{total:doMes.length,concluidas:concluidasMes.length,abertas:abertasDoMes.length,
       vencidas:vencidas.length,equipes},
-    dash,aderenciaMes,topEquipamentos,indicadores,analisesMes,abaixoMinimo
+    dash,aderenciaMes,topEquipamentos,indicadores,analisesMes,programacaoSemana
   };
 }
 function gerarRelatorioMensalPDF(){
@@ -1533,16 +1589,26 @@ function gerarRelatorioMensalPDF(){
       d.analisesMes.map(a=>[maiusculasTexto(a.titulo||'(sem título)'),maiusculasTexto(AN_TIPOS[a.tipo]||a.tipo||''),maiusculasTexto(a.equipamento||'—'),maiusculasTexto(a.status||'Aberta')]),
       {0:{cellWidth:72},1:{cellWidth:38},2:{cellWidth:40},3:{cellWidth:28}});
   }else aviso('Nenhuma análise PCM registrada neste período.');
-  // 6. Sobressalentes abaixo do mínimo
-  titulo('6. Sobressalentes abaixo do mínimo');
-  if(d.abaixoMinimo.length){
-    tabela(['Código','Descrição','Estoque','Mínimo','Comprar'],
-      d.abaixoMinimo.map(p=>[p.codigo||'',p.descricao||'—',
-        `${fmtQtdEstoque(p.estoque)} ${p.unidade||'un'}`,
-        `${fmtQtdEstoque(p.minimo)} ${p.unidade||'un'}`,
-        `${fmtQtdEstoque(qtdSugeridaCompra(p))} ${p.unidade||'un'}`]),
-      {0:{cellWidth:30},1:{cellWidth:72},2:{cellWidth:26,halign:'center'},3:{cellWidth:24,halign:'center'},4:{cellWidth:26,halign:'center'}});
-  }else aviso('Nenhuma peça abaixo do estoque mínimo.');
+  // 6. Programação da semana (Programação do Dia)
+  titulo('6. Programação da semana');
+  const sem=d.programacaoSemana;
+  const fmtHH=h=>formatarHorasMinutos((Number(h)||0)*60);
+  if(sem&&sem.dias.length){
+    aviso(`Semana de ${sem.segundaBR} a ${sem.domingoBR}: ${sem.totalPreventivas} preventiva(s) · ${sem.totalCorretivas} corretiva(s) · HH total ${fmtHH(sem.totalHH)} (preventivas ${fmtHH(sem.hhPreventivas)} · corretivas ${fmtHH(sem.hhCorretivas)}).`);
+    tabela(['Dia','Preventivas','HH preventivas','Corretivas','HH corretivas','HH do dia'],
+      [...sem.dias.map(dia=>[`${dia.diaSemana} ${dia.dataBR}`,String(dia.preventivas),fmtHH(dia.hhPreventivas),
+        String(dia.corretivas),fmtHH(dia.hhCorretivas),fmtHH(dia.totalHH)]),
+       ['TOTAL DA SEMANA',String(sem.totalPreventivas),fmtHH(sem.hhPreventivas),
+        String(sem.totalCorretivas),fmtHH(sem.hhCorretivas),fmtHH(sem.totalHH)]],
+      {0:{cellWidth:48},1:{cellWidth:26,halign:'center'},2:{cellWidth:30,halign:'center'},
+       3:{cellWidth:26,halign:'center'},4:{cellWidth:30,halign:'center'},5:{cellWidth:18,halign:'center'}});
+    tabela(['Data','Tipo','Ordem','Atividade','HH','Técnico'],
+      sem.dias.flatMap(dia=>dia.linhas.map(l=>[dia.dataBR,
+        l.tipo==='corretiva'?'CORRETIVA':'PREVENTIVA',l.ordem||'—',l.atividade||'—',
+        Number.isFinite(l.hh)?fmtHH(l.hh):'—',l.tecnico||'—'])),
+      {0:{cellWidth:22},1:{cellWidth:24},2:{cellWidth:20},3:{cellWidth:66},
+       4:{cellWidth:20,halign:'center'},5:{cellWidth:26}});
+  }else aviso(`Nenhuma programação registrada na semana de ${sem?sem.segundaBR:''} a ${sem?sem.domingoBR:''}. Monte a programação em Programação do Dia (subindo o Excel das preventivas ou puxando as corretivas das Anotações) e salve o dia para ela entrar neste relatório.`);
   doc.setFont('helvetica','normal');doc.setFontSize(8.5);doc.setTextColor(...cinza);
   if(y>272){doc.addPage();y=18;}
   doc.text('Tempos abaixo de 60 em minutos; de 60 em diante, em horas:minutos (h:min).',margem,y);
