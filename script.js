@@ -3496,7 +3496,7 @@ function verOrdemRapido(id){
     ${vrSecao('Anexos',anexos.length?vrLista(anexos.map(a=>`${a.legenda||a.nome} (${a.tipo})`)):'')}
     ${vrSecao('Apontamento / execução',[o.execucao,o.observacaoAtividade].filter(x=>String(x||'').trim()).map(x=>`<p class="vr-texto">${escapeHtml(x)}</p>`).join(''))}
     ${vrSecao('Histórico de remarcações',vrLista(textoHistoricoRemarcacoes(o)))}
-    ${(o.tecnicoNome||o.tecnicoChapa||o.assinaturaExecutante)?vrSecao('Executante',`<p class="vr-texto">${escapeHtml([o.tecnicoNome,o.tecnicoChapa?'chapa '+o.tecnicoChapa:'',o.tecnico2Nome?'segundo técnico: '+o.tecnico2Nome+(o.tecnico2Chapa?' (chapa '+o.tecnico2Chapa+')':''):'',o.assinaturaConfirmada?'execução confirmada':''].filter(Boolean).join(' · '))}</p>`):''}`;
+    ${(o.tecnicoNome||o.tecnicoChapa||o.assinaturaExecutante)?vrSecao('Executante',`<p class="vr-texto">${escapeHtml([o.tecnicoNome,o.tecnicoChapa?'chapa '+o.tecnicoChapa:'',tecnicosApontamentoOrdem(o).length>1?'técnicos apontados: '+textoTecnicosApontamento(o):'',o.assinaturaConfirmada?'execução confirmada':''].filter(Boolean).join(' · '))}</p>`):''}`;
   abrirVisualizacaoRapida(`${escapeHtml(o.numero||'Ordem')}${o.numeroExterno?' · Nº externo: '+escapeHtml(o.numeroExterno):''}`,'fa-clipboard-list',corpo,vrAcoesOrdem(o.id));
 }
 function verPlanoRapido(id){
@@ -4420,7 +4420,74 @@ function abrirAnexoOM(id){
 }
 function fmtHHDecimal(v){ return (Number(v)||0).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:2}); }
 function qtdTecnicosFormOM(){ return Math.max(1,Math.floor(Number(document.querySelector('#form-om [name="qtdTecnicos"]')?.value)||1)); }
-function atualizarHHTotalFormOM(){ const hh=Number(document.querySelector('#form-om [name="hhPrevista"]')?.value||0); const q=qtdTecnicosFormOM(); const el=document.getElementById('om-hh-total-preview'); if(el)el.textContent=`HH total: ${fmtHHDecimal(hh)}h x ${q} técnico${q>1?'s':''} = ${fmtHHDecimal(hh*q)} HH`; const ap=document.querySelector('#form-om [name="qtdTecnicosApontamento"]'); if(ap&&document.activeElement!==ap)ap.value=q; const elAp=document.getElementById('om-hh-apontamento-preview'); if(elAp)elAp.textContent=q>1?`Apontando as horas de ${q} técnicos: a HH realizada é o tempo gasto x ${q}.`:'Trabalhou com mais um técnico? Aumente aqui que a HH realizada recalcula (tempo x técnicos).'; }
+function atualizarHHTotalFormOM(){ const hh=Number(document.querySelector('#form-om [name="hhPrevista"]')?.value||0); const q=qtdTecnicosFormOM(); const el=document.getElementById('om-hh-total-preview'); if(el)el.textContent=`HH total: ${fmtHHDecimal(hh)}h x ${q} técnico${q>1?'s':''} = ${fmtHHDecimal(hh*q)} HH`; const ap=document.querySelector('#form-om [name="qtdTecnicosApontamento"]'); if(ap&&document.activeElement!==ap)ap.value=q; const elAp=document.getElementById('om-hh-apontamento-preview'); if(elAp)elAp.textContent=q>1?`Apontando ${q} técnicos nesta atividade: a HH realizada é a soma das horas de cada um.`:'Trabalhou mais gente nesta atividade? Adicione cada técnico abaixo, com as horas dele.'; }
+// Técnicos apontados na mesma atividade: o primeiro é o executante
+// (nome/chapa/assinatura) e os demais entram em linhas próprias, cada
+// um com as suas horas. HH realizada = soma das horas de todos.
+function tecnicosApontamentoOrdem(o){
+  const lista=Array.isArray(o?.tecnicosApontamento)?o.tecnicosApontamento.filter(t=>t&&(String(t.nome||'').trim()||String(t.chapa||'').trim())):[];
+  if(lista.length) return lista.map(t=>({nome:String(t.nome||'').trim(),chapa:String(t.chapa||'').trim(),id:t.id||'',horas:Number(t.horas)||0}));
+  const antigos=[];
+  if(o?.tecnicoNome||o?.tecnicoChapa)antigos.push({nome:o.tecnicoNome||'',chapa:o.tecnicoChapa||'',id:o.tecnicoId||'',horas:0});
+  if(o?.tecnico2Nome||o?.tecnico2Chapa)antigos.push({nome:o.tecnico2Nome||'',chapa:o.tecnico2Chapa||'',id:o.tecnico2Id||'',horas:0});
+  return antigos;
+}
+function somaHHTecnicosApontamento(lista){ return Math.round((lista||[]).reduce((acc,t)=>acc+(Number(t?.horas)||0),0)*10000)/10000; }
+function textoTecnicosApontamento(o){
+  return tecnicosApontamentoOrdem(o).map(t=>`${[t.chapa,t.nome].filter(Boolean).join(' - ')}${t.horas>0?': '+fmtHHDecimal(t.horas)+'h':''}`).join(' | ');
+}
+function linhasTecnicosExtrasFormOM(){ return [...document.querySelectorAll('#om-tecnicos-extras .om-tecnico-extra')]; }
+function coletarTecnicosApontamentoFormOM(){
+  const form=document.getElementById('form-om'); if(!form) return [];
+  const primeiro={nome:String(form.querySelector('[name="tecnicoNome"]')?.value||'').trim(),chapa:String(form.querySelector('[name="tecnicoChapa"]')?.value||'').trim(),id:form.querySelector('[name="tecnicoId"]')?.value||'',horas:Number(form.querySelector('[name="tecnicoHoras"]')?.value)||0};
+  const extras=linhasTecnicosExtrasFormOM().map(linha=>({
+    nome:String(linha.querySelector('[name="tecnicoExtraNome"]')?.value||'').trim(),
+    chapa:String(linha.querySelector('[name="tecnicoExtraChapa"]')?.value||'').trim(),
+    id:linha.querySelector('[name="tecnicoExtraId"]')?.value||'',
+    horas:Number(linha.querySelector('[name="tecnicoExtraHoras"]')?.value)||0
+  }));
+  return [primeiro,...extras];
+}
+function sincronizarQtdComTecnicosApontadosOM(){
+  const form=document.getElementById('form-om'); if(!form) return;
+  const q=1+linhasTecnicosExtrasFormOM().length;
+  form.querySelectorAll('[name="qtdTecnicos"],[name="qtdTecnicosApontamento"]').forEach(c=>{c.value=q;});
+  atualizarHHTotalFormOM();
+}
+function linhaTecnicoExtraHTML(t,horasPadrao){
+  const horas=t&&Number(t.horas)>0?Number(t.horas):(horasPadrao||'');
+  return `<div class="om-tecnico-extra">
+   <div><label>Outro técnico — nome</label><input class="form-control" name="tecnicoExtraNome" value="${escapeHtml(t?.nome||'')}" maxlength="120" list="om-tecnicos-sugestoes" placeholder="Quem trabalhou junto" onchange="preencherTecnicoExtraOM(this,'nome')"><input type="hidden" name="tecnicoExtraId" value="${escapeHtml(t?.id||'')}"></div>
+   <div><label>Chapa</label><input class="form-control" name="tecnicoExtraChapa" value="${escapeHtml(t?.chapa||'')}" maxlength="40" list="om-tecnicos-chapas" placeholder="Chapa" onchange="preencherTecnicoExtraOM(this,'chapa')"></div>
+   <div><label>Horas dele (h)</label><input class="form-control" name="tecnicoExtraHoras" type="number" min="0" step="any" value="${horas}" placeholder="0,00" data-horas-tecnico="1" oninput="marcarHorasTecnicoManualOM(this)"></div>
+   <button type="button" class="btn btn-outline-light btn-sm om-tecnico-remover" title="Remover este técnico do apontamento" onclick="removerTecnicoApontamentoOM(this)"><i class="fas fa-trash"></i> Remover</button>
+  </div>`;
+}
+function adicionarTecnicoApontamentoOM(t){
+  const cont=document.getElementById('om-tecnicos-extras'); if(!cont) return;
+  const form=document.getElementById('form-om');
+  const calc=calcularTempoExecucaoOrdem(form?.querySelector('[name="dataHoraInicio"]')?.value,form?.querySelector('[name="dataHoraFim"]')?.value);
+  cont.insertAdjacentHTML('beforeend',linhaTecnicoExtraHTML(t,calc&&calc.valido?calc.horas:''));
+  sincronizarQtdComTecnicosApontadosOM();
+  atualizarHHRealizadaFormOM(true);
+}
+function removerTecnicoApontamentoOM(botao){
+  botao?.closest('.om-tecnico-extra')?.remove();
+  sincronizarQtdComTecnicosApontadosOM();
+  atualizarHHRealizadaFormOM(true);
+}
+function preencherTecnicoExtraOM(input,campo){
+  const linha=input?.closest('.om-tecnico-extra'); if(!linha) return;
+  const tec=campo==='nome'?acharTecnicoPorTexto(input.value,''):acharTecnicoPorTexto('',input.value);
+  if(!tec) return;
+  linha.querySelector('[name="tecnicoExtraNome"]').value=tec.nome;
+  linha.querySelector('[name="tecnicoExtraChapa"]').value=tec.chapa||linha.querySelector('[name="tecnicoExtraChapa"]').value;
+  linha.querySelector('[name="tecnicoExtraId"]').value=tec.id;
+}
+function marcarHorasTecnicoManualOM(input){
+  if(input)input.dataset.horasManual='1';
+  atualizarHHRealizadaFormOM(true);
+}
 // Alterar a quantidade de técnicos (no topo ou na seção do apontamento,
 // os dois campos são o mesmo valor) recalcula a HH total prevista e a
 // HH realizada: tempo gasto x quantidade de técnicos.
@@ -4428,6 +4495,13 @@ function alterarQtdTecnicosOM(input){
   const form=document.getElementById('form-om'); if(!form||!input) return;
   const q=Math.max(1,Math.floor(Number(input.value)||1));
   form.querySelectorAll('[name="qtdTecnicos"],[name="qtdTecnicosApontamento"]').forEach(c=>{if(c!==input)c.value=q;});
+  // A quantidade acompanha as linhas de técnicos apontados: aumentar
+  // cria linha para selecionar o técnico, diminuir remove as últimas.
+  const cont=document.getElementById('om-tecnicos-extras');
+  if(cont){
+    while(1+linhasTecnicosExtrasFormOM().length<q)adicionarTecnicoApontamentoOM();
+    while(1+linhasTecnicosExtrasFormOM().length>q)linhasTecnicosExtrasFormOM().at(-1).remove();
+  }
   atualizarHHTotalFormOM();
   atualizarHHRealizadaFormOM(true);
 }
@@ -4452,7 +4526,9 @@ function atualizarHHRealizadaFormOM(forcarRecalculo){
   const previews=[document.getElementById('om-hh-realizada-preview'),document.getElementById('om-tempo-gasto-preview')].filter(Boolean);
   const mostrar=(texto,aviso)=>previews.forEach(el=>{el.textContent=texto;el.classList.toggle('om-hh-aviso',!!aviso);});
   if(!inicio||!fim){
-    mostrar(inicio||fim?'Preencha início e término para calcular a HH realizada.':'');
+    const somaSemTempo=somaHHTecnicosApontamento([...form.querySelectorAll('[data-horas-tecnico]')].map(c=>({horas:Number(c.value)||0})));
+    if(somaSemTempo>0&&!hh.dataset.hhManual){hh.value=String(somaSemTempo);mostrar(`Soma das horas dos técnicos apontados = ${fmtHHDecimal(somaSemTempo)} HH`);}
+    else mostrar(inicio||fim?'Preencha início e término para calcular a HH realizada.':'');
     atualizarApontamentoDiaOM();
     return;
   }
@@ -4464,10 +4540,17 @@ function atualizarHHRealizadaFormOM(forcarRecalculo){
     return;
   }
   const q=qtdTecnicosFormOM();
-  const totalRealizada=Math.round(calc.horas*q*10000)/10000;
+  // Horas de cada técnico: nascem iguais ao tempo gasto e podem ser
+  // ajustadas uma a uma; a HH realizada é a soma de todas.
+  const camposHoras=[...form.querySelectorAll('[data-horas-tecnico]')];
+  if(forcarRecalculo||hh.dataset.hhParCalculado!==inicio+'|'+fim+'|'+q){
+    camposHoras.forEach(c=>{if(!c.dataset.horasManual)c.value=String(calc.horas);});
+  }
+  const somaHoras=somaHHTecnicosApontamento(camposHoras.map(c=>({horas:Number(c.value)||0})));
+  const totalRealizada=camposHoras.length&&somaHoras>0?somaHoras:Math.round(calc.horas*q*10000)/10000;
   const par=inicio+'|'+fim+'|'+q;
   const tempo=formatarHorasMinutos(calc.minutos);
-  const conta=q>1?`Tempo gasto: ${tempo} x ${q} técnicos = ${fmtHHDecimal(totalRealizada)} HH`:`Tempo gasto: ${tempo}`;
+  const conta=q>1?`Tempo gasto: ${tempo} · ${q} técnicos apontados · soma das horas = ${fmtHHDecimal(totalRealizada)} HH`:`Tempo gasto: ${tempo}`;
   if(!forcarRecalculo&&hh.dataset.hhParCalculado===par){
     // Início/término/técnicos não mudaram desde o último cálculo: ajuste
     // manual (ou valor já salvo) fica como está, sem sobrescrever.
@@ -4507,7 +4590,7 @@ function inicializarHHRealizadaFormOM(){
 // 10 horas trabalhadas; passar de 10h avisa.
 const JORNADA_TECNICO_MINUTOS=600;
 function mesmoTecnicoApontamento(nome,chapa,tecnicoId,ordem){
-  const candidatos=[{id:ordem?.tecnicoId,nome:ordem?.tecnicoNome,chapa:ordem?.tecnicoChapa},{id:ordem?.tecnico2Id,nome:ordem?.tecnico2Nome,chapa:ordem?.tecnico2Chapa}];
+  const candidatos=[{id:ordem?.tecnicoId,nome:ordem?.tecnicoNome,chapa:ordem?.tecnicoChapa},{id:ordem?.tecnico2Id,nome:ordem?.tecnico2Nome,chapa:ordem?.tecnico2Chapa},...tecnicosApontamentoOrdem(ordem)];
   return candidatos.some(c=>{
     if(tecnicoId&&c.id) return tecnicoId===c.id;
     const chapaN=normalizarTextoEq(chapa), chapaO=normalizarTextoEq(c.chapa);
@@ -4762,6 +4845,19 @@ function preencherSegundoTecnicoPorChapaOrdem(chapa){
   form.querySelector('[name="tecnico2Chapa"]').value=tec.chapa||chapa;
   form.querySelector('[name="tecnico2Id"]').value=tec.id;
 }
+function horasPrimeiroTecnicoFormOM(atual){
+  if(!atual) return '';
+  const lista=tecnicosApontamentoOrdem(atual);
+  if(lista[0]&&lista[0].horas>0) return lista[0].horas;
+  const hh=Number(atual.hhRealizada)||0;
+  return hh>0?Math.round((hh/qtdTecnicosOrdem(atual))*10000)/10000:'';
+}
+function tecnicosExtrasFormOM(atual){
+  if(!atual) return [];
+  const lista=tecnicosApontamentoOrdem(atual).slice(1);
+  const hh=Number(atual.hhRealizada)||0;
+  return lista.map(t=>({...t,horas:t.horas>0?t.horas:(hh>0?Math.round((hh/qtdTecnicosOrdem(atual))*10000)/10000:0)}));
+}
 function novaOrdemManutencao(id=null){
  fecharFormOM();
  const atual=id?lerOrdens().find(o=>o.id===id):null;
@@ -4804,9 +4900,14 @@ function novaOrdemManutencao(id=null){
  <div class="om-span-2"><label>Apontamento do técnico — atividade / observação</label><textarea class="form-control" name="observacaoAtividade" maxlength="2000" placeholder="Transcrever o apontamento registrado à mão pelo técnico">${v('observacaoAtividade')}</textarea></div>
  <div><label>Nome do técnico</label><input class="form-control" name="tecnicoNome" value="${v('tecnicoNome')}" maxlength="120" list="om-tecnicos-sugestoes" placeholder="Escolha do cadastro ou digite" oninput="atualizarAssinaturaExecutanteOrdem(false);atualizarApontamentoDiaOM()" onchange="preencherTecnicoOrdem(this.value);atualizarApontamentoDiaOM()"><input type="hidden" name="tecnicoId" value="${v('tecnicoId')}">${datalistTecnicosOrdem()}</div>
  <div><label>Chapa / matrícula</label><input class="form-control" name="tecnicoChapa" value="${v('tecnicoChapa')}" maxlength="40" list="om-tecnicos-chapas" placeholder="Chapa do técnico" oninput="atualizarAssinaturaExecutanteOrdem(false);atualizarApontamentoDiaOM()" onchange="preencherTecnicoPorChapaOrdem(this.value);atualizarApontamentoDiaOM()"></div>
+ <div><label>Horas do técnico (h)</label><input class="form-control" name="tecnicoHoras" type="number" min="0" step="any" value="${horasPrimeiroTecnicoFormOM(atual)}" placeholder="Tempo gasto" data-horas-tecnico="1" oninput="marcarHorasTecnicoManualOM(this)"></div>
  <div><label>Quantidade de técnicos no apontamento</label><input class="form-control" name="qtdTecnicosApontamento" type="number" min="1" step="1" value="${atual?qtdTecnicosOrdem(atual):1}" oninput="alterarQtdTecnicosOM(this)"><small class="om-hh-total" id="om-hh-apontamento-preview"></small></div>
- <div><label>Segundo técnico — nome (se trabalhou junto)</label><input class="form-control" name="tecnico2Nome" value="${v('tecnico2Nome')}" maxlength="120" list="om-tecnicos-sugestoes" placeholder="Opcional: quem trabalhou junto" onchange="preencherSegundoTecnicoOrdem(this.value)"><input type="hidden" name="tecnico2Id" value="${v('tecnico2Id')}"></div>
- <div><label>Segundo técnico — chapa</label><input class="form-control" name="tecnico2Chapa" value="${v('tecnico2Chapa')}" maxlength="40" list="om-tecnicos-chapas" placeholder="Chapa do segundo técnico" onchange="preencherSegundoTecnicoPorChapaOrdem(this.value)"></div>
+ <div class="om-span-full om-tecnicos-apont">
+   <label>Técnicos que trabalharam nesta atividade</label>
+   <div id="om-tecnicos-extras">${tecnicosExtrasFormOM(atual).map(t=>linhaTecnicoExtraHTML(t,'')).join('')}</div>
+   <button type="button" class="btn btn-outline-light btn-sm" onclick="adicionarTecnicoApontamentoOM()"><i class="fas fa-user-plus"></i> Adicionar técnico</button>
+   <small class="om-hh-total">Selecione cada técnico que trabalhou junto e confira as horas dele — a HH realizada é a soma das horas de todos.</small>
+ </div>
  <div><label>Data e hora de início</label><input class="form-control" name="dataHoraInicio" type="datetime-local" value="${v('dataHoraInicio')}" oninput="atualizarHHRealizadaFormOM()" onchange="atualizarHHRealizadaFormOM()"></div>
  <div><label>Data e hora de término</label><input class="form-control" name="dataHoraFim" type="datetime-local" value="${v('dataHoraFim')}" oninput="atualizarHHRealizadaFormOM()" onchange="atualizarHHRealizadaFormOM()"><small class="om-hh-total" id="om-tempo-gasto-preview"></small></div>
  <div class="om-span-full om-apontamento-dia" id="om-apontamento-dia"></div>
@@ -4819,14 +4920,22 @@ function novaOrdemManutencao(id=null){
  document.body.appendChild(modal);
  document.body.style.overflow='hidden';
  document.addEventListener('keydown',teclaFormOM);
+ sincronizarQtdComTecnicosApontadosOM();
+ {const calcIni=calcularTempoExecucaoOrdem(atual?.dataHoraInicio,atual?.dataHoraFim);
+  document.querySelectorAll('#form-om [data-horas-tecnico]').forEach(c=>{if(calcIni&&calcIni.valido&&String(c.value).trim()!==''&&Math.abs((Number(c.value)||0)-calcIni.horas)>0.0001)c.dataset.horasManual='1';});}
  atualizarHHTotalFormOM(); inicializarHHRealizadaFormOM(); atualizarProgressoChecklistForm(); renderizarAnexosFormOM(); renderizarItensFormOM(); atualizarNotaStatusOM(); atualizarApontamentoDiaOM();
  modal.querySelector('.item-detalhe-fechar')?.focus({preventScroll:true});
 }
 function salvarOrdemManutencao(event,id){
  event.preventDefault(); const form=event.target; const fd=new FormData(form); const dados=Object.fromEntries(fd.entries());
  const hhPrevista=Number(dados.hhPrevista||0); let hhRealizada=Number(dados.hhRealizada||0);
- const qtdTecnicos=Math.floor(Number(dados.qtdTecnicosApontamento||dados.qtdTecnicos));
- delete dados.qtdTecnicosApontamento;
+ let qtdTecnicos=Math.floor(Number(dados.qtdTecnicosApontamento||dados.qtdTecnicos));
+ delete dados.qtdTecnicosApontamento; delete dados.tecnicoHoras; delete dados.tecnicoExtraNome; delete dados.tecnicoExtraChapa; delete dados.tecnicoExtraId; delete dados.tecnicoExtraHoras;
+ const tecnicosApontados=coletarTecnicosApontamentoFormOM().filter(t=>t.nome||t.chapa);
+ if(tecnicosApontados.length)qtdTecnicos=tecnicosApontados.length;
+ const somaApontados=somaHHTecnicosApontamento(tecnicosApontados);
+ const hhManualForm=!!form.querySelector('[name="hhRealizada"]')?.dataset.hhManual;
+ if(somaApontados>0&&!hhManualForm)hhRealizada=somaApontados;
  if(!(hhRealizada>0)){const calcHH=calcularTempoExecucaoOrdem(dados.dataHoraInicio,dados.dataHoraFim); if(calcHH&&calcHH.valido&&qtdTecnicos>=1) hhRealizada=Math.round(calcHH.horas*qtdTecnicos*10000)/10000;}
  if(!Number.isFinite(qtdTecnicos)||qtdTecnicos<1){alert('A quantidade de técnicos deve ser pelo menos 1.');return;}
  if(hhPrevista<0||hhRealizada<0||!Number.isFinite(hhPrevista)||!Number.isFinite(hhRealizada)){alert('As horas não podem ser negativas.');return;}
@@ -4861,7 +4970,7 @@ function salvarOrdemManutencao(event,id){
  if(dados.dataHoraInicio&&dados.dataHoraFim&&new Date(dados.dataHoraFim)<new Date(dados.dataHoraInicio)){alert('A data e hora de término não podem ser anteriores ao início. Confira os apontamentos do técnico.');return;}
  if(['Concluída','Encerrada'].includes(dados.status)){
    const pendencias=[];
-   if(!dados.tecnicoNome?.trim())pendencias.push('nome do técnico');
+   if(!dados.tecnicoNome?.trim()&&!tecnicosApontados.length)pendencias.push('nome do técnico');
    if(!dados.tecnicoChapa?.trim())pendencias.push('chapa/matrícula');
    if(!dados.dataHoraInicio)pendencias.push('data e hora de início');
    if(!dados.dataHoraFim)pendencias.push('data e hora de término');
@@ -4882,11 +4991,13 @@ function salvarOrdemManutencao(event,id){
  dados.tecnicoChapa=String(dados.tecnicoChapa||'').trim();
  dados.responsavel=String(dados.responsavel||'').trim();
  dados.responsavelChapa=String(dados.responsavelChapa||'').trim();
- dados.tecnico2Nome=String(dados.tecnico2Nome||'').trim();
- dados.tecnico2Chapa=String(dados.tecnico2Chapa||'').trim();
- const tec2Vinculado=acharTecnicoPorTexto(dados.tecnico2Nome,dados.tecnico2Chapa);
- dados.tecnico2Id=tec2Vinculado?tec2Vinculado.id:'';
- if(tec2Vinculado){dados.tecnico2Nome=tec2Vinculado.nome;dados.tecnico2Chapa=tec2Vinculado.chapa||dados.tecnico2Chapa;}
+ dados.tecnicosApontamento=tecnicosApontados.map(t=>{
+   const vinc=acharTecnicoPorTexto(t.nome,t.chapa);
+   return vinc?{nome:vinc.nome,chapa:vinc.chapa||t.chapa,id:vinc.id,horas:t.horas}:{nome:t.nome,chapa:t.chapa,id:'',horas:t.horas};
+ });
+ dados.tecnico2Nome=dados.tecnicosApontamento[1]?.nome||'';
+ dados.tecnico2Chapa=dados.tecnicosApontamento[1]?.chapa||'';
+ dados.tecnico2Id=dados.tecnicosApontamento[1]?.id||'';
  const tecVinculado=acharTecnicoPorTexto(dados.tecnicoNome,dados.tecnicoChapa);
  dados.tecnicoId=tecVinculado?tecVinculado.id:'';
  if(tecVinculado){dados.tecnicoNome=tecVinculado.nome;dados.tecnicoChapa=tecVinculado.chapa||dados.tecnicoChapa;}
@@ -4895,7 +5006,7 @@ function salvarOrdemManutencao(event,id){
  if(respVinculado){dados.responsavel=respVinculado.nome;dados.responsavelChapa=respVinculado.chapa||dados.responsavelChapa;}
  // Assinatura automática, sempre chapa primeiro e nome depois.
  dados.assinaturaExecutante=assinaturaChapaNome(dados.tecnicoChapa,dados.tecnicoNome)||dados.assinaturaExecutante;
- for(const [nomeAp,chapaAp,idAp] of [[dados.tecnicoNome,dados.tecnicoChapa,dados.tecnicoId],[dados.tecnico2Nome,dados.tecnico2Chapa,dados.tecnico2Id]]){
+ for(const [nomeAp,chapaAp,idAp] of (dados.tecnicosApontamento.length?dados.tecnicosApontamento.map(t=>[t.nome,t.chapa,t.id]):[[dados.tecnicoNome,dados.tecnicoChapa,dados.tecnicoId]])){
  if(dados.status!=='Cancelada'&&(nomeAp||chapaAp)&&dados.dataHoraInicio&&dados.dataHoraFim){
    const quem=[chapaAp,nomeAp].filter(Boolean).join(' - ');
    const conflitos=conflitosApontamentoTecnico(nomeAp,chapaAp,idAp,dados.dataHoraInicio,dados.dataHoraFim,id);
@@ -5165,9 +5276,10 @@ function folhaOrdemHTML(o){
  const linhaEquipe=(preenchida=false)=>preenchida
    ? `<tr><td>${val(o.descricao,'ATIVIDADE NÃO INFORMADA')}</td><td>${[tecnico,chapa].filter(Boolean).join(' / ')||'—'}</td><td>${inicio}</td><td>${fim}</td><td>${obs||'—'}</td><td><span class="assinatura-celula"></span></td></tr>`
    : '<tr><td></td><td></td><td></td><td></td><td></td><td><span class="assinatura-celula"></span></td></tr>';
- const tecnico2=val(o.tecnico2Nome,''),chapa2=val(o.tecnico2Chapa,'');
- const linhaSegundo=(tecnico2||chapa2)?`<tr><td>${val(o.descricao,'ATIVIDADE NÃO INFORMADA')}</td><td>${[tecnico2,chapa2].filter(Boolean).join(' / ')}</td><td>${inicio}</td><td>${fim}</td><td>${obs||'—'}</td><td><span class="assinatura-celula"></span></td></tr>`:'';
- const linhas=linhaEquipe(temApontamento)+(linhaSegundo||linhaEquipe(false))+Array.from({length:3},()=>linhaEquipe(false)).join('');
+ const listaApontados=tecnicosApontamentoOrdem(o);
+ const linhasApontados=listaApontados.slice(1).map(t=>`<tr><td>${val(o.descricao,'ATIVIDADE NÃO INFORMADA')}</td><td>${[val(t.nome,''),val(t.chapa,'')].filter(Boolean).join(' / ')}${t.horas>0?' · '+fmtHHDecimal(t.horas)+'H':''}</td><td>${inicio}</td><td>${fim}</td><td>${obs||'—'}</td><td><span class="assinatura-celula"></span></td></tr>`).join('');
+ const totalLinhas=1+Math.max(0,listaApontados.length-1);
+ const linhas=linhaEquipe(temApontamento)+linhasApontados+Array.from({length:Math.max(0,5-totalLinhas)},()=>linhaEquipe(false)).join('');
  const html=`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>ORDEM DE MANUTENÇÃO ${numero}</title>
  <style>
  @page{size:A4 portrait;margin:7mm}
@@ -5334,11 +5446,12 @@ async function baixarOrdem(id){
  const tecnico=up(o.tecnicoNome)==='—'?'':up(o.tecnicoNome),chapa=up(o.tecnicoChapa)==='—'?'':up(o.tecnicoChapa);
  const obsAp=up(o.observacaoAtividade)==='—'?'':up(o.observacaoAtividade);
  const temApontamento=!!(tecnico||chapa||o.dataHoraInicio||o.dataHoraFim||obsAp||Number(o.hhRealizada)>0);
- for(let r=0;r<5;r++){cx=M;const tecnico2=up(o.tecnico2Nome)==='—'?'':up(o.tecnico2Nome),chapa2=up(o.tecnico2Chapa)==='—'?'':up(o.tecnico2Chapa);
+ for(let r=0;r<5;r++){cx=M;const listaApontados=tecnicosApontamentoOrdem(o);
+  const extraApontado=listaApontados[r];
   const vals=(temApontamento&&r===0)
    ?[up(o.descricao)==='—'?'ATIVIDADE NÃO INFORMADA':up(o.descricao),[tecnico,chapa].filter(Boolean).join(' / ')||'—',dataHoraBR(o.dataHoraInicio),dataHoraBR(o.dataHoraFim),obsAp||'—','']
-   :(r===1&&(tecnico2||chapa2))
-   ?[up(o.descricao)==='—'?'ATIVIDADE NÃO INFORMADA':up(o.descricao),[tecnico2,chapa2].filter(Boolean).join(' / '),dataHoraBR(o.dataHoraInicio),dataHoraBR(o.dataHoraFim),obsAp||'—','']
+   :(r>=1&&extraApontado)
+   ?[up(o.descricao)==='—'?'ATIVIDADE NÃO INFORMADA':up(o.descricao),[up(extraApontado.nome)==='—'?'':up(extraApontado.nome),up(extraApontado.chapa)==='—'?'':up(extraApontado.chapa)].filter(Boolean).join(' / ')+(extraApontado.horas>0?' · '+fmtHHDecimal(extraApontado.horas)+'H':''),dataHoraBR(o.dataHoraInicio),dataHoraBR(o.dataHoraFim),obsAp||'—','']
    :['','','','','',''];
   cols.forEach(([,f],ci)=>{const w=CW*f;doc.setDrawColor(125,135,146);doc.setLineWidth(.2);doc.rect(cx,y,w,11.2);
    if(vals[ci]){doc.setFont('helvetica','bold');doc.setFontSize(6.4);doc.setTextColor(0,0,0);doc.text(doc.splitTextToSize(vals[ci],w-2).slice(0,3),cx+1,y+3.6);}
@@ -5350,7 +5463,7 @@ async function baixarOrdem(id){
  const fech=[
   ['NOME DO TÉCNICO',o.tecnicoNome],['CHAPA / MATRÍCULA',o.tecnicoChapa],['DATA E HORA DE INÍCIO',dataHoraBR(o.dataHoraInicio)],['DATA E HORA DE TÉRMINO',dataHoraBR(o.dataHoraFim)],
   ['HH PREVISTA (TEMPO)',hhFmt(o.hhPrevista)+' H'],['TÉCNICOS / HH TOTAL PREVISTA',`${qtdTec} TÉC. · ${hhFmt(hhTotalOrdem(o))} HH`],['HH REALIZADA / APONTADA',hhFmt(o.hhRealizada)+' H']];
- if(o.tecnico2Nome||o.tecnico2Chapa)fech.push(['SEGUNDO TÉCNICO',[o.tecnico2Chapa,o.tecnico2Nome].filter(Boolean).join(' - ')]);
+ if(tecnicosApontamentoOrdem(o).length>1)fech.push(['TÉCNICOS APONTADOS',textoTecnicosApontamento(o)]);
  const w4=(CW-3.6)/4;
  fech.forEach((linha,i)=>{if(i%4===0){garante(9.4);if(i>0)y+=9.4;}campo(linha[0],linha[1],M+(i%4)*(w4+1.2),w4);});
  y+=9.4;
@@ -5413,7 +5526,7 @@ async function baixarOrdem(id){
  doc.save(`ordem-${String(o.numero||'om').toLowerCase()}.pdf`);
  if(errosAnexos.length)alert(`A ordem foi baixada, mas ${errosAnexos.length} anexo(s) de imagem não puderam ser embutidos no PDF: ${errosAnexos.join(', ')}. Eles continuam salvos na ordem — abra pelo app.`);
 }
-function exportarOrdensCSV(){const lista=ordensNoPeriodo(lerOrdens());if(!lista.length){alert(`Não existem ordens em ${periodoRotulo()} para exportar.`);return;}const cols=['numero','numeroExterno','dataAbertura','equipamento','tag','setor','tipo','plano','prioridade','solicitante','responsavel','responsavelChapa','equipe','status','dataPrevista','hhPrevista','qtdTecnicos','hhTotal','hhRealizada','checklistProgresso','checklist','tecnicoNome','tecnicoChapa','tecnico2Nome','tecnico2Chapa','assinaturaExecutante','descricao','falha','materiais','execucao'];const csv='\uFEFF'+[cols.join(';'),...lista.map(o=>{const ck=checklistProgresso(o);const linha={...o,plano:planoOrdemTexto(o),responsavelChapa:responsavelChapaOrdem(o),assinaturaExecutante:assinaturaOrdemTexto(o),equipe:progEquipeOrdem(o),qtdTecnicos:qtdTecnicosOrdem(o),hhTotal:hhTotalOrdem(o),checklistProgresso:ck.total?`${ck.feitas} de ${ck.total}`:'',checklist:checklistOrdem(o).map(i=>(i.feito?'☑ ':'☐ ')+i.texto).join(' | ')};return cols.map(k=>'"'+String(linha[k]??'').replace(/"/g,'""')+'"').join(';');})].join('\r\n');const blob=new Blob([csvEmMaiusculas(csv)],{type:'text/csv;charset=utf-8;'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='Ordens_Manutencao_PCM.csv';a.click();URL.revokeObjectURL(url);}
+function exportarOrdensCSV(){const lista=ordensNoPeriodo(lerOrdens());if(!lista.length){alert(`Não existem ordens em ${periodoRotulo()} para exportar.`);return;}const cols=['numero','numeroExterno','dataAbertura','equipamento','tag','setor','tipo','plano','prioridade','solicitante','responsavel','responsavelChapa','equipe','status','dataPrevista','hhPrevista','qtdTecnicos','hhTotal','hhRealizada','checklistProgresso','checklist','tecnicoNome','tecnicoChapa','tecnico2Nome','tecnico2Chapa','tecnicosApontamento','assinaturaExecutante','descricao','falha','materiais','execucao'];const csv='\uFEFF'+[cols.join(';'),...lista.map(o=>{const ck=checklistProgresso(o);const linha={...o,plano:planoOrdemTexto(o),responsavelChapa:responsavelChapaOrdem(o),assinaturaExecutante:assinaturaOrdemTexto(o),equipe:progEquipeOrdem(o),qtdTecnicos:qtdTecnicosOrdem(o),hhTotal:hhTotalOrdem(o),tecnicosApontamento:textoTecnicosApontamento(o),checklistProgresso:ck.total?`${ck.feitas} de ${ck.total}`:'',checklist:checklistOrdem(o).map(i=>(i.feito?'☑ ':'☐ ')+i.texto).join(' | ')};return cols.map(k=>'"'+String(linha[k]??'').replace(/"/g,'""')+'"').join(';');})].join('\r\n');const blob=new Blob([csvEmMaiusculas(csv)],{type:'text/csv;charset=utf-8;'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='Ordens_Manutencao_PCM.csv';a.click();URL.revokeObjectURL(url);}
 
 
 // ==================== PROGRAMAÇÃO SEMANAL ====================
