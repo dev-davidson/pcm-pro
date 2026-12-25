@@ -3496,7 +3496,7 @@ function verOrdemRapido(id){
     ${vrSecao('Anexos',anexos.length?vrLista(anexos.map(a=>`${a.legenda||a.nome} (${a.tipo})`)):'')}
     ${vrSecao('Apontamento / execução',[o.execucao,o.observacaoAtividade].filter(x=>String(x||'').trim()).map(x=>`<p class="vr-texto">${escapeHtml(x)}</p>`).join(''))}
     ${vrSecao('Histórico de remarcações',vrLista(textoHistoricoRemarcacoes(o)))}
-    ${(o.tecnicoNome||o.tecnicoChapa||o.assinaturaExecutante)?vrSecao('Executante',`<p class="vr-texto">${escapeHtml([o.tecnicoNome,o.tecnicoChapa?'chapa '+o.tecnicoChapa:'',tecnicosApontamentoOrdem(o).length>1?'técnicos apontados: '+textoTecnicosApontamento(o):'',o.assinaturaConfirmada?'execução confirmada':''].filter(Boolean).join(' · '))}</p>`):''}`;
+    ${(o.tecnicoNome||o.tecnicoChapa||o.assinaturaExecutante)?vrSecao('Executante',`<p class="vr-texto">${escapeHtml((tecnicosApontamentoOrdem(o).length>1?['técnicos apontados: '+textoTecnicosApontamento(o)]:[o.tecnicoNome,o.tecnicoChapa?'chapa '+o.tecnicoChapa:'']).concat(o.assinaturaConfirmada?'execução confirmada':'').filter(Boolean).join(' · '))}</p>`):''}`;
   abrirVisualizacaoRapida(`${escapeHtml(o.numero||'Ordem')}${o.numeroExterno?' · Nº externo: '+escapeHtml(o.numeroExterno):''}`,'fa-clipboard-list',corpo,vrAcoesOrdem(o.id));
 }
 function verPlanoRapido(id){
@@ -5319,8 +5319,8 @@ function folhaOrdemHTML(o){
  </section>
  <section class="section"><h2>04 · DEVOLUÇÃO E ENCERRAMENTO — APONTAMENTO TRANSCRITO PELO PCM${o.assinaturaConfirmada?' · EXECUÇÃO CONFIRMADA NO APP':''}</h2>
  <div class="closing">
- <div class="field"><span class="label">NOME DO TÉCNICO</span><span class="value">${tecnico||'—'}</span></div>
- <div class="field"><span class="label">CHAPA / MATRÍCULA</span><span class="value">${chapa||'—'}</span></div>
+ ${listaApontados.length>1?`<div class="field wide"><span class="label">TÉCNICOS APONTADOS</span><span class="value">${val(textoTecnicosApontamento(o))}</span></div>`:`<div class="field"><span class="label">NOME DO TÉCNICO</span><span class="value">${tecnico||'—'}</span></div>
+ <div class="field"><span class="label">CHAPA / MATRÍCULA</span><span class="value">${chapa||'—'}</span></div>`}
  <div class="field"><span class="label">DATA E HORA DE INÍCIO</span><span class="value">${inicio}</span></div>
  <div class="field"><span class="label">DATA E HORA DE TÉRMINO</span><span class="value">${fim}</span></div>
  <div class="field"><span class="label">HH PREVISTA (TEMPO)</span><span class="value">${hhPrev}</span></div>
@@ -5460,12 +5460,14 @@ async function baixarOrdem(id){
   y+=11.2;}
  y+=1.2;
  secao('04 · DEVOLUÇÃO E ENCERRAMENTO — APONTAMENTO TRANSCRITO PELO PCM'+(o.assinaturaConfirmada?' · EXECUÇÃO CONFIRMADA NO APP':''));
+ const variosApontados=tecnicosApontamentoOrdem(o).length>1;
  const fech=[
-  ['NOME DO TÉCNICO',o.tecnicoNome],['CHAPA / MATRÍCULA',o.tecnicoChapa],['DATA E HORA DE INÍCIO',dataHoraBR(o.dataHoraInicio)],['DATA E HORA DE TÉRMINO',dataHoraBR(o.dataHoraFim)],
+  ...(variosApontados?[['TÉCNICOS APONTADOS',textoTecnicosApontamento(o),2]]:[['NOME DO TÉCNICO',o.tecnicoNome],['CHAPA / MATRÍCULA',o.tecnicoChapa]]),
+  ['DATA E HORA DE INÍCIO',dataHoraBR(o.dataHoraInicio)],['DATA E HORA DE TÉRMINO',dataHoraBR(o.dataHoraFim)],
   ['HH PREVISTA (TEMPO)',hhFmt(o.hhPrevista)+' H'],['TÉCNICOS / HH TOTAL PREVISTA',`${qtdTec} TÉC. · ${hhFmt(hhTotalOrdem(o))} HH`],['HH REALIZADA / APONTADA',hhFmt(o.hhRealizada)+' H']];
- if(tecnicosApontamentoOrdem(o).length>1)fech.push(['TÉCNICOS APONTADOS',textoTecnicosApontamento(o)]);
  const w4=(CW-3.6)/4;
- fech.forEach((linha,i)=>{if(i%4===0){garante(9.4);if(i>0)y+=9.4;}campo(linha[0],linha[1],M+(i%4)*(w4+1.2),w4);});
+ let colFech=0;
+ fech.forEach(linha=>{const span=linha[2]||1;if(colFech+span>4){y+=9.4;colFech=0;}if(colFech===0)garante(9.4);campo(linha[0],linha[1],M+colFech*(w4+1.2),span*w4+(span-1)*1.2);colFech+=span;});
  y+=9.4;
  garante(9.4);campo('OBSERVAÇÃO DA ATIVIDADE / TRANSCRIÇÃO',o.observacaoAtividade,M,2*w4+1.2);campo('SERVIÇO EXECUTADO / PENDÊNCIAS',o.execucao,M+2*(w4+1.2),2*w4+1.2);y+=9.4;
  if(anexos.length){secao(`05 · ANEXOS DESTA ORDEM: ${anexos.length}`);
@@ -5526,7 +5528,7 @@ async function baixarOrdem(id){
  doc.save(`ordem-${String(o.numero||'om').toLowerCase()}.pdf`);
  if(errosAnexos.length)alert(`A ordem foi baixada, mas ${errosAnexos.length} anexo(s) de imagem não puderam ser embutidos no PDF: ${errosAnexos.join(', ')}. Eles continuam salvos na ordem — abra pelo app.`);
 }
-function exportarOrdensCSV(){const lista=ordensNoPeriodo(lerOrdens());if(!lista.length){alert(`Não existem ordens em ${periodoRotulo()} para exportar.`);return;}const cols=['numero','numeroExterno','dataAbertura','equipamento','tag','setor','tipo','plano','prioridade','solicitante','responsavel','responsavelChapa','equipe','status','dataPrevista','hhPrevista','qtdTecnicos','hhTotal','hhRealizada','checklistProgresso','checklist','tecnicoNome','tecnicoChapa','tecnico2Nome','tecnico2Chapa','tecnicosApontamento','assinaturaExecutante','descricao','falha','materiais','execucao'];const csv='\uFEFF'+[cols.join(';'),...lista.map(o=>{const ck=checklistProgresso(o);const linha={...o,plano:planoOrdemTexto(o),responsavelChapa:responsavelChapaOrdem(o),assinaturaExecutante:assinaturaOrdemTexto(o),equipe:progEquipeOrdem(o),qtdTecnicos:qtdTecnicosOrdem(o),hhTotal:hhTotalOrdem(o),tecnicosApontamento:textoTecnicosApontamento(o),checklistProgresso:ck.total?`${ck.feitas} de ${ck.total}`:'',checklist:checklistOrdem(o).map(i=>(i.feito?'☑ ':'☐ ')+i.texto).join(' | ')};return cols.map(k=>'"'+String(linha[k]??'').replace(/"/g,'""')+'"').join(';');})].join('\r\n');const blob=new Blob([csvEmMaiusculas(csv)],{type:'text/csv;charset=utf-8;'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='Ordens_Manutencao_PCM.csv';a.click();URL.revokeObjectURL(url);}
+function exportarOrdensCSV(){const lista=ordensNoPeriodo(lerOrdens());if(!lista.length){alert(`Não existem ordens em ${periodoRotulo()} para exportar.`);return;}const cols=['numero','numeroExterno','dataAbertura','equipamento','tag','setor','tipo','plano','prioridade','solicitante','responsavel','responsavelChapa','equipe','status','dataPrevista','hhPrevista','qtdTecnicos','hhTotal','hhRealizada','checklistProgresso','checklist','tecnicoNome','tecnicoChapa','tecnicosApontamento','descricao','falha','materiais','execucao'];const csv='\uFEFF'+[cols.join(';'),...lista.map(o=>{const ck=checklistProgresso(o);const linha={...o,plano:planoOrdemTexto(o),responsavelChapa:responsavelChapaOrdem(o),assinaturaExecutante:assinaturaOrdemTexto(o),equipe:progEquipeOrdem(o),qtdTecnicos:qtdTecnicosOrdem(o),hhTotal:hhTotalOrdem(o),tecnicosApontamento:textoTecnicosApontamento(o),checklistProgresso:ck.total?`${ck.feitas} de ${ck.total}`:'',checklist:checklistOrdem(o).map(i=>(i.feito?'☑ ':'☐ ')+i.texto).join(' | ')};return cols.map(k=>'"'+String(linha[k]??'').replace(/"/g,'""')+'"').join(';');})].join('\r\n');const blob=new Blob([csvEmMaiusculas(csv)],{type:'text/csv;charset=utf-8;'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='Ordens_Manutencao_PCM.csv';a.click();URL.revokeObjectURL(url);}
 
 
 // ==================== PROGRAMAÇÃO SEMANAL ====================
