@@ -1036,6 +1036,14 @@ function ajustarTopbarOverflow(){
   const painel=document.getElementById('topbar-mais-painel');
   const botaoMais=document.getElementById('topbar-mais');
   if(!painel||!botaoMais) return;
+  // Com campo focado na barra (ex.: data da Programação do Dia no menu
+  // Dia), NÃO fechar menu nem mover grupo: mover o nó tira o foco e o
+  // teclado do tablet fecha sozinho (25/12/2026: teclado aparecia e
+  // sumia ao tentar trocar a data). O ajuste espera a próxima troca
+  // de tela/redimensionamento de verdade.
+  const focado=document.activeElement;
+  if(focado&&/^(INPUT|SELECT|TEXTAREA)$/.test(focado.tagName)
+    &&focado.closest&&focado.closest('#topbar-acoes,#topbar-mais-painel')) return;
   topbarFecharMais();
   topbarFecharMenus();
   if(!toolbar){ painel.replaceChildren(); botaoMais.hidden=true; return; }
@@ -1114,7 +1122,15 @@ document.addEventListener('click',(e)=>{
 document.addEventListener('keydown',(e)=>{ if(e.key==='Escape'){ topbarFecharMais(); topbarFecharMenus(); } });
 function agendarAjusteTopbar(){ requestAnimationFrame(()=>ajustarTopbarOverflow()); }
 let topbarResizeTimer=null;
+let topbarLarguraConhecida=window.innerWidth;
 window.addEventListener('resize',()=>{
+  // Abrir o teclado no tablet/celular encolhe só a ALTURA da tela e
+  // dispara resize: reagir a isso fechava o menu da barra e derrubava
+  // o foco/teclado no meio da digitação (data da Programação do Dia).
+  // A barra só precisa se reajustar quando a LARGURA muda (girar o
+  // aparelho, redimensionar a janela).
+  if(window.innerWidth===topbarLarguraConhecida) return;
+  topbarLarguraConhecida=window.innerWidth;
   clearTimeout(topbarResizeTimer);
   topbarResizeTimer=setTimeout(()=>ajustarTopbarOverflow(),120);
 });
@@ -6151,7 +6167,14 @@ function renderizarProgramacaoDia(){
   const estado=pdEstadoAtual();
   pdGarantirLinhasVazias();
   const campoData=document.getElementById('pd-data');
-  if(campoData&&campoData.value!==estado.data)campoData.value=estado.data;
+  // Não reescrever a data enquanto ela está sendo digitada (campo
+  // visível da máscara DD/MM/AAAA focado): reescrever no meio da
+  // edição brigava com a digitação no tablet.
+  const campoVisivel=campoData?campoData.previousElementSibling:null;
+  const editandoData=campoVisivel&&campoVisivel.classList
+    &&campoVisivel.classList.contains('mascara-data')
+    &&document.activeElement===campoVisivel;
+  if(campoData&&!editandoData&&campoData.value!==estado.data)campoData.value=estado.data;
   const lista=document.getElementById('pd-tecnicos-lista');
   if(lista){
     const nomes=[...new Set((typeof tecnicosAtivos==='function'?tecnicosAtivos():[])
@@ -6204,7 +6227,13 @@ function pdAbrirData(data){
   pdCarregarData(data);
   return true;
 }
-function pdMudarData(valor){ pdAbrirData(valor); }
+function pdMudarData(valor){
+  // Apagar a data para digitar outra não troca de dia nem redesenha a
+  // tela (redesenhar devolvia a data antiga e derrubava a edição no
+  // tablet): só data completa e válida abre o outro dia.
+  if(!pdDataValidaISO(valor))return;
+  pdAbrirData(valor);
+}
 function pdDataHoje(){ pdAbrirData(dataLocalISO()); }
 function pdAbrirDiaHistorico(data){
   if(!data){pdAtualizarStatusHistorico();return;}
