@@ -420,6 +420,7 @@ function aplicarPeriodo(periodo){
   renderizarPainelPeriodo();
   ajustarSemanaProgramacaoPeriodo(p);
   if(typeof atualizarDashboard==='function') atualizarDashboard();
+  if(typeof atualizarRetrabalhoIndicadores==='function') atualizarRetrabalhoIndicadores();
   if(typeof exibirHistorico==='function') exibirHistorico();
   if(typeof renderizarOrdens==='function') renderizarOrdens();
   if(typeof renderizarPlanos==='function') renderizarPlanos();
@@ -1326,7 +1327,7 @@ function atualizarDashboardOrdens(){
   if(!usuarioAtual){area.innerHTML='';return;}
   const c=dashOrdensCalculos(lerOrdens(),dataLocalISO());
   if(!c.totalOrdens&&!c.hhMes.qtd){
-    area.innerHTML=painelPrioridadeDashboardHTML()+`<div class="dash-ordens-vazio">Nenhuma ordem em ${escapeHtml(c.rotuloPeriodo)}. Lance ou importe ordens deste período, ou troque o mês no seletor do topo do app (vários meses ou Todos os meses) para ver os outros meses. Nada foi apagado: é só o filtro do período.</div>`;
+    area.innerHTML=painelPrioridadeDashboardHTML()+taxaFalhasPainelHTML(taxaFalhasResumo())+`<div class="dash-ordens-vazio">Nenhuma ordem em ${escapeHtml(c.rotuloPeriodo)}. Lance ou importe ordens deste período, ou troque o mês no seletor do topo do app (vários meses ou Todos os meses) para ver os outros meses. Nada foi apagado: é só o filtro do período.</div>`;
     return;
   }
   const quebra=(itens,fmt)=>itens.length?itens.map(i=>`${escapeHtml(i.equipe)}: ${fmt(i)}`).join(' · '):'—';
@@ -1373,6 +1374,7 @@ function atualizarDashboardOrdens(){
     </div>
   </div>
   ${retrabalhoPainelHTML(retrabalhoResumo(),5)}
+  ${taxaFalhasPainelHTML(taxaFalhasResumo())}
   <div class="dash-ordens-paineis">
     <div class="dash-ordens-painel">
       <h4>Preventiva × Corretiva (${escapeHtml(c.rotuloPeriodoCurto)})</h4>
@@ -2640,7 +2642,96 @@ function retrabalhoPainelHTML(resumo,limite){
     ${r.linhas.length>visiveis.length?`<small class="retrabalho-mais">Mostrando ${visiveis.length} de ${r.linhas.length}. A lista completa sai no Excel/PDF acima e na tela de Ordens, pela etiqueta RETRABALHO.</small>`:''}
   </div>`;
 }
+// ---- Taxa de falhas (literatura PCM, prévia aprovada 26/12/2026) ----
+// Falha = ordem corretiva do período (tipo Corretiva OU plano com o
+// código de corretiva configurado, mesma regra do retrabalho), sem
+// canceladas, respeitando o período global do topo. Taxa geral =
+// falhas ÷ dias decorridos do período: mês passado conta o mês
+// cheio, mês atual conta até hoje (inclusive), mês futuro conta 0;
+// vários meses somam. "Todos os meses": do mês da ordem mais antiga
+// até hoje. Ranking: top 5 equipamentos (equipamento e TAG
+// separados, criticidade A/B/C do cadastro quando houver).
+function taxaFalhasEhCorretiva(o){
+  return retrabalhoEhCorretiva(o)||ehPlanoCorretiva(planoOrdemTexto(o));
+}
+function taxaFalhasDiasMes(mes,hojeISO){
+  const hoje=/^\d{4}-\d{2}-\d{2}$/.test(String(hojeISO||''))?hojeISO:dataLocalISO();
+  const mesHoje=hoje.slice(0,7);
+  if(mes>mesHoje)return 0;
+  if(mes===mesHoje)return Number(hoje.slice(8,10));
+  return new Date(Number(mes.slice(0,4)),Number(mes.slice(5,7)),0).getDate();
+}
+function taxaFalhasDiasPeriodo(periodo,lista,hojeISO){
+  const per=periodo?periodoNormalizar(periodo):lerPeriodoSelecionado();
+  const hoje=/^\d{4}-\d{2}-\d{2}$/.test(String(hojeISO||''))?hojeISO:dataLocalISO();
+  if(!per.todos)return per.meses.reduce((t,m)=>t+taxaFalhasDiasMes(m,hoje),0);
+  const meses=(lista||[]).map(o=>ordemMesReferencia(o)).filter(Boolean).sort();
+  if(!meses.length)return taxaFalhasDiasMes(hoje.slice(0,7),hoje);
+  let total=0, cursor=meses[0];
+  const fim=hoje.slice(0,7);
+  while(cursor<=fim){
+    total+=taxaFalhasDiasMes(cursor,hoje);
+    const d=new Date(Number(cursor.slice(0,4)),Number(cursor.slice(5,7)),1);
+    cursor=dataLocalISO(d).slice(0,7);
+  }
+  return total;
+}
+function taxaFalhasResumo(lista,periodo,hojeISO,equipamentos){
+  const ordens=lista||lerOrdens();
+  const per=periodo?periodoNormalizar(periodo):lerPeriodoSelecionado();
+  const falhas=ordens.filter(o=>o&&o.status!=='Cancelada'&&taxaFalhasEhCorretiva(o)&&ordemNoPeriodo(o,per));
+  const dias=taxaFalhasDiasPeriodo(per,ordens,hojeISO);
+  const taxa=dias>0?falhas.length/dias:null;
+  const eqs=equipamentos||lerEquipamentos();
+  const porChave=new Map();
+  falhas.forEach(o=>{
+    const sep=separarEquipamentoTag(o.equipamento,o.tag);
+    const equipamento=maiusculasTexto(sep.equipamento||'SEM EQUIPAMENTO');
+    const tag=maiusculasTexto(sep.tag||'');
+    const chave=normalizarTextoEq(tag||equipamento);
+    const atual=porChave.get(chave)||{equipamento,tag,qtd:0};
+    atual.qtd++;
+    if(!atual.tag&&tag)atual.tag=tag;
+    porChave.set(chave,atual);
+  });
+  const ranking=[...porChave.values()].map(item=>{
+    const eq=item.tag?eqDaTag(item.tag,eqs):null;
+    return {...item,criticidade:eq?criticidadeLetraEq(eq):''};
+  }).sort((a,b)=>b.qtd-a.qtd||a.equipamento.localeCompare(b.equipamento)||a.tag.localeCompare(b.tag)).slice(0,5);
+  return {periodo:per,rotuloPeriodo:periodoRotulo(per),rotuloPeriodoCurto:periodoRotuloCurto(per),
+    totalFalhas:falhas.length,dias,taxa,ranking};
+}
+function taxaFalhasTaxaTexto(taxa){
+  if(taxa===null||taxa===undefined||!Number.isFinite(taxa))return '--';
+  return Number(taxa).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:2})+'/dia';
+}
+function taxaFalhasPainelHTML(resumo){
+  const r=resumo||taxaFalhasResumo();
+  const cores={A:'#f87171',B:'#fbbf24',C:'#4ade80'};
+  const linhas=r.ranking.length?r.ranking.map(item=>`
+      <div class="taxa-falhas-linha">
+        <span>${escapeHtml(item.equipamento)}${item.tag?' · TAG '+escapeHtml(item.tag):''}${item.criticidade?' · <b style="color:'+cores[item.criticidade]+'">'+item.criticidade+'</b>':''}</span>
+        <strong>${item.qtd} ${item.qtd===1?'falha':'falhas'}</strong>
+      </div>`).join('')
+    :'<p class="dash-ordens-vazio">Nenhuma falha (ordem corretiva) neste período.</p>';
+  return `<div class="dash-ordens-painel taxa-falhas-painel">
+    <h4>📉 Taxa de falhas — ${escapeHtml(r.rotuloPeriodoCurto)}</h4>
+    <div class="taxa-falhas-cards">
+      <div class="taxa-falhas-card"><span>Falhas no período</span><strong>${r.totalFalhas}</strong><small>ordens corretivas</small></div>
+      <div class="taxa-falhas-card"><span>Taxa geral</span><strong>${taxaFalhasTaxaTexto(r.taxa)}</strong><small>${r.totalFalhas} ${r.totalFalhas===1?'falha':'falhas'} em ${r.dias} ${r.dias===1?'dia':'dias'}</small></div>
+    </div>
+    <div class="taxa-falhas-ranking-titulo">Equipamentos que mais falham</div>
+    ${linhas}
+    <small class="taxa-falhas-nota">Calculado das ordens corretivas do período (tipo Corretiva ou código de corretiva configurado), sem digitar nada a mais. Dias: mês passado conta o mês cheio, mês atual até hoje.</small>
+  </div>`;
+}
+function atualizarTaxaFalhasIndicadores(){
+  const area=document.getElementById('indicadores-taxa-falhas');
+  if(!area)return;
+  area.innerHTML=usuarioAtual?taxaFalhasPainelHTML(taxaFalhasResumo()):'';
+}
 function atualizarRetrabalhoIndicadores(){
+  atualizarTaxaFalhasIndicadores();
   const area=document.getElementById('indicadores-retrabalho');
   if(!area)return;
   area.innerHTML=usuarioAtual?retrabalhoPainelHTML(retrabalhoResumo(),8):'';

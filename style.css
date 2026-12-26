@@ -2577,3 +2577,17 @@ html,body{overflow-x:clip}
 .retrabalho-botoes{display:flex;gap:8px}
 .retrabalho-mais{color:#94a3b8;display:block;margin-top:10px}
 @media(max-width:640px){.retrabalho-linha{flex-direction:column;align-items:flex-start}.retrabalho-acoes{justify-content:flex-start}}
+
+/* Taxa de falhas: painel no Dashboard/Indicadores (layout preto) */
+.taxa-falhas-painel{margin-bottom:14px}
+.taxa-falhas-cards{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
+.taxa-falhas-card{border:1px solid #263449;border-radius:12px;padding:12px;display:grid;gap:2px;align-content:start}
+.taxa-falhas-card span{color:#94a3b8;font-size:.72rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+.taxa-falhas-card strong{color:#f8fafc;font-size:1.55rem;line-height:1.15}
+.taxa-falhas-card small{color:#94a3b8}
+.taxa-falhas-ranking-titulo{color:#f8fafc;font-weight:700;margin-bottom:6px}
+.taxa-falhas-linha{display:flex;justify-content:space-between;gap:12px;color:#e2e8f0;border-bottom:1px solid #263449;padding:7px 0}
+.taxa-falhas-linha:last-of-type{border-bottom:none}
+.taxa-falhas-linha strong{color:#f8fafc;white-space:nowrap}
+.taxa-falhas-nota{color:#94a3b8;display:block;margin-top:10px}
+@media(max-width:480px){.taxa-falhas-cards{grid-template-columns:1fr}}
