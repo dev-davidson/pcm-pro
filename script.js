@@ -1487,7 +1487,7 @@ function relatorioMensalDados(mes,hojeISO,fontes){
     dash,aderenciaMes,topEquipamentos,indicadores,analisesMes,programacaoSemana
   };
 }
-function gerarRelatorioMensalPDF(){
+async function gerarRelatorioMensalPDF(){
   if(!window.jspdf?.jsPDF){alert('Biblioteca de PDF ainda carregando. Tente de novo em instantes.');return;}
   const periodo=lerPeriodoSelecionado();
   const d=relatorioMensalDados(periodo,dataLocalISO());
@@ -1611,7 +1611,7 @@ function gerarRelatorioMensalPDF(){
     doc.setPage(i);doc.setFont('helvetica','normal');doc.setFontSize(8.5);doc.setTextColor(...cinza);
     doc.text(`Página ${i} de ${totalPaginas}`,210-margem,290,{align:'right'});
   }
-  doc.save(d.periodo.todos?'relatorio-todos-os-meses.pdf'
+  await salvarPdfApp(doc,d.periodo.todos?'relatorio-todos-os-meses.pdf'
     :(d.meses.length===1?`relatorio-mensal-${d.meses[0]}.pdf`:`relatorio-periodo-${d.meses.join('_')}.pdf`));
 }
 
@@ -2069,20 +2069,15 @@ alert('Histórico limpo.');
 }
 }
 
-function exportarHistorico() {
+async function exportarHistorico() {
 const lista = historicoNoPeriodo(lerListaLocalStorage(`historicoMetricas_${usuarioAtual}`));
 if (!lista.length) return alert(`Nenhum histórico em ${periodoRotulo()}.`);
 const blob = new Blob([JSON.stringify(lista)], { type: 'application/json;charset=utf-8;' });
-const url = URL.createObjectURL(blob);
-const a = document.createElement('a');
-a.href = url;
 const usuarioArquivo = String(usuarioAtual).replace(/[^a-zA-Z0-9_-]+/g, '_');
-a.download = `historico_${usuarioArquivo}_${dataLocalISO()}.json`;
-a.click();
-URL.revokeObjectURL(url);
+await salvarArquivoApp(blob,`historico_${usuarioArquivo}_${dataLocalISO()}.json`);
 }
 
-function exportarCSV() {
+async function exportarCSV() {
 const historico = historicoNoPeriodo(lerListaLocalStorage(`historicoMetricas_${usuarioAtual}`));
 if (historico.length === 0) return alert(`Nenhum dado em ${periodoRotulo()}.`);
 
@@ -2099,16 +2094,11 @@ linhas.push(linha);
 
 const csv = linhas.map(row => row.map(c => `"${String(c).replace(/"/g, '""')}"`).join(';')).join('\r\n');
 const blob = new Blob(['\ufeff', csvEmMaiusculas(csv)], { type: 'text/csv;charset=utf-8;' });
-const url = URL.createObjectURL(blob);
-const a = document.createElement('a');
-a.href = url;
 const usuarioArquivo = String(usuarioAtual).replace(/[^a-zA-Z0-9_-]+/g, '_');
-a.download = `metricas_${usuarioArquivo}_${dataLocalISO()}.csv`;
-a.click();
-URL.revokeObjectURL(url);
+await salvarArquivoApp(blob,`metricas_${usuarioArquivo}_${dataLocalISO()}.csv`);
 }
 
-function gerarPDF() {
+async function gerarPDF() {
 if (!window.jspdf?.jsPDF) {
 alert('A biblioteca de PDF não foi carregada. Verifique sua conexão com a internet e tente novamente.');
 return;
@@ -2230,7 +2220,7 @@ for(let pg=1;pg<=paginas;pg++){
  doc.text(`${pg}/${paginas}`,194,290,{align:'right'});
 }
 const nomeArquivo=String(equipamento).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9_-]+/g,'_').replace(/^_+|_+$/g,'')||'equipamento';
-doc.save(`relatorio_pcm_${nomeArquivo}_${data}.pdf`);
+await salvarPdfApp(doc,`relatorio_pcm_${nomeArquivo}_${data}.pdf`);
 }
 
 // ==================== MODAL ====================
@@ -2521,16 +2511,12 @@ function importarEquipamentos(){
     alert(`Importação concluída: ${novos} equipamento(s) novo(s), ${atualizados} atualizado(s)${ignorados?`, ${ignorados} linha(s) ignorada(s) sem tag`:''}.`);
   }
 }
-function exportarEquipamentosCSV(){
+async function exportarEquipamentosCSV(){
   const lista = lerEquipamentos().slice().sort((a,b)=>String(a.tag||'').localeCompare(String(b.tag||''),'pt-BR',{numeric:true}));
   if(!lista.length){ alert('Não existem equipamentos para exportar.'); return; }
   const cols = ['tag','nome','area','criticidade','fabricanteModelo','ano','observacoes'];
   const csv = '\uFEFF' + [cols.join(';'), ...lista.map(e=>cols.map(k=>'"'+String(e[k] ?? '').replace(/"/g,'""')+'"').join(';'))].join('\r\n');
-  const blob = new Blob([csvEmMaiusculas(csv)],{type:'text/csv;charset=utf-8;'});
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url; a.download = 'Equipamentos_PCM.csv'; a.click();
-  URL.revokeObjectURL(url);
+  await salvarArquivoApp(new Blob([csvEmMaiusculas(csv)],{type:'text/csv;charset=utf-8;'}),'Equipamentos_PCM.csv');
 }
 
 
@@ -2695,16 +2681,12 @@ function verTecnicoRapido(id){
     ${ordens.length?vrSecao('Ordens recentes',`<ul class="vr-lista">${ordens.slice().sort((a,b)=>String(b.dataAbertura||'').localeCompare(String(a.dataAbertura||''))).slice(0,5).map(o=>`<li><strong>${escapeHtml(o.numero||'—')}</strong>${o.numeroExterno?' · Nº externo: '+escapeHtml(o.numeroExterno):''} — ${escapeHtml(o.descricao||o.tipo||'')} · ${escapeHtml(o.status||'')}</li>`).join('')}</ul>`):''}`;
   abrirVisualizacaoRapida(`${escapeHtml(t.nome||'Técnico')}${t.chapa?' · chapa '+escapeHtml(t.chapa):''}`,'fa-users',corpo,vrBotaoEditar('tecnico',t.id));
 }
-function exportarTecnicosCSV(){
+async function exportarTecnicosCSV(){
   const lista=lerTecnicos().slice().sort((a,b)=>String(a.nome||'').localeCompare(String(b.nome||''),'pt-BR'));
   if(!lista.length){alert('Não existem técnicos para exportar.');return;}
   const cols=['nome','chapa','equipe','funcao','turno','telefone','ativo','observacoes'];
   const csv='﻿'+[cols.join(';'),...lista.map(t=>cols.map(k=>'"'+String(k==='ativo'?(tecnicoAtivo(t)?'sim':'nao'):(t[k]??'')).replace(/"/g,'""')+'"').join(';'))].join('\r\n');
-  const blob=new Blob([csvEmMaiusculas(csv)],{type:'text/csv;charset=utf-8;'});
-  const url=URL.createObjectURL(blob);
-  const a=document.createElement('a');
-  a.href=url;a.download='Tecnicos_PCM.csv';a.click();
-  URL.revokeObjectURL(url);
+  await salvarArquivoApp(new Blob([csvEmMaiusculas(csv)],{type:'text/csv;charset=utf-8;'}),'Tecnicos_PCM.csv');
 }
 // Sugestões do cadastro no formulário da ordem (datalist; texto livre vale).
 // Nome e chapa são campos separados: escolher pelo nome preenche a chapa,
@@ -3247,7 +3229,7 @@ function importarPlanos(){
     alert(`Importação concluída: ${novos} plano(s) novo(s), ${atualizados} atualizado(s)${ignorados?`, ${ignorados} linha(s) ignorada(s) sem código/equipamento/TAG/FT`:''}.`);
   }
 }
-function exportarPlanosCSV(){
+async function exportarPlanosCSV(){
   const lista=lerPlanos().filter(p=>planoNoPeriodo(p)).slice().sort((a,b)=>String(a.codigo||'').localeCompare(String(b.codigo||''),'pt-BR',{numeric:true}));
   if(!lista.length){alert(`Não existem planos com próxima manutenção em ${periodoRotulo()} para exportar.`);return;}
   const linhas=lista.map(p=>{
@@ -3259,11 +3241,7 @@ function exportarPlanosCSV(){
   });
   const cab=['codigo','equipamento','tag','descricao','ft_dias','equipe','hh_prevista','ultima_manutencao','proxima_manutencao','status','tarefas','pecas_necessarias'];
   const csv='\uFEFF'+[cab.join(';'),...linhas.map(l=>l.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(';'))].join('\r\n');
-  const blob=new Blob([csvEmMaiusculas(csv)],{type:'text/csv;charset=utf-8;'});
-  const url=URL.createObjectURL(blob);
-  const a=document.createElement('a');
-  a.href=url;a.download='Planos_Manutencao_PCM.csv';a.click();
-  URL.revokeObjectURL(url);
+  await salvarArquivoApp(new Blob([csvEmMaiusculas(csv)],{type:'text/csv;charset=utf-8;'}),'Planos_Manutencao_PCM.csv');
 }
 // Envia os planos cadastrados para as colunas do Mapa 52 Semanas.
 // Só preenche as colunas (com confirmação se já houver algo); o Mapa
@@ -4093,13 +4071,9 @@ function importarPecas(){
     alert(`Importação concluída: ${novas} peça(s) nova(s), ${atualizadas} atualizada(s)${ignoradas?`, ${ignoradas} linha(s) ignorada(s) sem código`:''}.`);
   }
 }
-function baixarCSVEstoque(nomeArquivo,cabecalho,linhas){
+async function baixarCSVEstoque(nomeArquivo,cabecalho,linhas){
   const csv='\uFEFF'+[cabecalho.join(';'),...linhas.map(l=>l.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(';'))].join('\r\n');
-  const blob=new Blob([csvEmMaiusculas(csv)],{type:'text/csv;charset=utf-8;'});
-  const url=URL.createObjectURL(blob);
-  const a=document.createElement('a');
-  a.href=url;a.download=nomeArquivo;a.click();
-  URL.revokeObjectURL(url);
+  await salvarArquivoApp(new Blob([csvEmMaiusculas(csv)],{type:'text/csv;charset=utf-8;'}),nomeArquivo);
 }
 function exportarPecasCSV(){
   const lista=lerSobressalentes().slice().sort((a,b)=>String(a.codigo||'').localeCompare(String(b.codigo||''),'pt-BR',{numeric:true}));
@@ -4420,6 +4394,7 @@ function cardAnexoForm(a){
    <input type="text" class="form-control om-anexo-legenda" value="${escapeHtml(a.legenda)}" maxlength="120" placeholder="Ex.: Foto — rolamento travado (antes)" onchange="atualizarLegendaAnexoOM('${a.id}',this.value)">
    <small class="om-anexo-meta">${rotuloTipoAnexo(a.tipo)} · ${escapeHtml(a.nome)} · ${fmtTamanhoArquivo(a.tamanho)}</small>
    <div class="om-anexo-acoes"><button type="button" class="btn btn-sm btn-outline-light" onclick="abrirAnexoOM('${a.id}')"><i class="fas fa-expand"></i> Abrir</button>
+   <button type="button" class="btn btn-sm btn-outline-light" onclick="baixarAnexoOM('${a.id}')"><i class="fas fa-download"></i> Baixar anexo</button>
    <button type="button" class="btn btn-sm btn-outline-danger" onclick="excluirAnexoOM('${a.id}')"><i class="fas fa-trash"></i> Excluir anexo</button></div></div>`;
 }
 function secaoAnexosFormOM(){
@@ -4489,10 +4464,17 @@ function abrirAnexoOM(id){
     ? `<img src="${a.dataUrl}" alt="${titulo}" style="max-width:100%;max-height:92vh;display:block;margin:0 auto">`
     : anexoEhPDF(a)
       ? `<embed src="${a.dataUrl}" type="application/pdf" style="width:100%;height:92vh;border:0">`
-      : `<p style="text-align:center"><a href="${a.dataUrl}" download="${escapeHtml(a.nome)}" style="color:#93c5fd;font-size:18px">Baixar ${escapeHtml(a.nome)}</a></p>`;
+      : `<p style="text-align:center;font-size:18px">Para baixar ${escapeHtml(a.nome)}, volte ao app e use o botão Baixar anexo no card do anexo — ele salva na pasta dos arquivos do app.</p>`;
   w.document.open();
   w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${titulo}</title></head><body style="margin:0;background:#000;color:#f1f5f9;font-family:Arial,sans-serif"><h2 style="text-align:center;font-size:18px;padding:12px">${titulo}</h2>${corpo}</body></html>`);
   w.document.close();
+}
+async function baixarAnexoOM(id){
+  const a=anexosFormOM.find(x=>x.id===id); if(!a)return;
+  try{
+    const blob=await (await fetch(a.dataUrl)).blob();
+    await salvarArquivoApp(blob,a.nome||'anexo');
+  }catch(e){alert('Não consegui baixar este anexo neste aparelho. Ele continua salvo na ordem — abra pelo app.');}
 }
 function fmtHHDecimal(v){ return (Number(v)||0).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:2}); }
 function qtdTecnicosFormOM(){ return Math.max(1,Math.floor(Number(document.querySelector('#form-om [name="qtdTecnicos"]')?.value)||1)); }
@@ -5601,10 +5583,10 @@ async function baixarOrdem(id){
   doc.setFontSize(5.2);doc.setTextColor(51,51,51);doc.setFont('helvetica','normal');
   doc.text('PCM 4.0 · ANEXOS DA ORDEM',M,y+3.4);doc.text(`OM ${numero}`,W-M,y+3.4,{align:'right'});
  }
- doc.save(`ordem-${String(o.numero||'om').toLowerCase()}.pdf`);
+ await salvarPdfApp(doc,`ordem-${String(o.numero||'om').toLowerCase()}.pdf`);
  if(errosAnexos.length)alert(`A ordem foi baixada, mas ${errosAnexos.length} anexo(s) de imagem não puderam ser embutidos no PDF: ${errosAnexos.join(', ')}. Eles continuam salvos na ordem — abra pelo app.`);
 }
-function exportarOrdensCSV(){const lista=ordensNoPeriodo(lerOrdens());if(!lista.length){alert(`Não existem ordens em ${periodoRotulo()} para exportar.`);return;}const cols=['numero','numeroExterno','dataAbertura','equipamento','tag','setor','tipo','plano','prioridade','solicitante','responsavel','responsavelChapa','equipe','status','dataPrevista','hhPrevista','qtdTecnicos','hhTotal','hhRealizada','checklistProgresso','checklist','tecnicoNome','tecnicoChapa','tecnicosApontamento','descricao','falha','materiais','execucao'];const csv='\uFEFF'+[cols.join(';'),...lista.map(o=>{const ck=checklistProgresso(o);const linha={...o,plano:planoOrdemTexto(o),responsavelChapa:responsavelChapaOrdem(o),assinaturaExecutante:assinaturaOrdemTexto(o),equipe:progEquipeOrdem(o),qtdTecnicos:qtdTecnicosOrdem(o),hhTotal:hhTotalOrdem(o),tecnicosApontamento:textoTecnicosApontamento(o),checklistProgresso:ck.total?`${ck.feitas} de ${ck.total}`:'',checklist:checklistOrdem(o).map(i=>(i.feito?'☑ ':'☐ ')+i.texto).join(' | ')};return cols.map(k=>'"'+String(linha[k]??'').replace(/"/g,'""')+'"').join(';');})].join('\r\n');const blob=new Blob([csvEmMaiusculas(csv)],{type:'text/csv;charset=utf-8;'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='Ordens_Manutencao_PCM.csv';a.click();URL.revokeObjectURL(url);}
+async function exportarOrdensCSV(){const lista=ordensNoPeriodo(lerOrdens());if(!lista.length){alert(`Não existem ordens em ${periodoRotulo()} para exportar.`);return;}const cols=['numero','numeroExterno','dataAbertura','equipamento','tag','setor','tipo','plano','prioridade','solicitante','responsavel','responsavelChapa','equipe','status','dataPrevista','hhPrevista','qtdTecnicos','hhTotal','hhRealizada','checklistProgresso','checklist','tecnicoNome','tecnicoChapa','tecnicosApontamento','descricao','falha','materiais','execucao'];const csv='\uFEFF'+[cols.join(';'),...lista.map(o=>{const ck=checklistProgresso(o);const linha={...o,plano:planoOrdemTexto(o),responsavelChapa:responsavelChapaOrdem(o),assinaturaExecutante:assinaturaOrdemTexto(o),equipe:progEquipeOrdem(o),qtdTecnicos:qtdTecnicosOrdem(o),hhTotal:hhTotalOrdem(o),tecnicosApontamento:textoTecnicosApontamento(o),checklistProgresso:ck.total?`${ck.feitas} de ${ck.total}`:'',checklist:checklistOrdem(o).map(i=>(i.feito?'☑ ':'☐ ')+i.texto).join(' | ')};return cols.map(k=>'"'+String(linha[k]??'').replace(/"/g,'""')+'"').join(';');})].join('\r\n');await salvarArquivoApp(new Blob([csvEmMaiusculas(csv)],{type:'text/csv;charset=utf-8;'}),'Ordens_Manutencao_PCM.csv');}
 
 
 // ==================== PROGRAMAÇÃO SEMANAL ====================
@@ -5981,7 +5963,7 @@ function progTrazerParaSemana(id){
   const destino=isos.includes(hojeISO)?hojeISO:dataLocalISO(inicio);
   if(progAtualizarOrdem(id,destino))renderizarProgramacao();
 }
-function exportarProgramacaoCSV(){
+async function exportarProgramacaoCSV(){
   const {inicio,fim,isos,dias,daSemana,faixa}=(()=>{const d=progDadosSemana();return {...d,fim:d.dias[6]};})();
   const nomesDia=['Segunda','Terça','Quarta','Quinta','Sexta','Sábado','Domingo'];
   const linhas=[];
@@ -5993,11 +5975,7 @@ function exportarProgramacaoCSV(){
   if(!linhas.length){alert('Não há ordens nesta semana para exportar.');return;}
   const cab=['semana','dia','data_prevista','equipe','ordem','equipamento','tag','tipo','plano','prioridade','status','hh_prevista_tempo','qtd_tecnicos','hh_total','hh_total_formatada'];
   const csv='\uFEFF'+[cab.join(';'),...linhas.map(l=>l.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(';'))].join('\r\n');
-  const blob=new Blob([csvEmMaiusculas(csv)],{type:'text/csv;charset=utf-8;'});
-  const url=URL.createObjectURL(blob);
-  const a=document.createElement('a');
-  a.href=url;a.download=`Programacao_Semanal_${isos[0]}.csv`;a.click();
-  URL.revokeObjectURL(url);
+  await salvarArquivoApp(new Blob([csvEmMaiusculas(csv)],{type:'text/csv;charset=utf-8;'}),`Programacao_Semanal_${isos[0]}.csv`);
 }
 function imprimirProgramacao(){
   const {inicio,dias,isos,daSemana,faixa,feitasSemana,programacaoDia,cfg}=progDadosSemana();
@@ -6589,7 +6567,7 @@ function pdPrepararSemanaParaSaida(){
   }
   return dados;
 }
-function pdBaixarSemanaExcel(dados){
+async function pdBaixarSemanaExcel(dados){
   if(typeof XLSX==='undefined'){
     alert('A biblioteca de planilha ainda não carregou. Conecte na internet uma vez e recarregue o app; depois ela fica guardada para uso offline.');
     return false;
@@ -6656,21 +6634,20 @@ function pdBaixarSemanaExcel(dados){
       if(ws['F'+r]&&tipoLinha!=='cabecalho')ws['F'+r].z='0,00';
     });
     XLSX.utils.book_append_sheet(wb,ws,'Semana');
-    XLSX.writeFile(wb,`programacao-manutencao-semana-${dados.segunda}.xlsx`);
-    return true;
+    return await salvarPlanilhaApp(wb,`programacao-manutencao-semana-${dados.segunda}.xlsx`);
   }catch(e){
     alert('Não consegui gerar o Excel da semana neste aparelho. Nada foi apagado do histórico.');
     return false;
   }
 }
-function baixarProgramacaoSemanaExcel(){
+async function baixarProgramacaoSemanaExcel(){
   const dados=pdPrepararSemanaParaSaida();
   if(!dados)return false;
-  const ok=pdBaixarSemanaExcel(dados);
+  const ok=await pdBaixarSemanaExcel(dados);
   if(ok)renderizarProgramacaoDia();
   return ok;
 }
-function baixarProgramacaoSemanaPDF(){
+async function baixarProgramacaoSemanaPDF(){
   const dados=pdPrepararSemanaParaSaida();
   if(!dados)return false;
   if(!window.jspdf?.jsPDF){alert('Biblioteca de PDF ainda carregando. Tente de novo em instantes.');return false;}
@@ -6724,19 +6701,20 @@ function baixarProgramacaoSemanaPDF(){
     doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(120,130,145);
     doc.text(`Página ${p}`,196,290,{align:'right'});
   }
-  doc.save(`programacao-manutencao-semana-${dados.segunda}.pdf`);
+  await salvarPdfApp(doc,`programacao-manutencao-semana-${dados.segunda}.pdf`);
   renderizarProgramacaoDia();
   return true;
 }
-function pdFecharSemana(){
+async function pdFecharSemana(){
   const dados=pdPrepararSemanaParaSaida();
   if(!dados)return false;
   // 1) Baixa o Excel da semana ANTES de qualquer remoção. Se não baixar,
   //    nada é apagado.
-  if(!pdBaixarSemanaExcel(dados))return false;
+  const salvoSemana=await pdBaixarSemanaExcel(dados);
+  if(!salvoSemana)return false;
   // 2) Confirmação explícita, com o que vai sair do histórico.
   const listaDias=dados.dias.map(d=>`${d.diaSemana} ${d.dataBR} (${d.secoes[0].linhas.length} preventiva(s) + ${d.secoes[1].linhas.length} corretiva(s))`).join('\n');
-  if(!confirm(`Excel da semana baixado (programacao-manutencao-semana-${dados.segunda}.xlsx).\n\nFechar a semana de ${pdDataBR(dados.segunda)} a ${pdDataBR(dados.domingo)} e remover do histórico estes ${dados.dias.length} dia(s)?\n\n${listaDias}\n\nHH total da semana: ${dados.totalTexto}. Dias de outras semanas não são mexidos. Depois, abre a segunda-feira ${pdDataBR(dados.proximaSegunda)} para a nova semana. Sem o Excel baixado/backup, não tem volta pelo app.`)){
+  if(!confirm(`Excel da semana salvo (${salvoSemana.via==='pasta'?`na pasta "${salvoSemana.pasta}" como `:''}${salvoSemana.nome}).\n\nFechar a semana de ${pdDataBR(dados.segunda)} a ${pdDataBR(dados.domingo)} e remover do histórico estes ${dados.dias.length} dia(s)?\n\n${listaDias}\n\nHH total da semana: ${dados.totalTexto}. Dias de outras semanas não são mexidos. Depois, abre a segunda-feira ${pdDataBR(dados.proximaSegunda)} para a nova semana. Sem o Excel baixado/backup, não tem volta pelo app.`)){
     renderizarProgramacaoDia();
     return false;
   }
@@ -7510,7 +7488,7 @@ async function copiarProgramacaoDiaEmail(){
     alert('Não consegui copiar automaticamente neste navegador. Use Baixar Excel ou Baixar PDF.');
   }
 }
-function baixarProgramacaoDiaExcel(){
+async function baixarProgramacaoDiaExcel(){
   const dados=pdValidarSaida();
   if(!dados)return;
   if(typeof XLSX==='undefined'){
@@ -7572,9 +7550,9 @@ function baixarProgramacaoDiaExcel(){
     if(ws['E'+r]&&tipoLinha!=='cabecalho')ws['E'+r].z='0,00';
   });
   XLSX.utils.book_append_sheet(wb,ws,'Programação');
-  XLSX.writeFile(wb,`programacao-manutencao-${dados.dataISO}.xlsx`);
+  await salvarPlanilhaApp(wb,`programacao-manutencao-${dados.dataISO}.xlsx`);
 }
-function baixarProgramacaoDiaModelo(){
+async function baixarProgramacaoDiaModelo(){
   // Planilha modelo NEUTRA (sem marca) para preencher no Excel — inclusive
   // HH e técnico, que é mais rápido digitar lá — e subir de volta nesta
   // tela (tabela Preventivas). Mesmo visual simples da saída: cabeçalho
@@ -7637,9 +7615,9 @@ function baixarProgramacaoDiaModelo(){
     if(celula&&i>1)celula.s={font:{name:'Calibri',sz:11,color:{rgb:'1F2937'}},alignment:{vertical:'center',wrapText:true}};
   });
   XLSX.utils.book_append_sheet(wb,wsInst,'Instruções');
-  XLSX.writeFile(wb,'programacao-manutencao-modelo.xlsx');
+  await salvarPlanilhaApp(wb,'programacao-manutencao-modelo.xlsx');
 }
-function baixarProgramacaoDiaPDF(){
+async function baixarProgramacaoDiaPDF(){
   const dados=pdValidarSaida();
   if(!dados)return;
   if(!window.jspdf?.jsPDF){alert('Biblioteca de PDF ainda carregando. Tente de novo em instantes.');return;}
@@ -7682,7 +7660,7 @@ function baixarProgramacaoDiaPDF(){
   if(y>282){doc.addPage();y=16;}
   doc.setFont('helvetica','bold');doc.setFontSize(11.5);doc.setTextColor(30,58,95);
   doc.text(`Total geral: ${dados.totalTexto} HH`,14,y);
-  doc.save(`programacao-manutencao-${dados.dataISO}.pdf`);
+  await salvarPdfApp(doc,`programacao-manutencao-${dados.dataISO}.pdf`);
 }
 
 // ==================== BACKUP COMPLETO ====================
@@ -7808,44 +7786,62 @@ async function backupEscolherPasta(){
 }
 // Botão do card Backup completo: escolher/trocar a pasta sem fazer backup.
 async function escolherPastaBackup(){
-  if(!usuarioAtual){alert('Entre no sistema para escolher a pasta do backup.');return;}
+  if(!usuarioAtual){alert('Entre no sistema para escolher a pasta dos arquivos.');return;}
   if(!backupSuportaPasta()){
-    alert('Este aparelho/navegador não deixa o app escolher a pasta do backup (é limitação dele, comum no celular e no tablet). Aqui o backup continua baixando para a pasta de downloads do aparelho; no computador (Chrome/Edge) dá para escolher a pasta e o app lembra dela.');
+    alert('Este aparelho/navegador não deixa o app escolher a pasta dos arquivos (é limitação dele, comum no celular e no tablet). Aqui os arquivos continuam baixando para a pasta de downloads do aparelho; no computador (Chrome/Edge) dá para escolher a pasta e o app lembra dela para o backup e todos os downloads.');
     return;
   }
   const handle=await backupEscolherPasta();
   if(handle){
     atualizarPastaBackupUI();
-    alert(`Pasta do backup definida: "${handle.name}". Os próximos backups salvam direto nela, sem perguntar de novo.`);
+    alert(`Pasta dos arquivos definida: "${handle.name}". O backup e todos os downloads do app salvam direto nela, sem perguntar de novo.`);
   }
 }
 async function atualizarPastaBackupUI(){
   const el=document.getElementById('backup-pasta');
   if(!el)return;
   if(!backupSuportaPasta()){
-    el.textContent='Neste aparelho o backup baixa para a pasta de downloads (o navegador não deixa escolher pasta aqui).';
+    el.textContent='Neste aparelho os arquivos baixam para a pasta de downloads (o navegador não deixa escolher pasta aqui).';
     return;
   }
   const handle=usuarioAtual?await backupPastaGuardada():null;
   el.textContent=handle
-    ?`Pasta do backup: "${handle.name}" (o app lembra dela neste aparelho).`
-    :'Pasta do backup: ainda não escolhida — no próximo backup o app pergunta onde salvar e lembra da pasta.';
+    ?`Pasta dos arquivos: "${handle.name}" — backup e todos os downloads salvam nela (o app lembra neste aparelho).`
+    :'Pasta dos arquivos: ainda não escolhida — no próximo arquivo que baixar (backup, planilha, PDF, CSV...), o app pergunta onde salvar e lembra da pasta.';
 }
-// Grava o arquivo na pasta lembrada/escolhida; sem pasta, sem permissão
-// ou cancelando a escolha, baixa do jeito normal. Nunca lança erro para
-// quem chamou: importar/zerar seguem o fluxo com o backup baixado.
-async function salvarArquivoBackup(blob,nomeBase){
+// Nome sem sobrepor o anterior (pedido de Davidson, 26/12/2026): todo
+// arquivo que baixa do app ganha dia e hora no nome — se o nome já traz
+// a data completa, entra só a hora; o backup já nasce com dia e hora.
+function nomeArquivoSemSobrepor(nomeBase,agora){
+  const nome=String(nomeBase||'arquivo');
+  if(/-\d{4}-\d{2}-\d{2}-\d{4}(\.[^.]+)?$/.test(nome))return nome;
+  const d=agora instanceof Date?agora:new Date(agora||Date.now());
+  const p=n=>String(n).padStart(2,'0');
+  const carimbo=/\d{4}-\d{2}-\d{2}/.test(nome)
+    ?`-${p(d.getHours())}${p(d.getMinutes())}`
+    :`-${dataLocalISO(d)}-${p(d.getHours())}${p(d.getMinutes())}`;
+  return /\.[^.]+$/.test(nome)?nome.replace(/(\.[^.]+)$/,`${carimbo}$1`):nome+carimbo;
+}
+// Função ÚNICA de salvar arquivo do app (backup e todos os downloads:
+// planilhas, CSVs, PDFs, Word, .py, anexos): grava na pasta
+// lembrada/escolhida (a mesma do backup); sem pasta, sem permissão ou
+// cancelando a escolha, baixa do jeito normal. Nunca lança erro para
+// quem chamou: importar/fechar semana/zerar seguem o fluxo com o
+// arquivo baixado. Nome repetido na mesma pasta ganha sufixo -2, -3...
+async function salvarArquivoApp(blob,nomeBase){
+  const nomeComCarimbo=nomeArquivoSemSobrepor(nomeBase);
   if(backupSuportaPasta()){
     let pasta=await backupPastaComPermissao(await backupPastaGuardada());
     if(!pasta)pasta=await backupEscolherPasta();
     if(pasta){
       try{
-        // Mesmo minuto de um backup anterior: sufixo -2, -3... em vez de sobrepor.
-        let nome=nomeBase;
+        let nome=nomeComCarimbo;
         for(let i=2;;i++){
           try{await pasta.getFileHandle(nome,{create:false});}
           catch(e){break;}
-          nome=nomeBase.replace(/\.json$/,`-${i}.json`);
+          nome=/\.[^.]+$/.test(nomeComCarimbo)
+            ?nomeComCarimbo.replace(/(\.[^.]+)$/,`-${i}$1`)
+            :`${nomeComCarimbo}-${i}`;
         }
         const arquivo=await pasta.getFileHandle(nome,{create:true});
         const gravador=await arquivo.createWritable();
@@ -7857,8 +7853,18 @@ async function salvarArquivoBackup(blob,nomeBase){
     }
   }
   const url=URL.createObjectURL(blob);const a=document.createElement('a');
-  a.href=url;a.download=nomeBase;a.click();setTimeout(()=>URL.revokeObjectURL(url),4000);
-  return {nome:nomeBase,pasta:null,via:'download'};
+  a.href=url;a.download=nomeComCarimbo;a.click();setTimeout(()=>URL.revokeObjectURL(url),4000);
+  return {nome:nomeComCarimbo,pasta:null,via:'download'};
+}
+// Compatibilidade: o backup usa a mesma função única.
+async function salvarArquivoBackup(blob,nomeBase){return salvarArquivoApp(blob,nomeBase);}
+// Planilha (SheetJS) e PDF (jsPDF) viram Blob e salvam pela função única.
+async function salvarPlanilhaApp(wb,nomeBase){
+  const dados=XLSX.write(wb,{bookType:'xlsx',type:'array'});
+  return salvarArquivoApp(new Blob([dados],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),nomeBase);
+}
+async function salvarPdfApp(doc,nomeBase){
+  return salvarArquivoApp(doc.output('blob'),nomeBase);
 }
 async function fazerBackupCompleto(opcoes){
   if(!usuarioAtual){alert('Entre no sistema para fazer backup.');return false;}
@@ -8182,16 +8188,10 @@ async function copiarCodigoDashboardExecutivo(){
     alert('Código do Dashboard Executivo copiado.');
   }
 }
-function baixarCodigoDashboardExecutivo(){
+async function baixarCodigoDashboardExecutivo(){
   const codigo=document.getElementById('codigo-dashboard-executivo');
   if(!codigo)return;
-  const blob=new Blob([codigo.textContent],{type:'text/x-python;charset=utf-8'});
-  const url=URL.createObjectURL(blob);
-  const a=document.createElement('a');
-  a.href=url;
-  a.download='dashboard_executivo_pcm.py';
-  a.click();
-  URL.revokeObjectURL(url);
+  await salvarArquivoApp(new Blob([codigo.textContent],{type:'text/x-python;charset=utf-8'}),'dashboard_executivo_pcm.py');
 }
 
 
@@ -8281,7 +8281,7 @@ function gerarMapa52(){
   html+='</tbody></table>';
   document.getElementById('mapa52-previa').innerHTML=linhas.length?html:'<p class="mapa52-hint">Nenhum plano dessa equipe.</p>';
 }
-function baixarPdfMapa52(equipe){
+async function baixarPdfMapa52(equipe){
   const r=mapa52Ler(); if(!r)return;
   const linhas=r.dados.filter(d=>d.equipe===equipe);
   if(!linhas.length){alert(`Nenhum plano da equipe ${equipe}.`);return;}
@@ -8324,7 +8324,7 @@ function baixarPdfMapa52(equipe){
     doc.text(`Legenda: célula ${corNome} marcada = semana prevista da manutenção da equipe ${equipe}`,12,H-10);
     doc.text(`Página ${pagina+1}`,W-12,H-10,{align:'right'});
   }
-  doc.save(`mapa-52-semanas-${r.ano}-${equipe==='Elétrica'?'eletrica':'mecanica'}.pdf`);
+  await salvarPdfApp(doc,`mapa-52-semanas-${r.ano}-${equipe==='Elétrica'?'eletrica':'mecanica'}.pdf`);
 }
 function mapa52Salvar(){
   const dados={};MAPA52_CAMPOS.forEach(c=>dados[c]=document.getElementById('mapa52-'+c).value);
@@ -9142,7 +9142,7 @@ function impModeloAbas(){
   });
   return abas;
 }
-function baixarPlanilhaModelo(){
+async function baixarPlanilhaModelo(){
   if(typeof XLSX==='undefined'){
     alert('A biblioteca de planilha ainda não carregou. Conecte na internet uma vez e recarregue o app; depois ela fica guardada para uso offline.');
     return;
@@ -9153,7 +9153,7 @@ function baixarPlanilhaModelo(){
     ws['!cols']=linhas[0].map((_,i)=>({wch:Math.min(42,Math.max(16,...linhas.map(l=>String(l[i]??'').length+2)))}));
     XLSX.utils.book_append_sheet(wb,ws,nome);
   });
-  XLSX.writeFile(wb,'pcm-pro-planilha-modelo-importacao.xlsx');
+  await salvarPlanilhaApp(wb,'pcm-pro-planilha-modelo-importacao.xlsx');
 }
 
 // ---- Exportar planilha com os dados atuais (mesmo formato do modelo) ----
@@ -9209,7 +9209,7 @@ function impExportarAbas(){
     {nome:'Ordens',linhas:[cab('ordens'),...dadosMaiusculas(ordens)]}
   ];
 }
-function exportarPlanilhaDadosAtuais(){
+async function exportarPlanilhaDadosAtuais(){
   if(typeof XLSX==='undefined'){
     alert('A biblioteca de planilha ainda não carregou. Conecte na internet uma vez e recarregue o app; depois ela fica guardada para uso offline.');
     return;
@@ -9221,7 +9221,7 @@ function exportarPlanilhaDadosAtuais(){
     ws['!cols']=linhas[0].map((_,i)=>({wch:Math.min(42,Math.max(16,...linhas.map(l=>String(l[i]??'').split('\n')[0].length+2)))}));
     XLSX.utils.book_append_sheet(wb,ws,nome);
   });
-  XLSX.writeFile(wb,`pcm-pro-dados-${dataLocalISO()}.xlsx`);
+  await salvarPlanilhaApp(wb,`pcm-pro-dados-${dataLocalISO()}.xlsx`);
 }
 
 // ---- Planilha completa: TUDO que está no app, uma aba por parte ----
@@ -9391,7 +9391,7 @@ function planilhaCompletaAbas(){
   ];
   return abas.map(a=>({nome:a.nome,linhas:pcLinhas(a.linhas)}));
 }
-function baixarPlanilhaCompleta(){
+async function baixarPlanilhaCompleta(){
   if(typeof XLSX==='undefined'){
     alert('A biblioteca de planilha ainda não carregou. Conecte na internet uma vez e recarregue o app; depois ela fica guardada para uso offline.');
     return;
@@ -9408,8 +9408,8 @@ function baixarPlanilhaCompleta(){
     }
     XLSX.utils.book_append_sheet(wb,ws,nome);
   });
-  XLSX.writeFile(wb,`pcm-pro-planilha-completa-${dataLocalISO()}.xlsx`);
-  alert(`Planilha completa gerada com ${abas.length} abas: ${abas.map(a=>a.nome).join(', ')}. Ela traz tudo que está no app, sem filtro de período. Para restaurar o app, o arquivo continua sendo o backup completo (JSON).`);
+  const salvoCompleta=await salvarPlanilhaApp(wb,`pcm-pro-planilha-completa-${dataLocalISO()}.xlsx`);
+  alert(`Planilha completa gerada (${salvoCompleta.via==='pasta'?`na pasta "${salvoCompleta.pasta}" como `:''}${salvoCompleta.nome}) com ${abas.length} abas: ${abas.map(a=>a.nome).join(', ')}. Ela traz tudo que está no app, sem filtro de período. Para restaurar o app, o arquivo continua sendo o backup completo (JSON).`);
 }
 
 // ---- Leitura do arquivo (.xlsx via SheetJS, .csv próprio) ----
@@ -9791,17 +9791,15 @@ function anWordHTML(a){
   ${a.observacoes?`<h2>Observações</h2><p>${escapeHtml(a.observacoes).replace(/\n/g,'<br>')}</p>`:''}
   </body></html>`;
 }
-function baixarAnaliseWord(id){
+async function baixarAnaliseWord(id){
   const a=lerAnalises().find(x=>x.id===id); if(!a)return;
   const slug=String(a.titulo||'analise').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,60)||'analise';
-  const blob=new Blob(['\ufeff'+anWordHTML(a)],{type:'application/msword;charset=utf-8;'});
-  const url=URL.createObjectURL(blob);const link=document.createElement('a');
-  link.href=url;link.download=`analise-${a.tipo}-${slug}.doc`;link.click();
-  setTimeout(()=>URL.revokeObjectURL(url),4000);
+  await salvarArquivoApp(new Blob(['\ufeff'+anWordHTML(a)],{type:'application/msword;charset=utf-8;'}),`analise-${a.tipo}-${slug}.doc`);
 }
-function baixarTodasAnalisesWord(){
+async function baixarTodasAnalisesWord(){
   const lista=analisesNoPeriodo(lerAnalises());
   if(!lista.length){alert(`Nenhuma análise em ${periodoRotulo()} para baixar.`);return;}
-  lista.forEach((a,i)=>setTimeout(()=>baixarAnaliseWord(a.id),i*700));
-  alert(`Baixando ${lista.length} análise(s) em Word, um arquivo por análise. Se o navegador perguntar, permita vários downloads.`);
+  // Um por vez, na mesma pasta lembrada: nome repetido ganha sufixo.
+  for(const a of lista)await baixarAnaliseWord(a.id);
+  alert(`${lista.length} análise(s) em Word salva(s), um arquivo por análise, na pasta dos arquivos do app (ou nos downloads deste aparelho).`);
 }
