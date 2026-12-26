@@ -1345,7 +1345,7 @@ function atualizarDashboardOrdens(){
     <div class="dash-ordens-card">
       <span class="dash-ordens-rotulo">Idade média das abertas</span>
       <strong>${dashOrdensFmtDias(c.idadeMedia.dias)}</strong>
-      <small>da abertura até hoje · ${c.idadeMedia.qtd} ordem${c.idadeMedia.qtd===1?'':'ns'}</small>
+      <small>da abertura até hoje · ${c.idadeMedia.qtd} ${c.idadeMedia.qtd===1?'ordem':'ordens'}</small>
       <small>${quebra(c.idadeMedia.equipes,i=>dashOrdensFmtDias(i.valor))}</small>
     </div>
   </div>
