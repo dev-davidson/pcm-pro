@@ -2411,3 +2411,24 @@ html,body{overflow-x:clip}
 .om-tecnico-extra{display:grid;grid-template-columns:2fr 1fr 1fr auto;gap:8px;align-items:end;margin-bottom:8px}
 .om-tecnico-remover{white-space:nowrap}
 @media(max-width:640px){.om-tecnico-extra{grid-template-columns:1fr 1fr}}
+
+/* Rotina PCM: seleção de anotações + semana enxergando o dia */
+.pd-modal-anotacoes{z-index:1200}
+.pd-selecao-conteudo{max-width:560px;max-height:88vh;display:flex;flex-direction:column}
+.pd-selecao-topo{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.pd-selecao-topo h3{margin:0}
+.pd-selecao-origem{color:#94a3b8;font-size:.88rem;margin:8px 0 10px}
+.pd-selecao-lista{display:grid;gap:8px;overflow-y:auto;padding-right:2px}
+.pd-selecao-item{display:flex;gap:10px;align-items:flex-start;background:#0b1220;border:1px solid #263449;border-radius:10px;padding:9px 11px;cursor:pointer;margin:0}
+.pd-selecao-item input{width:18px;height:18px;margin-top:2px;accent-color:#2563eb;flex:0 0 auto}
+.pd-selecao-texto{flex:1;color:#f1f5f9;font-weight:600;overflow-wrap:anywhere}
+.pd-selecao-item small{color:#94a3b8;white-space:nowrap}
+.pd-selecao-acoes{display:flex;gap:10px;justify-content:flex-end;margin-top:14px}
+.pg-extra{border-top:3px solid #16a34a;padding-top:9px;margin-top:11px}
+.pg-extra-titulo{color:#86efac;font-weight:700;font-size:.88rem;margin-top:8px}
+.pg-extra-titulo:first-child{margin-top:0}
+.pg-feita{opacity:.92}
+.pg-progdia{background:#0b1220;border:1px solid #263449;border-radius:10px;padding:9px;margin-top:8px;color:#cbd5e1;font-size:.88rem}
+.pg-progdia .pg-extra-titulo{color:#93c5fd}
+.pg-progdia-total{font-weight:800;color:#f8fafc;margin-top:3px}
+.pg-progdia small{color:#94a3b8}

@@ -5656,9 +5656,27 @@ function salvarProgramacaoConfig(cfg,marcar=true){
 function progNum(v){const n=Number(String(v??'').replace(',','.'));return Number.isFinite(n)&&n>0?n:0;}
 function progEquipeDia(cfg,equipe,dataISO){
   const proprio=cfg.porData?.[dataISO]?.[equipe];
-  const base=proprio!==undefined?proprio:(cfg.padrao?.[equipe]||{tecnicos:'',horas:''});
-  const tecnicos=progNum(base.tecnicos),horas=progNum(base.horas);
-  return {tecnicos:base.tecnicos??'',horas:base.horas??'',total:tecnicos*horas,proprio:proprio!==undefined};
+  if(proprio!==undefined){
+    // Valor do dia digitado manda, mesmo zerado (ferias/afastamento).
+    const tecnicos=progNum(proprio.tecnicos),horas=progNum(proprio.horas);
+    return {tecnicos:proprio.tecnicos??'',horas:proprio.horas??'',total:tecnicos*horas,proprio:true,origem:'valor do dia'};
+  }
+  const pad=cfg.padrao?.[equipe]||{tecnicos:'',horas:''};
+  if(progNum(pad.tecnicos)>0){
+    const tecnicos=progNum(pad.tecnicos),horas=progNum(pad.horas);
+    return {tecnicos:pad.tecnicos??'',horas:pad.horas??'',total:tecnicos*horas,proprio:false,origem:'padrão'};
+  }
+  // Sem padrao digitado: o CADASTRO de tecnicos ativos da equipe vira o
+  // padrao (tecnicos ativos x horas padrao/dia; sem horas padrao, dia de
+  // 8h), para a HH disponivel nao ficar "nao informada" com equipe
+  // cadastrada. Digitar padrao ou valor do dia volta a mandar.
+  const nCadastro=['Mecânica','Elétrica'].includes(equipe)&&typeof tecnicosAtivosPorEquipe==='function'
+    ?tecnicosAtivosPorEquipe(equipe):0;
+  if(nCadastro>0){
+    const horas=progNum(pad.horas)>0?pad.horas:'8';
+    return {tecnicos:String(nCadastro),horas,total:nCadastro*progNum(horas),proprio:false,origem:'cadastro'};
+  }
+  return {tecnicos:pad.tecnicos??'',horas:pad.horas??'',total:0,proprio:false,origem:'padrão'};
 }
 function progHHDisp(cfg,equipe,dataISO){return progEquipeDia(cfg,equipe,dataISO).total;}
 function progSalvarPadrao(equipe,campo,valor){
@@ -5673,8 +5691,11 @@ function progSalvarDia(equipe,dataISO,campo,valor){
   const novo={tecnicos:String(atual.tecnicos??''),horas:String(atual.horas??'')};
   novo[campo]=String(valor??'').trim();
   const pad=cfg.padrao[equipe]||{tecnicos:'',horas:''};
+  const semProprio={padrao:cfg.padrao,porData:{}};
+  const efetivo=progEquipeDia(semProprio,equipe,dataISO);
   cfg.porData[dataISO]=cfg.porData[dataISO]||{};
-  if(novo.tecnicos===String(pad.tecnicos??'')&&novo.horas===String(pad.horas??''))delete cfg.porData[dataISO][equipe];
+  if((novo.tecnicos===String(pad.tecnicos??'')&&novo.horas===String(pad.horas??''))
+    ||(novo.tecnicos===String(efetivo.tecnicos??'')&&novo.horas===String(efetivo.horas??'')))delete cfg.porData[dataISO][equipe];
   else cfg.porData[dataISO][equipe]=novo;
   if(!Object.keys(cfg.porData[dataISO]).length)delete cfg.porData[dataISO];
   if(salvarProgramacaoConfig(cfg))renderizarProgramacao();
@@ -5774,14 +5795,38 @@ function progEquipeOrdem(o){
   if(o?.planoId){const p=lerPlanos().find(x=>x.id===o.planoId);if(p)return equipeValidaPlano(p.equipe);}
   return 'Sem equipe';
 }
-function progOrdensFiltradas(){
+function progOrdensBaseFiltradas(){
   atualizarFiltroEquipes('pg-filtro-equipe',ordensNoPeriodo(lerOrdens()));
   const equipe=document.getElementById('pg-filtro-equipe')?.value||'';
   const tipo=document.getElementById('pg-filtro-tipo')?.value||'';
   return ordensNoPeriodo(lerOrdens())
-    .filter(o=>!['Concluída','Encerrada','Cancelada'].includes(o.status))
     .map(o=>({...o,_equipe:progEquipeOrdem(o)}))
     .filter(o=>(!equipe||o._equipe===equipe)&&(!tipo||o.tipo===tipo));
+}
+function progOrdensFiltradas(){
+  return progOrdensBaseFiltradas()
+    .filter(o=>!['Concluída','Encerrada','Cancelada'].includes(o.status));
+}
+// Resumo das linhas da Programacao do Dia de uma data (dia salvo no
+// historico; sem salvo, o rascunho aberto daquela data). E so leitura
+// para a grade semanal enxergar o dia: nao soma na HH programada das
+// ordens nem cria ordem.
+function progResumoProgramacaoDia(iso){
+  let linhas=null,origem='';
+  const salvo=typeof pdDiaSalvo==='function'?pdDiaSalvo(iso):null;
+  if(salvo&&Array.isArray(salvo.linhas)){linhas=salvo.linhas;origem='salva';}
+  else if(typeof pdEstadoAtual==='function'){
+    const estado=pdEstadoAtual();
+    if(estado&&estado.data===iso&&Array.isArray(estado.linhas)){linhas=estado.linhas;origem='rascunho';}
+  }
+  if(!linhas)return null;
+  const preenchidas=linhas.filter(pdLinhaPreenchida);
+  if(!preenchidas.length)return null;
+  const prev=preenchidas.filter(l=>pdTipoLinha(l)==='preventiva');
+  const corr=preenchidas.filter(l=>pdTipoLinha(l)==='corretiva');
+  return {origem,preventivas:prev.length,corretivas:corr.length,
+    hhPreventivas:pdSomarHHLinhas(prev),hhCorretivas:pdSomarHHLinhas(corr),
+    hhTotal:pdSomarHHLinhas(preenchidas)};
 }
 function progDadosSemana(){
   if(!progInicioSemana)progInicioSemana=progSegunda();
@@ -5792,7 +5837,17 @@ function progDadosSemana(){
   const daSemana=ordens.filter(o=>isos.includes(String(o.dataPrevista||'').slice(0,10)));
   const faixa=ordens.filter(o=>{const dp=String(o.dataPrevista||'').slice(0,10);return !dp||dp<isos[0];})
     .sort((a,b)=>String(a.dataPrevista||'9999').localeCompare(String(b.dataPrevista||'9999')));
-  return {inicio,dias,isos,ordens,daSemana,faixa,cfg:lerProgramacaoConfig()};
+  // Feitas da semana: concluidas/encerradas pelo dia do termino (sem
+  // termino, pela data prevista), para o fechamento do dia aparecer na
+  // grade. Nao entram na HH programada/ocupacao (ja sairam do backlog).
+  const feitasSemana=progOrdensBaseFiltradas()
+    .filter(o=>['Concluída','Encerrada'].includes(o.status)
+      &&isos.includes(dataEncerramentoOrdem(o)))
+    .sort((a,b)=>dataEncerramentoOrdem(a).localeCompare(dataEncerramentoOrdem(b))
+      ||String(a.numero||'').localeCompare(String(b.numero||'')));
+  const programacaoDia={};
+  isos.forEach(iso=>{const r=progResumoProgramacaoDia(iso);if(r)programacaoDia[iso]=r;});
+  return {inicio,dias,isos,ordens,daSemana,faixa,feitasSemana,programacaoDia,cfg:lerProgramacaoConfig()};
 }
 function progHH(ordens){return ordens.reduce((s,o)=>s+hhTotalOrdem(o),0);}
 function progFmtHH(horas){return formatarHorasMinutos((Number(horas)||0)*60);}
@@ -5814,7 +5869,7 @@ function progCardOrdem(o,naFaixa){
 function renderizarProgramacao(){
   const grade=document.getElementById('pg-grade');
   if(!grade)return;
-  const {inicio,dias,isos,daSemana,faixa,cfg}=progDadosSemana();
+  const {inicio,dias,isos,daSemana,faixa,feitasSemana,programacaoDia,cfg}=progDadosSemana();
   const nomesDia=['Segunda','Terça','Quarta','Quinta','Sexta','Sábado','Domingo'];
   const fim=dias[6];
   const rotulo=document.getElementById('pg-semana-label');
@@ -5825,8 +5880,13 @@ function renderizarProgramacao(){
   const hhDisp=isos.reduce((s,iso)=>s+equipesHH.reduce((a,eq)=>a+progHHDisp(cfg,eq,iso),0),0);
   const setTxt=(id,v)=>{const el=document.getElementById(id);if(el)el.textContent=v;};
   setTxt('pg-total',daSemana.length);
+  const diasComProgDia=Object.keys(programacaoDia||{}).length;
+  setTxt('pg-total-detalhe',`${(feitasSemana||[]).length} feita(s) na semana`
+    +(diasComProgDia?` · Programação do Dia em ${diasComProgDia} dia(s)`:''));
   setTxt('pg-hh-prog',progFmtHH(hhProg));
   setTxt('pg-hh-disp',hhDisp>0?progFmtHH(hhDisp):'não informada');
+  const usaCadastro=isos.some(iso=>equipesHH.some(eq=>progEquipeDia(cfg,eq,iso).origem==='cadastro'));
+  setTxt('pg-hh-disp-detalhe',hhDisp>0?(usaCadastro?'pelo cadastro de técnicos (sem padrão digitado)':'padrão/valor do dia'):'cadastre técnicos ou informe o padrão');
   setTxt('pg-ocupacao',hhDisp>0?Math.round(hhProg/hhDisp*100)+'%':'—');
   setTxt('pg-vencidas',faixa.length);
   [['Mecânica','mecanica'],['Elétrica','eletrica']].forEach(([eq,suf])=>{
@@ -5838,7 +5898,10 @@ function renderizarProgramacao(){
     const tot=progNum(pad.tecnicos)*progNum(pad.horas);
     setTxt('pg-padrao-total-'+suf,tot>0?'= '+progFmtHH(tot)+'/dia':'');
     const nAtivos=tecnicosAtivosPorEquipe(eq);
-    setTxt('pg-sugestao-'+suf,nAtivos?`Cadastro ${eq}: ${nAtivos} técnico${nAtivos===1?'':'s'} ativo${nAtivos===1?'':'s'}.`:`Cadastro ${eq}: nenhum técnico ativo.`);
+    const semPadrao=!(progNum(pad.tecnicos)>0);
+    setTxt('pg-sugestao-'+suf,nAtivos
+      ?`Cadastro ${eq}: ${nAtivos} técnico${nAtivos===1?'':'s'} ativo${nAtivos===1?'':'s'}${semPadrao?' — HH disponível usando o cadastro':''}.`
+      :`Cadastro ${eq}: nenhum técnico ativo.`);
     const btnUsar=document.getElementById('pg-usar-cadastro-'+suf);
     if(btnUsar)btnUsar.disabled=!nAtivos||String(pad.tecnicos??'')===String(nAtivos);
   });
@@ -5864,14 +5927,32 @@ function renderizarProgramacao(){
       const classe=estourado?'estourado':(apertado?'apertado':'');
       return `<section class="pg-equipe ${classeEquipe(equipe)} ${classe}">
         <div class="pg-equipe-topo"><strong>${escapeHtml(equipe)}</strong><span>${lista.length} orde${lista.length===1?'m':'ns'}</span></div>
-        <div class="pg-hh"><span>HH prog. <strong>${escapeHtml(progFmtHH(prog))}</strong></span>${semHH?'':(()=>{const ed=progEquipeDia(cfg,equipe,iso);return `<span class="pg-hh-campos"><label>Téc. <input type="number" min="0" step="1" class="form-control pg-hh-input pg-tec-input" value="${escapeHtml(ed.tecnicos)}" placeholder="0" title="Quantidade de técnicos desta equipe neste dia" onchange="progSalvarDia('${equipe}','${iso}','tecnicos',this.value)"></label><span>×</span><label><input type="number" min="0" step="0.5" class="form-control pg-hh-input" value="${escapeHtml(ed.horas)}" placeholder="0" title="Horas por técnico neste dia" onchange="progSalvarDia('${equipe}','${iso}','horas',this.value)"> h</label><span>= <strong>${disp>0?escapeHtml(progFmtHH(disp)):'—'}</strong> disp.</span><span class="pg-hh-origem ${ed.proprio?'proprio':''}">${ed.proprio?'valor do dia':'padrão'}</span>${ed.proprio?`<button type="button" class="btn btn-outline-light btn-sm pg-voltar-padrao" title="Voltar ao padrão da equipe" onclick="progVoltarPadrao('${equipe}','${iso}')">voltar ao padrão</button>`:''}</span>`;})()}</div>
+        <div class="pg-hh"><span>HH prog. <strong>${escapeHtml(progFmtHH(prog))}</strong></span>${semHH?'':(()=>{const ed=progEquipeDia(cfg,equipe,iso);return `<span class="pg-hh-campos"><label>Téc. <input type="number" min="0" step="1" class="form-control pg-hh-input pg-tec-input" value="${escapeHtml(ed.tecnicos)}" placeholder="0" title="Quantidade de técnicos desta equipe neste dia" onchange="progSalvarDia('${equipe}','${iso}','tecnicos',this.value)"></label><span>×</span><label><input type="number" min="0" step="0.5" class="form-control pg-hh-input" value="${escapeHtml(ed.horas)}" placeholder="0" title="Horas por técnico neste dia" onchange="progSalvarDia('${equipe}','${iso}','horas',this.value)"> h</label><span>= <strong>${disp>0?escapeHtml(progFmtHH(disp)):'—'}</strong> disp.</span><span class="pg-hh-origem ${ed.proprio?'proprio':''}">${escapeHtml(ed.origem||'padrão')}</span>${ed.proprio?`<button type="button" class="btn btn-outline-light btn-sm pg-voltar-padrao" title="Voltar ao padrão/cadastro da equipe" onclick="progVoltarPadrao('${equipe}','${iso}')">voltar ao padrão</button>`:''}</span>`;})()}</div>
         ${semHH?'':`<div class="pg-barra"><span style="width:${pct===null?0:Math.min(pct,100)}%"></span></div><div class="pg-ocupacao-txt ${classe}">${disp>0?`Ocupação ${pct}%${estourado?' — dia estourado!':apertado?' — dia apertado':''}`:(prog>0?'Informe a HH disponível para ver a ocupação':'Sem HH programada')}</div>`}
         <div class="pg-lista">${lista.length?lista.map(o=>progCardOrdem(o,false)).join(''):'<div class="pg-vazio">Sem ordens</div>'}</div>
       </section>`;
     }).join('');
+    const feitas=(feitasSemana||[]).filter(o=>dataEncerramentoOrdem(o)===iso);
+    const resumoDia=(programacaoDia||{})[iso];
+    const blocoExtra=(feitas.length||resumoDia)?`<section class="pg-extra">
+      ${feitas.length?`<div class="pg-extra-titulo"><i class="fas fa-circle-check"></i> Feitas neste dia (${feitas.length})</div>
+      <div class="pg-lista">${feitas.map(o=>`<article class="pg-ordem pg-feita ${classeEquipe(o._equipe)}">
+        <div class="pg-ordem-topo"><strong>${escapeHtml(o.numero||'OM')}</strong><span class="pg-tipo">${escapeHtml(o.status||'')}</span></div>
+        <div class="pg-ordem-eq">${escapeHtml(o.equipamento||'—')}${o.tag?`<br><small>TAG ${escapeHtml(o.tag)}</small>`:''}</div>
+        <div class="pg-ordem-meta"><span>${escapeHtml(o._equipe)}</span><span>HH realizada ${escapeHtml(progFmtHH(o.hhRealizada))}</span></div>
+      </article>`).join('')}</div>`:''}
+      ${resumoDia?`<div class="pg-progdia">
+        <div class="pg-extra-titulo"><i class="fas fa-calendar-day"></i> Programação do Dia (${resumoDia.origem})</div>
+        <div class="pg-progdia-linha">${resumoDia.preventivas} preventiva(s) · ${escapeHtml(progFmtHH(resumoDia.hhPreventivas))} HH</div>
+        <div class="pg-progdia-linha">${resumoDia.corretivas} corretiva(s) · ${escapeHtml(progFmtHH(resumoDia.hhCorretivas))} HH</div>
+        <div class="pg-progdia-total">Total do dia ${escapeHtml(progFmtHH(resumoDia.hhTotal))} HH</div>
+        <small>Resumo do relatório do dia — não soma na HH programada das ordens acima.</small>
+      </div>`:''}
+    </section>`:'';
     return `<div class="pg-dia ${iso===hojeISO?'hoje':''}">
       <div class="pg-dia-topo"><strong>${nomesDia[i]}</strong><span>${escapeHtml(dataBRPlano(dia))}${iso===hojeISO?' · hoje':''}</span></div>
       ${secoes}
+      ${blocoExtra}
     </div>`;
   }).join('');
 }
@@ -5919,7 +6000,7 @@ function exportarProgramacaoCSV(){
   URL.revokeObjectURL(url);
 }
 function imprimirProgramacao(){
-  const {inicio,dias,isos,daSemana,faixa,cfg}=progDadosSemana();
+  const {inicio,dias,isos,daSemana,faixa,feitasSemana,programacaoDia,cfg}=progDadosSemana();
   const nomesDia=['Segunda','Terça','Quarta','Quinta','Sexta','Sábado','Domingo'];
   const secaoEquipe=(equipe)=>{
     const linhas=dias.map((dia,i)=>{
@@ -5937,6 +6018,12 @@ function imprimirProgramacao(){
   <style>@page{size:A4 landscape;margin:10mm}*{box-sizing:border-box}body{font-family:Arial,Helvetica,sans-serif;color:#111;margin:0;font-size:10pt}h1{font-size:16pt;margin:0 0 2px;color:#17365d}.sub{color:#444;margin-bottom:12px}h2{font-size:12pt;margin:16px 0 6px;padding:5px 8px;color:#fff;background:#475569}h2.mecanica{background:#2563eb}h2.eletrica{background:#ea580c}table{width:100%;border-collapse:collapse}th,td{border:1px solid #94a3b8;padding:5px 7px;text-align:left;vertical-align:top}th{background:#e8eef5}small{color:#444}.faixa{border:2px solid #dc2626;padding:8px 10px;margin-top:16px}.faixa h2{background:#dc2626;margin:-8px -10px 8px}.footer{margin-top:14px;color:#555;font-size:8pt}</style></head><body>
   <h1>Programação Semanal de Manutenção</h1><div class="sub">Semana de ${escapeHtml(dataBRPlano(inicio))} a ${escapeHtml(dataBRPlano(dias[6]))} (segunda a domingo) · PCM Pro</div>
   ${equipesDasOrdens(daSemana,{sempreBase:true}).map(secaoEquipe).join('')}
+  ${((feitasSemana||[]).length||Object.keys(programacaoDia||{}).length)?`<h2>Feitas na semana e Programação do Dia</h2>
+    <table><thead><tr><th style="width:13%">Dia</th><th>Ordens concluídas/encerradas</th><th>Programação do Dia (resumo, fora da HH programada)</th></tr></thead><tbody>${dias.map((dia,i)=>{
+      const feitas=(feitasSemana||[]).filter(o=>dataEncerramentoOrdem(o)===isos[i]);
+      const r=(programacaoDia||{})[isos[i]];
+      return `<tr><td><strong>${nomesDia[i]}</strong><br>${escapeHtml(dataBRPlano(dia))}</td><td>${feitas.length?feitas.map(o=>`<div><strong>${escapeHtml(o.numero||'')}</strong> — ${escapeHtml(rotuloEquipTag(o))} (${escapeHtml(o.status||'')}, HH realizada ${escapeHtml(progFmtHH(o.hhRealizada))})</div>`).join(''):'—'}</td><td>${r?`${r.preventivas} preventiva(s) · ${escapeHtml(progFmtHH(r.hhPreventivas))} HH<br>${r.corretivas} corretiva(s) · ${escapeHtml(progFmtHH(r.hhCorretivas))} HH<br><strong>Total ${escapeHtml(progFmtHH(r.hhTotal))} HH</strong> (${r.origem})`:'—'}</td></tr>`;
+    }).join('')}</tbody></table>`:''}
   ${faixa.length?`<section class="faixa"><h2>Vencidas / sem data prevista (${faixa.length})</h2>${faixa.map(o=>`<div><strong>${escapeHtml(o.numero||'')}</strong> — ${escapeHtml(rotuloEquipTag(o))} (${escapeHtml(o._equipe)}, ${escapeHtml(o.tipo||'')}, HH total ${escapeHtml(progFmtHH(hhTotalOrdem(o)))}, prevista ${o.dataPrevista?escapeHtml(dataBRPlano(o.dataPrevista)):'sem data'})</div>`).join('')}</section>`:''}
   <div class="footer">Gerado pelo PCM Pro em ${new Date().toLocaleString('pt-BR')}</div>
   <script>window.addEventListener('load',()=>{window.focus();window.print();});</script></body></html>`;
@@ -6715,19 +6802,60 @@ function pdAnotacoesDoDia(dataISO){
   return lerListaLocalStorage(`pcm_anotacoes_${usuarioAtual}`)
     .filter(a=>a&&String(a.texto||'').trim()&&String(a.data||'').trim()===alvo);
 }
-function pdPuxarAnotacoes(){
+// Anotacao ja esta na tabela? Por id vinculado ou corretiva digitada
+// na mao com a mesma atividade. Ja puxada nao entra na selecao.
+function pdAnotacaoJaNaTabela(a,estado){
+  const texto=maiusculasTexto(String(a.texto||'').trim());
+  return (estado||pdEstadoAtual()).linhas.some(l=>pdTipoLinha(l)==='corretiva'
+    &&((l.anotacaoId!==null&&l.anotacaoId!==undefined&&String(l.anotacaoId)===String(a.id))
+      ||((l.anotacaoId===null||l.anotacaoId===undefined)
+        &&maiusculasTexto(String(l.atividade||'').trim())===texto)));
+}
+let pdAnotacoesPendentes=[];
+function pdFecharSelecaoAnotacoes(){
+  const modal=document.getElementById('pd-modal-anotacoes');
+  if(modal)modal.remove();
+  pdAnotacoesPendentes=[];
+  document.removeEventListener('keydown',pdSelecaoAnotacoesEsc);
+}
+function pdSelecaoAnotacoesEsc(e){ if(e.key==='Escape')pdFecharSelecaoAnotacoes(); }
+// Janela de selecao: lista compacta com checkbox (todas marcadas; ele
+// desmarca as extras) e botoes Puxar selecionadas/Cancelar.
+function pdAbrirSelecaoAnotacoes(anotacoes,rotuloOrigem){
+  pdFecharSelecaoAnotacoes();
+  pdAnotacoesPendentes=anotacoes;
+  const modal=document.createElement('div');
+  modal.id='pd-modal-anotacoes';
+  modal.className='modal pd-modal-anotacoes';
+  modal.style.display='flex';
+  modal.innerHTML=`<div class="modal-content pd-selecao-conteudo" role="dialog" aria-modal="true" aria-label="Selecionar anotações">
+    <div class="pd-selecao-topo"><h3><i class="fas fa-note-sticky"></i> Puxar das Anotações</h3>
+    <button type="button" class="om-icon-btn" title="Fechar" onclick="pdFecharSelecaoAnotacoes()"><i class="fas fa-xmark"></i></button></div>
+    <p class="pd-selecao-origem">${escapeHtml(rotuloOrigem)} Desmarque as que não entram na programação deste dia.</p>
+    <div class="pd-selecao-lista">${anotacoes.map((a,i)=>`
+      <label class="pd-selecao-item">
+        <input type="checkbox" class="pd-selecao-check" data-indice="${i}" checked>
+        <span class="pd-selecao-texto">${escapeHtml(maiusculasTexto(String(a.texto||'').trim()))}</span>
+        <small>${escapeHtml(String(a.data||''))}${a.hora?' · '+escapeHtml(String(a.hora)):''}</small>
+      </label>`).join('')}</div>
+    <div class="modal-actions pd-selecao-acoes">
+      <button type="button" class="btn btn-secondary" onclick="pdFecharSelecaoAnotacoes()">Cancelar</button>
+      <button type="button" class="btn btn-primary" onclick="pdConfirmarSelecaoAnotacoes()">Puxar selecionadas</button>
+    </div>
+  </div>`;
+  modal.addEventListener('click',e=>{ if(e.target===modal)pdFecharSelecaoAnotacoes(); });
+  document.body.appendChild(modal);
+  document.addEventListener('keydown',pdSelecaoAnotacoesEsc);
+}
+function pdConfirmarSelecaoAnotacoes(){
+  const marcadas=[...document.querySelectorAll('#pd-modal-anotacoes .pd-selecao-check:checked')]
+    .map(el=>pdAnotacoesPendentes[Number(el.dataset.indice)]).filter(Boolean);
+  if(!marcadas.length){alert('Nenhuma anotação marcada. Marque pelo menos uma ou clique em Cancelar.');return;}
+  pdFecharSelecaoAnotacoes();
+  pdAplicarAnotacoes(marcadas);
+}
+function pdAplicarAnotacoes(anotacoes){
   const estado=pdEstadoAtual();
-  let anotacoes=pdAnotacoesDoDia(estado.data);
-  if(!anotacoes.length){
-    const todas=lerListaLocalStorage(`pcm_anotacoes_${usuarioAtual}`)
-      .filter(a=>a&&String(a.texto||'').trim());
-    if(!todas.length){
-      alert('Não há anotações na aba Anotações para puxar. Escreva as corretivas lá (uma anotação por corretiva) e clique em Puxar das Anotações.');
-      return false;
-    }
-    if(!confirm(`Não achei anotação com a data de ${pdDataBR(estado.data)} na aba Anotações.\n\nPuxar todas as ${todas.length} anotação(ões) que estão lá para a tabela Corretivas deste dia?`))return false;
-    anotacoes=todas;
-  }
   let novas=0,atualizadas=0,jaEstavam=0;
   anotacoes.forEach(a=>{
     const texto=maiusculasTexto(String(a.texto||'').trim());
@@ -6735,8 +6863,8 @@ function pdPuxarAnotacoes(){
       &&l.anotacaoId!==null&&l.anotacaoId!==undefined
       &&String(l.anotacaoId)===String(a.id));
     if(!linha){
-      // Corretiva digitada na mão com a mesma atividade: vincula em vez
-      // de duplicar, preservando ordem/HH/técnico já preenchidos.
+      // Corretiva digitada na mao com a mesma atividade: vincula em vez
+      // de duplicar, preservando ordem/HH/tecnico ja preenchidos.
       linha=estado.linhas.find(l=>pdTipoLinha(l)==='corretiva'
         &&(l.anotacaoId===null||l.anotacaoId===undefined)
         &&maiusculasTexto(String(l.atividade||'').trim())===texto);
@@ -6751,7 +6879,7 @@ function pdPuxarAnotacoes(){
       novas++;
     }
   });
-  // Linha corretiva vazia de enfeite sai quando já há corretiva de verdade.
+  // Linha corretiva vazia de enfeite sai quando ja ha corretiva de verdade.
   if(pdLinhasDoTipo('corretiva').length)
     estado.linhas=estado.linhas.filter(l=>pdLinhaPreenchida(l)||pdTipoLinha(l)!=='corretiva');
   pdGarantirLinhasVazias();
@@ -6759,7 +6887,29 @@ function pdPuxarAnotacoes(){
   renderizarProgramacaoDia();
   alert(novas||atualizadas
     ?`Corretivas puxadas das Anotações: ${novas} nova(s)${atualizadas?`, ${atualizadas} com atividade atualizada`:''}${jaEstavam?`, ${jaEstavam} já estava(m) na tabela`:''}. Complete número da ordem, HH e técnico de cada uma.`
-    :`As ${jaEstavam} anotação(ões) deste dia já estavam na tabela Corretivas — nada foi duplicado.`);
+    :`As ${jaEstavam} anotação(ões) selecionadas já estavam na tabela Corretivas — nada foi duplicado.`);
+  return true;
+}
+function pdPuxarAnotacoes(){
+  const estado=pdEstadoAtual();
+  let anotacoes=pdAnotacoesDoDia(estado.data);
+  let rotuloOrigem=`Anotações de ${pdDataBR(estado.data)} ainda não puxadas.`;
+  if(!anotacoes.length){
+    const todas=lerListaLocalStorage(`pcm_anotacoes_${usuarioAtual}`)
+      .filter(a=>a&&String(a.texto||'').trim());
+    if(!todas.length){
+      alert('Não há anotações na aba Anotações para puxar. Escreva as corretivas lá (uma anotação por corretiva) e clique em Puxar das Anotações.');
+      return false;
+    }
+    anotacoes=todas;
+    rotuloOrigem=`Não achei anotação com a data de ${pdDataBR(estado.data)}; estas são todas as anotações da aba.`;
+  }
+  const pendentes=anotacoes.filter(a=>!pdAnotacaoJaNaTabela(a,estado));
+  if(!pendentes.length){
+    alert(`As anotações deste dia já estavam na tabela Corretivas — nada foi duplicado.`);
+    return false;
+  }
+  pdAbrirSelecaoAnotacoes(pendentes,rotuloOrigem);
   return true;
 }
 // ---- Leitura do Excel/colado: ordem + atividade (+ HH/técnico) ----
