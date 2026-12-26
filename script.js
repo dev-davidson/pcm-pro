@@ -1226,7 +1226,7 @@ function dashOrdensCalculos(lista,hojeISO,mesRef){
   const segunda=new Date(hoje); segunda.setDate(hoje.getDate()-((hoje.getDay()+6)%7));
   const domingo=new Date(segunda); domingo.setDate(segunda.getDate()+6);
   const iniSemana=dataLocalISO(segunda), fimSemana=dataLocalISO(domingo);
-  const equipes=['Mecânica','Elétrica','Sem equipe'];
+  const equipes=equipesDasOrdens(ordensTodas);
   const porEquipe=(arr,fn)=>equipes.map(eq=>{
     const sub=arr.filter(o=>progEquipeOrdem(o)===eq);
     return sub.length?{equipe:eq,valor:fn(sub),qtd:sub.length}:null;
@@ -1447,7 +1447,7 @@ function relatorioMensalDados(mes,hojeISO,fontes){
   const concluidasMes=concluidas.filter(o=>periodoContemData(dashOrdensDataConclusao(o),periodo));
   const abertasDoMes=doMes.filter(o=>!['Concluída','Encerrada'].includes(o.status));
   const vencidas=ordensVencidas((ordensTodas||[]).filter(o=>ordemNoPeriodo(o,periodo)),hojeISO);
-  const equipes=['Mecânica','Elétrica','Sem equipe'].map(eq=>{
+  const equipes=equipesDasOrdens(ordensTodas).map(eq=>{
     const conta=arr=>arr.filter(o=>progEquipeOrdem(o)===eq).length;
     return {equipe:eq,total:conta(doMes),concluidas:conta(concluidasMes),abertas:conta(abertasDoMes),vencidas:vencidas.filter(o=>o._equipe===eq).length};
   }).filter(e=>e.total||e.concluidas||e.abertas||e.vencidas);
@@ -3546,7 +3546,7 @@ function verOrdemRapido(id){
       ['Número externo (sistema externo)',vrTexto(o.numeroExterno)],
       ['Equipamento',vrTexto(o.equipamento)],['TAG',vrTexto(o.tag)],
       ['Setor / área',vrTexto(o.setor)],
-      ['Equipe',`<span class="pl-equipe ${escapeHtml(eq)}">${escapeHtml(eq)}</span>`],
+      ['Equipe',`<span class="pl-equipe ${classeEquipe(eq)}">${escapeHtml(eq)}</span>`],
       ['Responsável',vrTexto(responsavelOrdemTexto(o))],
       ['Tipo',vrTexto(o.tipo)],
       ['Plano',vrTexto(planoOrdemTexto(o))],
@@ -5159,7 +5159,7 @@ function atualizarAlertaVencidas(){
     return;
   }
   banner.classList.remove('oculto');
-  const porEquipe=['Mecânica','Elétrica','Sem equipe'].map(eq=>{
+  const porEquipe=equipesDasOrdens(vencidas).map(eq=>{
     const n=vencidas.filter(o=>o._equipe===eq).length;
     return n?`${eq}: ${n}`:null;
   }).filter(Boolean).join(' · ');
@@ -5304,9 +5304,9 @@ function textoHistoricoRemarcacoes(o){
 }
 
 function renderizarOrdens(){
- const lista=ordensNoPeriodo(lerOrdens()); const busca=(document.getElementById('om-busca')?.value||'').toLowerCase(); const status=document.getElementById('om-filtro-status')?.value||''; const tipo=document.getElementById('om-filtro-tipo')?.value||''; const equipe=document.getElementById('om-filtro-equipe')?.value||''; const vencimento=document.getElementById('om-filtro-vencimento')?.value||''; const hojeISO=dataLocalISO();
+ const lista=ordensNoPeriodo(lerOrdens()); atualizarFiltroEquipes('om-filtro-equipe',lista); const busca=(document.getElementById('om-busca')?.value||'').toLowerCase(); const status=document.getElementById('om-filtro-status')?.value||''; const tipo=document.getElementById('om-filtro-tipo')?.value||''; const equipe=document.getElementById('om-filtro-equipe')?.value||''; const vencimento=document.getElementById('om-filtro-vencimento')?.value||''; const hojeISO=dataLocalISO();
  const abertas=lista.filter(o=>!['Concluída','Encerrada','Cancelada'].includes(o.status));
- const quebra=(arr,fn)=>['Mecânica','Elétrica','Sem equipe'].map(eq=>{const sub=arr.filter(o=>progEquipeOrdem(o)===eq);return sub.length?`${eq} ${fn(sub)}`:null;}).filter(Boolean).join(' · ')||'—';
+ const quebra=(arr,fn)=>equipesDasOrdens(arr).map(eq=>{const sub=arr.filter(o=>progEquipeOrdem(o)===eq);return sub.length?`${eq} ${fn(sub)}`:null;}).filter(Boolean).join(' · ')||'—';
  document.getElementById('om-total-abertas').textContent=abertas.length;
  const elAb=document.getElementById('om-abertas-equipes'); if(elAb)elAb.textContent=quebra(abertas,sub=>sub.length);
  document.getElementById('om-total-execucao').textContent=lista.filter(o=>o.status==='Em execução').length;
@@ -5320,7 +5320,7 @@ function renderizarOrdens(){
  if(vencimento==='vencidas')filtradas=filtradas.slice().sort((a,b)=>String(a.dataPrevista).localeCompare(String(b.dataPrevista)));
  atualizarAlertaVencidas();
  const tbody=document.getElementById('om-tabela'); if(!filtradas.length){tbody.innerHTML=`<tr><td colspan="8" class="om-empty">Nenhuma ordem em ${escapeHtml(periodoRotulo())} para os filtros selecionados. Troque o mês no seletor do topo para ver outros meses.</td></tr>`;return;}
- renderizarLinhasEmLotes(tbody, filtradas, o=>{const eq=progEquipeOrdem(o);const q=qtdTecnicosOrdem(o);const venc=ordemVencida(o,hojeISO);const histRem=historicoRemarcacoesOrdem(o).length;return `<tr><td><strong>${escapeHtml(o.numero)}</strong>${o.numeroExterno?`<br><small class="text-muted">Nº externo: ${escapeHtml(o.numeroExterno)}</small>`:''}<br><small class="text-muted">${escapeHtml(o.dataAbertura||'')}</small></td><td>${escapeHtml(o.equipamento||'—')}<br><small class="text-muted">${escapeHtml(o.setor||'')}</small></td><td><span class="eq-tag">${escapeHtml(o.tag||'—')}</span></td><td><span class="pl-equipe ${escapeHtml(eq)}">${escapeHtml(eq)}</span>${o.responsavel&&normalizarTextoEq(o.responsavel)!==normalizarTextoEq(eq)?`<br><small class="text-muted">${escapeHtml(o.responsavel)}</small>`:''}</td><td>${escapeHtml(o.tipo)}${planoOrdemTexto(o)?`<br><small class="text-muted">Plano: <strong>${escapeHtml(planoOrdemTexto(o))}</strong></small>`:''}<br><span class="om-prioridade ${escapeHtml(o.prioridade)}">${escapeHtml(o.prioridade)}</span></td><td>${escapeHtml(o.dataPrevista?dataBRPlano(o.dataPrevista):'—')}${venc?`<br><span class="om-atraso">${diasAtrasoOrdem(o,hojeISO)} dia${diasAtrasoOrdem(o,hojeISO)===1?'':'s'} de atraso</span>`:''}${histRem?`<br><small class="text-muted">remarcada ${histRem}×</small>`:''}</td><td><span class="om-status" data-status="${escapeHtml(o.status)}">${escapeHtml(o.status)}</span>${anexosOrdem(o).length?`<br><span class="om-anexos-lista-cont" title="Anexos da ordem (fotos/desenhos)">📎 ${anexosOrdem(o).length} anexo${anexosOrdem(o).length>1?'s':''}</span>`:''}${(()=>{const ck=checklistProgresso(o);return ck.total?`<br><span class="om-check-progresso-lista" title="Checklist: ${ck.feitas} de ${ck.total} tarefas feitas">☑ ${ck.feitas}/${ck.total}</span><span class="om-check-mini"><span style="width:${ck.pct}%"></span></span>`:'';})()}</td><td><strong>${fmtHHDecimal(hhTotalOrdem(o))} HH</strong><br><small class="text-muted">${fmtHHDecimal(o.hhPrevista)}h x ${q} téc.</small></td><td><button class="om-icon-btn" title="Visualização rápida" onclick="verOrdemRapido('${o.id}')"><i class="fas fa-eye"></i></button>${venc?`<button class="om-icon-btn" title="Remarcar ordem vencida" onclick="abrirRemarcarVencidas('${o.id}')"><i class="fas fa-calendar-days"></i></button>`:''}<button class="om-icon-btn" title="Editar" onclick="novaOrdemManutencao('${o.id}')"><i class="fas fa-edit"></i></button><button class="om-icon-btn" title="Visualizar folha da ordem" onclick="visualizarOrdem('${o.id}')"><i class="fas fa-file-alt"></i></button><button class="om-icon-btn" title="Baixar ordem (PDF)" onclick="baixarOrdem('${o.id}')"><i class="fas fa-download"></i></button><button class="om-icon-btn" title="Excluir" onclick="excluirOrdem('${o.id}')"><i class="fas fa-trash"></i></button></td></tr>`;});
+ renderizarLinhasEmLotes(tbody, filtradas, o=>{const eq=progEquipeOrdem(o);const q=qtdTecnicosOrdem(o);const venc=ordemVencida(o,hojeISO);const histRem=historicoRemarcacoesOrdem(o).length;return `<tr><td><strong>${escapeHtml(o.numero)}</strong>${o.numeroExterno?`<br><small class="text-muted">Nº externo: ${escapeHtml(o.numeroExterno)}</small>`:''}<br><small class="text-muted">${escapeHtml(o.dataAbertura||'')}</small></td><td>${escapeHtml(o.equipamento||'—')}<br><small class="text-muted">${escapeHtml(o.setor||'')}</small></td><td><span class="eq-tag">${escapeHtml(o.tag||'—')}</span></td><td><span class="pl-equipe ${classeEquipe(eq)}">${escapeHtml(eq)}</span>${o.responsavel&&normalizarTextoEq(o.responsavel)!==normalizarTextoEq(eq)?`<br><small class="text-muted">${escapeHtml(o.responsavel)}</small>`:''}</td><td>${escapeHtml(o.tipo)}${planoOrdemTexto(o)?`<br><small class="text-muted">Plano: <strong>${escapeHtml(planoOrdemTexto(o))}</strong></small>`:''}<br><span class="om-prioridade ${escapeHtml(o.prioridade)}">${escapeHtml(o.prioridade)}</span></td><td>${escapeHtml(o.dataPrevista?dataBRPlano(o.dataPrevista):'—')}${venc?`<br><span class="om-atraso">${diasAtrasoOrdem(o,hojeISO)} dia${diasAtrasoOrdem(o,hojeISO)===1?'':'s'} de atraso</span>`:''}${histRem?`<br><small class="text-muted">remarcada ${histRem}×</small>`:''}</td><td><span class="om-status" data-status="${escapeHtml(o.status)}">${escapeHtml(o.status)}</span>${anexosOrdem(o).length?`<br><span class="om-anexos-lista-cont" title="Anexos da ordem (fotos/desenhos)">📎 ${anexosOrdem(o).length} anexo${anexosOrdem(o).length>1?'s':''}</span>`:''}${(()=>{const ck=checklistProgresso(o);return ck.total?`<br><span class="om-check-progresso-lista" title="Checklist: ${ck.feitas} de ${ck.total} tarefas feitas">☑ ${ck.feitas}/${ck.total}</span><span class="om-check-mini"><span style="width:${ck.pct}%"></span></span>`:'';})()}</td><td><strong>${fmtHHDecimal(hhTotalOrdem(o))} HH</strong><br><small class="text-muted">${fmtHHDecimal(o.hhPrevista)}h x ${q} téc.</small></td><td><button class="om-icon-btn" title="Visualização rápida" onclick="verOrdemRapido('${o.id}')"><i class="fas fa-eye"></i></button>${venc?`<button class="om-icon-btn" title="Remarcar ordem vencida" onclick="abrirRemarcarVencidas('${o.id}')"><i class="fas fa-calendar-days"></i></button>`:''}<button class="om-icon-btn" title="Editar" onclick="novaOrdemManutencao('${o.id}')"><i class="fas fa-edit"></i></button><button class="om-icon-btn" title="Visualizar folha da ordem" onclick="visualizarOrdem('${o.id}')"><i class="fas fa-file-alt"></i></button><button class="om-icon-btn" title="Baixar ordem (PDF)" onclick="baixarOrdem('${o.id}')"><i class="fas fa-download"></i></button><button class="om-icon-btn" title="Excluir" onclick="excluirOrdem('${o.id}')"><i class="fas fa-trash"></i></button></td></tr>`;});
 }
 function excluirOrdem(id){if(!confirm('Excluir esta ordem de manutenção?'))return;const nova=lerOrdens().filter(o=>o.id!==id);if(salvarOrdens(nova))renderizarOrdens();}
 function folhaOrdemHTML(o){
@@ -5694,10 +5694,57 @@ function progUsarCadastroTecnicos(equipe){
   progSalvarPadrao(equipe,'tecnicos',String(n));
 }
 function progSalvarHHData(equipe,dataISO,valor){progSalvarDia(equipe,dataISO,'horas',valor);}
+// Equipe nomeada fora da lista Mecânica/Elétrica: responsável/executante
+// escrito como equipe (contém a palavra EQUIPE, ex.: "EQUIPE DE
+// MANUTENÇÃO") É a equipe da ordem, com esse nome — não cai em
+// "Sem equipe" nem duplica na célula. Nome de pessoa em texto livre,
+// sem cadastro, continua sem equipe: nada é inventado.
+function equipeNomeadaTexto(v,aceitaBase){
+  const texto=String(v??'').trim().replace(/\s+/g,' ');
+  const n=normalizarTextoEq(texto);
+  if(!n||n==='sem equipe')return null;
+  const ehEquipe=/\bequipe\b/.test(n);
+  if(!ehEquipe&&!aceitaBase)return null;
+  if(n.includes('eletr'))return 'Elétrica';
+  if(n.includes('mecan'))return 'Mecânica';
+  return ehEquipe?texto:null;
+}
+function classeEquipe(eq){
+  return eq==='Mecânica'?'Mecânica':(eq==='Elétrica'?'Elétrica':(eq==='Sem equipe'?'Sem':'outra'));
+}
+// Equipes presentes numa lista de ordens, na ordem de exibição:
+// Mecânica, Elétrica, equipes nomeadas (alfabético), Sem equipe por último.
+function equipesDasOrdens(lista,opcoes){
+  const presentes=new Set((lista||[]).map(o=>o?._equipe||progEquipeOrdem(o)));
+  const nomeadas=[...presentes].filter(eq=>!['Mecânica','Elétrica','Sem equipe'].includes(eq))
+    .sort((a,b)=>a.localeCompare(b,'pt-BR'));
+  const base=(opcoes&&opcoes.sempreBase)?['Mecânica','Elétrica']
+    :['Mecânica','Elétrica'].filter(eq=>presentes.has(eq));
+  return [...base,...nomeadas,...(presentes.has('Sem equipe')?['Sem equipe']:[])];
+}
+// Filtro de equipe ganha as equipes nomeadas que existem nas ordens,
+// preservando a seleção atual; sem mudança, não mexe no select.
+function atualizarFiltroEquipes(id,lista){
+  const sel=document.getElementById(id);
+  if(!sel)return;
+  const equipes=['Mecânica','Elétrica',
+    ...equipesDasOrdens(lista).filter(eq=>!['Mecânica','Elétrica'].includes(eq))];
+  if(!equipes.includes('Sem equipe'))equipes.push('Sem equipe');
+  const assinatura=equipes.join('|');
+  if(sel.dataset.assinaturaEquipes===assinatura)return;
+  const atual=sel.value;
+  sel.innerHTML='<option value="">Todas as equipes</option>'
+    +equipes.map(eq=>`<option value="${escapeHtml(eq)}">${escapeHtml(eq)}</option>`).join('');
+  sel.value=equipes.includes(atual)?atual:'';
+  sel.dataset.assinaturaEquipes=assinatura;
+}
 function progEquipeOrdem(o){
-  const resp=normalizarTextoEq(o?.responsavel);
-  if(resp.includes('eletr'))return 'Elétrica';
-  if(resp.includes('mecan'))return 'Mecânica';
+  const apontados=typeof tecnicosApontamentoOrdem==='function'?tecnicosApontamentoOrdem(o):[];
+  for(const [texto,aceitaBase] of [[o?.responsavel,true],[o?.tecnicoNome,false],
+      [o?.tecnico2Nome,false],...apontados.map(t=>[t.nome,false])]){
+    const nomeada=equipeNomeadaTexto(texto,aceitaBase);
+    if(nomeada)return nomeada;
+  }
   // Responsável/técnico do CADASTRO manda na equipe: ordem com técnico
   // apontado cadastrado (Mecânica/Elétrica) não fica "Sem equipe".
   // Texto livre sem cadastro continua sem equipe — nada é inventado.
@@ -5714,7 +5761,6 @@ function progEquipeOrdem(o){
       ||normalizarTextoEq(rotuloTecnico(t))===nomeN)||null;
     return null;
   };
-  const apontados=typeof tecnicosApontamentoOrdem==='function'?tecnicosApontamentoOrdem(o):[];
   const candidatos=[
     [o?.responsavelTecnicoId,o?.responsavel,o?.responsavelChapa],
     [o?.tecnicoId,o?.tecnicoNome,o?.tecnicoChapa],
@@ -5729,6 +5775,7 @@ function progEquipeOrdem(o){
   return 'Sem equipe';
 }
 function progOrdensFiltradas(){
+  atualizarFiltroEquipes('pg-filtro-equipe',ordensNoPeriodo(lerOrdens()));
   const equipe=document.getElementById('pg-filtro-equipe')?.value||'';
   const tipo=document.getElementById('pg-filtro-tipo')?.value||'';
   return ordensNoPeriodo(lerOrdens())
@@ -5753,7 +5800,7 @@ function progCardOrdem(o,naFaixa){
   const dp=String(o.dataPrevista||'').slice(0,10);
   const hojeISO=dataLocalISO();
   const vencida=dp&&dp<hojeISO;
-  return `<article class="pg-ordem ${escapeHtml(o._equipe)}">
+  return `<article class="pg-ordem ${classeEquipe(o._equipe)}">
     <div class="pg-ordem-topo"><strong>${escapeHtml(o.numero||'OM')}${o.numeroExterno?` <small>· Nº externo ${escapeHtml(o.numeroExterno)}</small>`:''}</strong><span class="pg-tipo">${escapeHtml(o.tipo||'')}${planoOrdemTexto(o)?' · '+escapeHtml(planoOrdemTexto(o)):''}</span></div>
     <div class="pg-ordem-eq">${escapeHtml(o.equipamento||'—')}${o.tag?`<br><small>TAG ${escapeHtml(o.tag)}</small>`:``}</div>
     <div class="pg-ordem-desc">${escapeHtml(String(o.descricao||'').split('\n')[0])}</div>
@@ -5805,19 +5852,20 @@ function renderizarProgramacao(){
   grade.innerHTML=dias.map((dia,i)=>{
     const iso=isos[i];
     const doDia=daSemana.filter(o=>String(o.dataPrevista||'').slice(0,10)===iso);
-    const secoes=['Mecânica','Elétrica','Sem equipe'].map(equipe=>{
+    const secoes=equipesDasOrdens(doDia,{sempreBase:true}).map(equipe=>{
       const lista=doDia.filter(o=>o._equipe===equipe);
       if(equipe==='Sem equipe'&&!lista.length)return '';
       const prog=progHH(lista);
-      const disp=equipe==='Sem equipe'?0:progHHDisp(cfg,equipe,iso);
+      const semHH=!['Mecânica','Elétrica'].includes(equipe);
+      const disp=semHH?0:progHHDisp(cfg,equipe,iso);
       const pct=disp>0?Math.round(prog/disp*100):null;
       const estourado=disp>0&&prog>disp;
       const apertado=disp>0&&!estourado&&pct>=85;
       const classe=estourado?'estourado':(apertado?'apertado':'');
-      return `<section class="pg-equipe ${escapeHtml(equipe)} ${classe}">
+      return `<section class="pg-equipe ${classeEquipe(equipe)} ${classe}">
         <div class="pg-equipe-topo"><strong>${escapeHtml(equipe)}</strong><span>${lista.length} orde${lista.length===1?'m':'ns'}</span></div>
-        <div class="pg-hh"><span>HH prog. <strong>${escapeHtml(progFmtHH(prog))}</strong></span>${equipe==='Sem equipe'?'':(()=>{const ed=progEquipeDia(cfg,equipe,iso);return `<span class="pg-hh-campos"><label>Téc. <input type="number" min="0" step="1" class="form-control pg-hh-input pg-tec-input" value="${escapeHtml(ed.tecnicos)}" placeholder="0" title="Quantidade de técnicos desta equipe neste dia" onchange="progSalvarDia('${equipe}','${iso}','tecnicos',this.value)"></label><span>×</span><label><input type="number" min="0" step="0.5" class="form-control pg-hh-input" value="${escapeHtml(ed.horas)}" placeholder="0" title="Horas por técnico neste dia" onchange="progSalvarDia('${equipe}','${iso}','horas',this.value)"> h</label><span>= <strong>${disp>0?escapeHtml(progFmtHH(disp)):'—'}</strong> disp.</span><span class="pg-hh-origem ${ed.proprio?'proprio':''}">${ed.proprio?'valor do dia':'padrão'}</span>${ed.proprio?`<button type="button" class="btn btn-outline-light btn-sm pg-voltar-padrao" title="Voltar ao padrão da equipe" onclick="progVoltarPadrao('${equipe}','${iso}')">voltar ao padrão</button>`:''}</span>`;})()}</div>
-        ${equipe==='Sem equipe'?'':`<div class="pg-barra"><span style="width:${pct===null?0:Math.min(pct,100)}%"></span></div><div class="pg-ocupacao-txt ${classe}">${disp>0?`Ocupação ${pct}%${estourado?' — dia estourado!':apertado?' — dia apertado':''}`:(prog>0?'Informe a HH disponível para ver a ocupação':'Sem HH programada')}</div>`}
+        <div class="pg-hh"><span>HH prog. <strong>${escapeHtml(progFmtHH(prog))}</strong></span>${semHH?'':(()=>{const ed=progEquipeDia(cfg,equipe,iso);return `<span class="pg-hh-campos"><label>Téc. <input type="number" min="0" step="1" class="form-control pg-hh-input pg-tec-input" value="${escapeHtml(ed.tecnicos)}" placeholder="0" title="Quantidade de técnicos desta equipe neste dia" onchange="progSalvarDia('${equipe}','${iso}','tecnicos',this.value)"></label><span>×</span><label><input type="number" min="0" step="0.5" class="form-control pg-hh-input" value="${escapeHtml(ed.horas)}" placeholder="0" title="Horas por técnico neste dia" onchange="progSalvarDia('${equipe}','${iso}','horas',this.value)"> h</label><span>= <strong>${disp>0?escapeHtml(progFmtHH(disp)):'—'}</strong> disp.</span><span class="pg-hh-origem ${ed.proprio?'proprio':''}">${ed.proprio?'valor do dia':'padrão'}</span>${ed.proprio?`<button type="button" class="btn btn-outline-light btn-sm pg-voltar-padrao" title="Voltar ao padrão da equipe" onclick="progVoltarPadrao('${equipe}','${iso}')">voltar ao padrão</button>`:''}</span>`;})()}</div>
+        ${semHH?'':`<div class="pg-barra"><span style="width:${pct===null?0:Math.min(pct,100)}%"></span></div><div class="pg-ocupacao-txt ${classe}">${disp>0?`Ocupação ${pct}%${estourado?' — dia estourado!':apertado?' — dia apertado':''}`:(prog>0?'Informe a HH disponível para ver a ocupação':'Sem HH programada')}</div>`}
         <div class="pg-lista">${lista.length?lista.map(o=>progCardOrdem(o,false)).join(''):'<div class="pg-vazio">Sem ordens</div>'}</div>
       </section>`;
     }).join('');
@@ -5876,19 +5924,19 @@ function imprimirProgramacao(){
   const secaoEquipe=(equipe)=>{
     const linhas=dias.map((dia,i)=>{
       const lista=daSemana.filter(o=>String(o.dataPrevista||'').slice(0,10)===isos[i]&&o._equipe===equipe);
-      const prog=progHH(lista),disp=equipe==='Sem equipe'?0:progHHDisp(cfg,equipe,isos[i]);
+      const prog=progHH(lista),disp=['Mecânica','Elétrica'].includes(equipe)?progHHDisp(cfg,equipe,isos[i]):0;
       const ordens=lista.length?lista.map(o=>`<div><strong>${escapeHtml(o.numero||'')}</strong> — ${escapeHtml(rotuloEquipTag(o))} (${escapeHtml(o.tipo||'')}, HH total ${escapeHtml(progFmtHH(hhTotalOrdem(o)))} = ${escapeHtml(progFmtHH(o.hhPrevista))} x ${qtdTecnicosOrdem(o)} téc.)<br><small>${escapeHtml(String(o.descricao||'').split('\n')[0])}</small></div>`).join(''):'—';
       return `<tr><td><strong>${nomesDia[i]}</strong><br>${escapeHtml(dataBRPlano(dia))}</td><td>${ordens}</td><td>${escapeHtml(progFmtHH(prog))}</td><td>${disp>0?escapeHtml(progFmtHH(disp))+'<br><small>'+escapeHtml(String(progEquipeDia(cfg,equipe,isos[i]).tecnicos))+' téc. × '+escapeHtml(String(progEquipeDia(cfg,equipe,isos[i]).horas))+'h</small>':'—'}</td><td>${disp>0?Math.round(prog/disp*100)+'%'+(prog>disp?' ESTOURADO':''):'—'}</td></tr>`;
     }).join('');
     const totalProg=progHH(daSemana.filter(o=>o._equipe===equipe));
-    const totalDisp=equipe==='Sem equipe'?0:isos.reduce((s,iso)=>s+progHHDisp(cfg,equipe,iso),0);
+    const totalDisp=['Mecânica','Elétrica'].includes(equipe)?isos.reduce((s,iso)=>s+progHHDisp(cfg,equipe,iso),0):0;
     return `<h2 class="${equipe==='Elétrica'?'eletrica':equipe==='Mecânica'?'mecanica':''}">${escapeHtml(equipe)} — HH programada ${escapeHtml(progFmtHH(totalProg))}${totalDisp>0?` de ${escapeHtml(progFmtHH(totalDisp))} disponíveis (${Math.round(totalProg/totalDisp*100)}%)`:''}</h2>
     <table><thead><tr><th style="width:13%">Dia</th><th>Ordens</th><th style="width:12%">HH prog.</th><th style="width:12%">HH disp.</th><th style="width:13%">Ocupação</th></tr></thead><tbody>${linhas}</tbody></table>`;
   };
   const html=`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Programação Semanal ${escapeHtml(dataBRPlano(inicio))} a ${escapeHtml(dataBRPlano(dias[6]))}</title>
   <style>@page{size:A4 landscape;margin:10mm}*{box-sizing:border-box}body{font-family:Arial,Helvetica,sans-serif;color:#111;margin:0;font-size:10pt}h1{font-size:16pt;margin:0 0 2px;color:#17365d}.sub{color:#444;margin-bottom:12px}h2{font-size:12pt;margin:16px 0 6px;padding:5px 8px;color:#fff;background:#475569}h2.mecanica{background:#2563eb}h2.eletrica{background:#ea580c}table{width:100%;border-collapse:collapse}th,td{border:1px solid #94a3b8;padding:5px 7px;text-align:left;vertical-align:top}th{background:#e8eef5}small{color:#444}.faixa{border:2px solid #dc2626;padding:8px 10px;margin-top:16px}.faixa h2{background:#dc2626;margin:-8px -10px 8px}.footer{margin-top:14px;color:#555;font-size:8pt}</style></head><body>
   <h1>Programação Semanal de Manutenção</h1><div class="sub">Semana de ${escapeHtml(dataBRPlano(inicio))} a ${escapeHtml(dataBRPlano(dias[6]))} (segunda a domingo) · PCM Pro</div>
-  ${secaoEquipe('Mecânica')}${secaoEquipe('Elétrica')}${daSemana.some(o=>o._equipe==='Sem equipe')?secaoEquipe('Sem equipe'):''}
+  ${equipesDasOrdens(daSemana,{sempreBase:true}).map(secaoEquipe).join('')}
   ${faixa.length?`<section class="faixa"><h2>Vencidas / sem data prevista (${faixa.length})</h2>${faixa.map(o=>`<div><strong>${escapeHtml(o.numero||'')}</strong> — ${escapeHtml(rotuloEquipTag(o))} (${escapeHtml(o._equipe)}, ${escapeHtml(o.tipo||'')}, HH total ${escapeHtml(progFmtHH(hhTotalOrdem(o)))}, prevista ${o.dataPrevista?escapeHtml(dataBRPlano(o.dataPrevista)):'sem data'})</div>`).join('')}</section>`:''}
   <div class="footer">Gerado pelo PCM Pro em ${new Date().toLocaleString('pt-BR')}</div>
   <script>window.addEventListener('load',()=>{window.focus();window.print();});</script></body></html>`;
