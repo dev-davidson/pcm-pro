@@ -1476,9 +1476,9 @@ label,
 .backup-popup-acoes .btn{flex:1 1 auto}
 .backup-popup-config{display:flex;align-items:center;gap:8px;margin:4px 0 8px;cursor:pointer}
 .backup-popup-config input{width:18px;height:18px;accent-color:#22c55e;cursor:pointer}
-.backup-popup-horario-linha{display:flex;gap:8px;align-items:stretch;margin-bottom:.5rem}
-.backup-popup-horario-linha #backup-popup-horario{flex:1 1 auto;min-width:0;height:48px;min-height:48px;padding:8px 12px;font-size:1.15rem;font-weight:600;line-height:1.2;text-align:center;color-scheme:dark}
-.backup-popup-horario-linha #backup-popup-confirmar{flex:0 0 auto;height:48px;min-height:48px;padding:8px 14px;font-size:1rem;font-weight:600;white-space:nowrap}
+.backup-popup-horario-linha{display:flex;flex-direction:column;gap:8px;align-items:stretch;margin-bottom:.5rem}
+.backup-popup-horario-linha #backup-popup-horario{width:100%;min-width:0;height:48px;min-height:48px;padding:8px 12px;font-size:1.15rem;font-weight:600;line-height:1.2;text-align:center;letter-spacing:.08em}
+.backup-popup-horario-linha #backup-popup-confirmar{width:100%;height:48px;min-height:48px;padding:8px 14px;font-size:1rem;font-weight:600;white-space:nowrap}
 #backup-popup-horario:disabled,#backup-popup-confirmar:disabled{opacity:.45}
 
 /* Botão Sair logo abaixo do menu, azul com hover mais claro */

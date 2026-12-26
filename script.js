@@ -9877,6 +9877,31 @@ function adiarBackup(){
 function backupPopupHorarioValido(v){
   return /^([01]\d|2[0-3]):[0-5]\d$/.test(String(v||''));
 }
+// Campo de texto HH:MM (sem o relógio nativo do aparelho, que no
+// tablet abria por cima do botão Confirmar horário): só números, os
+// dois-pontos entram sozinhos — digitar 1650 vira 16:50.
+function backupPopupMascararHorario(v){
+  const bruto=String(v||'');
+  const digitos=bruto.replace(/\D/g,'').slice(0,4);
+  // Quem digita o separador com hora de um dígito (9:05) mantém o
+  // formato; a confirmação completa o zero à esquerda.
+  if(bruto.indexOf(':')===1&&digitos.length>1)return digitos.slice(0,1)+':'+digitos.slice(1,3);
+  if(digitos.length<=2)return digitos;
+  return digitos.slice(0,2)+':'+digitos.slice(2);
+}
+function mascararHorarioPopupBackup(el){
+  if(!el)return;
+  const mascarado=backupPopupMascararHorario(el.value);
+  if(el.value!==mascarado){
+    el.value=mascarado;
+    try{el.setSelectionRange(mascarado.length,mascarado.length);}catch(e){}
+  }
+}
+function backupPopupNormalizarHorario(v){
+  const bruto=String(v||'').trim();
+  const umDigito=/^(\d):([0-5]\d)$/.exec(bruto);
+  return umDigito?'0'+umDigito[1]+':'+umDigito[2]:bruto;
+}
 function backupPopupConfig(meta){
   const m=meta||{};
   return {
@@ -9978,12 +10003,14 @@ function salvarPopupBackupConfig(confirmarHorario){
   m.lembretePopupAtivo=ativoEl?!!ativoEl.checked:true;
   if(confirmarHorario){
     // O horário só muda ao tocar em Confirmar horário.
-    if(!horarioEl||!backupPopupHorarioValido(horarioEl.value)){
-      alert('Informe um horário válido para o popup de backup.');
+    const horarioDigitado=horarioEl?backupPopupNormalizarHorario(horarioEl.value):'';
+    if(!horarioEl||!backupPopupHorarioValido(horarioDigitado)){
+      alert('Informe um horário válido (HH:MM, de 00:00 a 23:59).');
       if(horarioEl)horarioEl.value=backupPopupConfig(m).horario;
       return;
     }
-    m.lembretePopupHorario=horarioEl.value;
+    m.lembretePopupHorario=horarioDigitado;
+    horarioEl.value=horarioDigitado;
   }else if(!backupPopupHorarioValido(m.lembretePopupHorario)){
     m.lembretePopupHorario='16:50';
   }
