@@ -2518,3 +2518,28 @@ html,body{overflow-x:clip}
 .fmea-rpn-resultado.rpn-medio{background:rgba(245,158,11,.16);color:#fcd34d;border-color:rgba(245,158,11,.5)}
 .fmea-rpn-resultado.rpn-baixo{background:rgba(34,197,94,.15);color:#86efac;border-color:rgba(34,197,94,.45)}
 @media (max-width:640px){.fmea-item{flex-direction:column}.fmea-item-lado{align-items:stretch}}
+
+/* Painel de prioridade dos equipamentos (Dashboard + Equipamentos) */
+.painel-prio-dash{margin-bottom:14px}
+.painel-prio-cab{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.painel-prio-cab h4{color:#f8fafc;margin:0;font-size:1.05rem}
+.painel-prio-resumo{color:#94a3b8;font-size:.85rem}
+.painel-prio-sub{color:#94a3b8;font-size:.85rem;margin:6px 0 12px}
+.painel-prio-lista{display:flex;flex-direction:column;gap:8px}
+.painel-prio-linha{display:flex;align-items:center;gap:12px;background:#141a24;border:1px solid #2b3648;border-left:5px solid #27ae60;border-radius:12px;padding:11px 14px;cursor:pointer;color:#e5e7eb}
+.painel-prio-linha:hover{border-color:#3b82f6}
+.painel-prio-linha.faixa-alta{border-left-color:#e65050}
+.painel-prio-linha.faixa-media-alta{border-left-color:#f08c3c}
+.painel-prio-linha.faixa-media{border-left-color:#f0b43c}
+.painel-prio-linha.faixa-baixa{border-left-color:#5ac878}
+.painel-prio-pos{font-size:1.35rem;font-weight:800;color:#f8fafc;flex:0 0 auto;min-width:26px;text-align:center}
+.painel-prio-texto{display:flex;flex-direction:column;gap:1px;flex:1;min-width:0;overflow-wrap:anywhere}
+.painel-prio-texto strong{color:#f8fafc}
+.painel-prio-texto small{color:#94a3b8}
+.painel-prio-motivos{color:#cbd5e1!important}
+.painel-prio-pontos{flex:0 0 auto;font-weight:800;padding:5px 12px;border-radius:10px;color:#0a0a0a;white-space:nowrap;background:#5ac878}
+.faixa-alta .painel-prio-pontos{background:#e65050}
+.faixa-media-alta .painel-prio-pontos{background:#f08c3c}
+.faixa-media .painel-prio-pontos{background:#f0b43c}
+.faixa-baixa .painel-prio-pontos{background:#5ac878}
+@media (max-width:640px){.painel-prio-linha{padding:10px;gap:9px}.painel-prio-pos{font-size:1.1rem;min-width:20px}}

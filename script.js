@@ -1323,7 +1323,7 @@ function atualizarDashboardOrdens(){
   if(!usuarioAtual){area.innerHTML='';return;}
   const c=dashOrdensCalculos(lerOrdens(),dataLocalISO());
   if(!c.totalOrdens&&!c.hhMes.qtd){
-    area.innerHTML=`<div class="dash-ordens-vazio">Nenhuma ordem em ${escapeHtml(c.rotuloPeriodo)}. Lance ou importe ordens deste período, ou troque o mês no seletor do topo do app (vários meses ou Todos os meses) para ver os outros meses. Nada foi apagado: é só o filtro do período.</div>`;
+    area.innerHTML=painelPrioridadeDashboardHTML()+`<div class="dash-ordens-vazio">Nenhuma ordem em ${escapeHtml(c.rotuloPeriodo)}. Lance ou importe ordens deste período, ou troque o mês no seletor do topo do app (vários meses ou Todos os meses) para ver os outros meses. Nada foi apagado: é só o filtro do período.</div>`;
     return;
   }
   const quebra=(itens,fmt)=>itens.length?itens.map(i=>`${escapeHtml(i.equipe)}: ${fmt(i)}`).join(' · '):'—';
@@ -1337,7 +1337,7 @@ function atualizarDashboardOrdens(){
   const top=c.topEquipamentos.length?c.topEquipamentos.map(e=>`
     <li><span class="dash-ordens-ponto"></span><div><strong>${escapeHtml(e.nome)}</strong><small>${e.qtd} corretiva${e.qtd===1?'':'s'}</small></div></li>`).join('')
     :'<li class="dash-ordens-vazio">Nenhuma corretiva registrada neste período.</li>';
-  area.innerHTML=`
+  area.innerHTML=painelPrioridadeDashboardHTML()+`
   <div class="dash-ordens-cards">
     <div class="dash-ordens-card">
       <span class="dash-ordens-rotulo">Backlog · ${escapeHtml(c.rotuloPeriodoCurto)}</span>
@@ -2638,7 +2638,7 @@ function montarArvoreEquipamentos(lista){
 }
 let eqVisaoAtual='lista';
 const eqArvoreFechados=new Set();
-function definirVisaoEquipamentos(visao){ eqVisaoAtual=visao==='arvore'?'arvore':'lista'; renderizarEquipamentos(); }
+function definirVisaoEquipamentos(visao){ eqVisaoAtual=['arvore','prioridade'].includes(visao)?visao:'lista'; renderizarEquipamentos(); }
 function alternarNoArvore(chave){ if(eqArvoreFechados.has(chave))eqArvoreFechados.delete(chave); else eqArvoreFechados.add(chave); renderizarEquipamentos(); }
 function eqNoArvoreHTML(no,nivel,ordensPorEq){
   const e=no.eq; const chave='eq:'+normalizarTextoEq(e.tag);
@@ -2713,13 +2713,16 @@ function renderizarEquipamentos(){
       && (!critFiltro || criticidadeEfetivaEq(e)===critFiltro)
       && (!busca || [e.tag,e.nome,e.area,eqAreaEfetiva(e,lista),e.paiTag,e.fabricanteModelo,e.observacoes].some(x=>normalizarTextoEq(x).includes(busca))))
     .sort((a,b)=>String(a.tag||'').localeCompare(String(b.tag||''),'pt-BR',{numeric:true}));
-  const btnLista=document.getElementById('eq-visao-lista'), btnArvore=document.getElementById('eq-visao-arvore');
+  const btnLista=document.getElementById('eq-visao-lista'), btnArvore=document.getElementById('eq-visao-arvore'), btnPrioridade=document.getElementById('eq-visao-prioridade');
   if(btnLista)btnLista.classList.toggle('eq-visao-ativa',eqVisaoAtual==='lista');
   if(btnArvore)btnArvore.classList.toggle('eq-visao-ativa',eqVisaoAtual==='arvore');
-  const wrapLista=document.getElementById('eq-lista-wrap'), wrapArvore=document.getElementById('eq-arvore-wrap');
+  if(btnPrioridade)btnPrioridade.classList.toggle('eq-visao-ativa',eqVisaoAtual==='prioridade');
+  const wrapLista=document.getElementById('eq-lista-wrap'), wrapArvore=document.getElementById('eq-arvore-wrap'), wrapPrioridade=document.getElementById('eq-prioridade-wrap');
   if(wrapLista)wrapLista.style.display=eqVisaoAtual==='lista'?'':'none';
   if(wrapArvore){ wrapArvore.style.display=eqVisaoAtual==='arvore'?'':'none';
     if(eqVisaoAtual==='arvore')wrapArvore.innerHTML=eqArvoreHTML(lista,filtrados,ordensPorEq); }
+  if(wrapPrioridade){ wrapPrioridade.style.display=eqVisaoAtual==='prioridade'?'':'none';
+    if(eqVisaoAtual==='prioridade')wrapPrioridade.innerHTML=painelPrioridadeHTML(lista,filtrados); }
   const tbody = document.getElementById('eq-tabela');
   if(!tbody) return;
   if(!filtrados.length){
@@ -3057,6 +3060,246 @@ async function baixarMatrizCriticidadePDF(){
   doc.text('Regra: Baixo=1, Médio=2, Alto=3, sem reserva +2. A com 11+ pontos ou Segurança/Produção Alto sem reserva; B com 7–10; C até 6.',14,fimY);
   doc.text('Origem MANUAL = letra definida na mão; SEM MATRIZ = perguntas ainda não respondidas (vale a criticidade do cadastro).',14,fimY+5);
   await salvarPdfApp(doc,'matriz-criticidade-equipamentos.pdf');
+}
+
+
+
+// ---- Painel de prioridade dos equipamentos ----
+// Uma lista só, do que pede atenção primeiro para o último, juntando
+// o que já existe no app. Pontuação transparente (máx. 100), dado
+// ausente vale 0 — nada é inventado:
+//   Criticidade: A=25, B=15, C=5
+//   FMEA (maior RPN): 150+=20, 80-149=12, 1-79=5, sem FMEA=0
+//   Corretiva aberta mais urgente (ordem ou anotação, classe P1-P4
+//     da fila urgência x criticidade): P1=25, P2=18, P3=10, P4=4
+//   Plano: vencido=15, vence em até 7 dias=8, em dia/sem data=0
+//   Ordens: atrasada(s)=6 (2 ou mais=10); aberta(s) sem atraso=3
+//     (3 ou mais=5); o componente vale no máximo 10
+//   Paradas recentes: corretivas dos últimos 30 dias: 1=1, 2=3, 3+=5
+// Faixas: 70+ vermelho (alta), 45-69 laranja, 25-44 amarelo, <25 verde.
+// Aparece resumido no Dashboard (5 primeiros) e completo em
+// Equipamentos > Visão > Prioridade. Clicar abre a ficha técnica.
+const PAINEL_PRIORIDADE_REGRA='Pontos (máx. 100): Criticidade A=25, B=15, C=5 · FMEA maior RPN 150+=20, 80–149=12, 1–79=5 · Corretiva aberta mais urgente P1=25, P2=18, P3=10, P4=4 · Plano vencido=15, vence em até 7 dias=8 · Ordens atrasadas=6 (2 ou mais=10), abertas=3 (3 ou mais=5), teto 10 · Paradas recentes (corretivas de 30 dias) 1=1, 2=3, 3 ou mais=5. Dado ausente vale 0. Faixas: 70+ alta (vermelho), 45–69 laranja, 25–44 amarelo, abaixo de 25 verde.';
+function painelPrioridadeFaixa(pontos){
+  const n=Number(pontos)||0;
+  if(n>=70)return {classe:'alta',rotulo:'ALTA'};
+  if(n>=45)return {classe:'media-alta',rotulo:'MÉDIA-ALTA'};
+  if(n>=25)return {classe:'media',rotulo:'MÉDIA'};
+  return {classe:'baixa',rotulo:'BAIXA'};
+}
+function painelPrioridadeDados(fontes,hojeISO){
+  const f=fontes||{};
+  const equipamentos=f.equipamentos||lerEquipamentos();
+  const ordens=f.ordens||lerOrdens();
+  const planos=f.planos||lerPlanos();
+  const anotacoes=f.anotacoes||lerListaLocalStorage(`pcm_anotacoes_${usuarioAtual}`);
+  const fmea=f.fmea||lerFMEA();
+  const hoje=/^\d{4}-\d{2}-\d{2}$/.test(String(hojeISO||''))?hojeISO:dataLocalISO();
+  const hojeData=new Date(hoje+'T00:00:00');
+  const limite30=new Date(hojeData); limite30.setDate(limite30.getDate()-29);
+  const limite30ISO=dataLocalISO(limite30);
+  const aberta=o=>!['Concluída','Encerrada','Cancelada'].includes(o?.status);
+  const ehCorretiva=o=>normalizarTextoEq(o?.tipo).includes('corretiva');
+  const linhas=equipamentos.map(eq=>{
+    const tagN=normalizarTextoEq(eq.tag);
+    const letra=criticidadeLetraEq(eq);
+    const motivos=[];
+    const detalhe={};
+    // Criticidade
+    detalhe.criticidade={A:25,B:15,C:5}[letra];
+    motivos.push(`Criticidade ${letra} (+${detalhe.criticidade})`);
+    // FMEA: maior RPN
+    const maiorRPN=fmeaDoEquipamento(eq,fmea).reduce((m,x)=>Math.max(m,fmeaRPN(x)),0);
+    detalhe.fmea=maiorRPN>=150?20:(maiorRPN>=80?12:(maiorRPN>0?5:0));
+    if(maiorRPN>0)motivos.push(`RPN ${maiorRPN} (+${detalhe.fmea})`);
+    // Corretiva aberta mais urgente: ordem corretiva aberta ou anotação aberta
+    const ordensEq=ordens.filter(o=>tagN&&normalizarTextoEq(o.tag)===tagN);
+    const candidatas=[
+      ...ordensEq.filter(o=>aberta(o)&&ehCorretiva(o)).map(o=>({item:o,origem:'ordem'})),
+      ...anotacoes.filter(a=>!a?.concluida&&normalizarTextoEq(anotacaoTagEfetiva(a,equipamentos))===tagN)
+        .map(a=>({item:a,origem:'anotação'}))
+    ].map(c=>({...c,pr:prioridadeCalculada(c.item,eq)}))
+      .sort((a,b)=>b.pr.pontos-a.pr.pontos);
+    const topo=candidatas[0]||null;
+    detalhe.corretiva=topo?{P1:25,P2:18,P3:10,P4:4}[topo.pr.classe]:0;
+    if(topo)motivos.push(`Corretiva ${topo.pr.classe} aberta (${topo.origem} · ${topo.pr.urgencia.toLowerCase()}) (+${detalhe.corretiva})`);
+    // Plano vencido / vencendo (o pior plano da TAG)
+    let planoPts=0, planoMotivo='';
+    planos.filter(p=>tagN&&normalizarTextoEq(p.tag)===tagN).forEach(p=>{
+      const proxima=planoProximaData(p);
+      if(!proxima)return;
+      const dias=Math.round((proxima-hojeData)/86400000);
+      if(dias<0&&planoPts<15){planoPts=15;planoMotivo=`Plano ${String(p.codigo||'').toUpperCase()} vencido há ${-dias} dia${dias===-1?'':'s'} (+15)`;}
+      else if(dias>=0&&dias<=7&&planoPts<8){planoPts=8;planoMotivo=`Plano ${String(p.codigo||'').toUpperCase()} ${dias===0?'vence hoje':'vence em '+dias+' dia'+(dias===1?'':'s')} (+8)`;}
+    });
+    detalhe.plano=planoPts;
+    if(planoMotivo)motivos.push(planoMotivo);
+    // Ordens atrasadas/abertas (teto 10)
+    const atrasadas=ordensEq.filter(o=>ordemVencida(o,hoje));
+    const abertasSemAtraso=ordensEq.filter(o=>aberta(o)&&!ordemVencida(o,hoje));
+    const ptsAtraso=atrasadas.length>=2?10:(atrasadas.length===1?6:0);
+    const ptsAbertas=abertasSemAtraso.length>=3?5:(abertasSemAtraso.length>0?3:0);
+    detalhe.ordens=Math.min(10,ptsAtraso+ptsAbertas);
+    if(atrasadas.length)motivos.push(`${atrasadas.length} ordem(ns) atrasada(s)`);
+    if(abertasSemAtraso.length)motivos.push(`${abertasSemAtraso.length} ordem(ns) aberta(s)`);
+    if(detalhe.ordens>0&&(atrasadas.length||abertasSemAtraso.length))
+      motivos[motivos.length-1]+= ` (+${detalhe.ordens})`;
+    // Paradas recentes: corretivas dos últimos 30 dias
+    const paradas=ordensEq.filter(o=>{
+      if(!ehCorretiva(o)||o.status==='Cancelada')return false;
+      const d=String(o.dataAbertura||o.dataPrevista||o.criadaEm||'').slice(0,10);
+      return d>=limite30ISO&&d<=hoje;
+    }).length;
+    detalhe.paradas=paradas>=3?5:(paradas===2?3:(paradas===1?1:0));
+    if(paradas>0)motivos.push(`${paradas} corretiva(s) em 30 dias (+${detalhe.paradas})`);
+    const pontos=detalhe.criticidade+detalhe.fmea+detalhe.corretiva
+      +detalhe.plano+detalhe.ordens+detalhe.paradas;
+    const faixa=painelPrioridadeFaixa(pontos);
+    const pendencia=detalhe.fmea+detalhe.corretiva+detalhe.plano+detalhe.ordens+detalhe.paradas;
+    return {
+      id:eq.id,tag:String(eq.tag||'').toUpperCase(),
+      equipamento:String(eq.nome||'').toUpperCase(),
+      area:String(eqAreaEfetiva(eq,equipamentos)||'').toUpperCase(),
+      letra,pontos,faixa:faixa.classe,faixaRotulo:faixa.rotulo,
+      maiorRPN,classeCorretiva:topo?topo.pr.classe:'',
+      ordensAtrasadas:atrasadas.length,ordensAbertas:abertasSemAtraso.length,
+      paradas30:paradas,detalhe,
+      motivos:pendencia>0?motivos:[motivos[0],'Sem pendência crítica']
+    };
+  });
+  const ordemLetra={A:0,B:1,C:2};
+  linhas.sort((a,b)=>b.pontos-a.pontos||ordemLetra[a.letra]-ordemLetra[b.letra]
+    ||a.tag.localeCompare(b.tag,'pt-BR',{numeric:true}));
+  const resumo={total:linhas.length,
+    alta:linhas.filter(l=>l.faixa==='alta').length,
+    mediaAlta:linhas.filter(l=>l.faixa==='media-alta').length,
+    media:linhas.filter(l=>l.faixa==='media').length,
+    baixa:linhas.filter(l=>l.faixa==='baixa').length};
+  return {linhas,resumo,hoje};
+}
+function painelPrioridadeLinhaHTML(l,posicao){
+  return `<div class="painel-prio-linha faixa-${l.faixa}" role="button" tabindex="0" title="Abrir ficha técnica" onclick="abrirFichaTecnica('${l.id}')" onkeydown="if(event.key==='Enter')abrirFichaTecnica('${l.id}')">
+    <span class="painel-prio-pos">${posicao}</span>
+    <span class="eq-criticidade ${criticidadeValidaEq(l.letra)}" title="Criticidade ${l.letra}">${l.letra}</span>
+    <span class="painel-prio-texto"><strong>${escapeHtml(l.equipamento||l.tag)}</strong>
+    <small>${escapeHtml(l.tag)}${l.area?' · '+escapeHtml(l.area):''}</small>
+    <small class="painel-prio-motivos">${escapeHtml(l.motivos.join(' · '))}</small></span>
+    <span class="painel-prio-pontos" title="Prioridade ${l.faixaRotulo}">${l.pontos} pts</span>
+  </div>`;
+}
+function painelPrioridadeDashboardHTML(){
+  const {linhas}=painelPrioridadeDados();
+  if(!linhas.length)return '';
+  const top=linhas.slice(0,5);
+  return `<div class="dash-ordens-painel painel-prio-dash">
+    <div class="painel-prio-cab"><h4>Prioridade dos equipamentos</h4>
+    <button type="button" class="btn btn-outline-light btn-sm" onclick="irParaPainelPrioridade()">Ver todos</button></div>
+    <p class="painel-prio-sub">Onde atacar primeiro nesta semana — clique abre a ficha técnica.</p>
+    <div class="painel-prio-lista">${top.map((l,i)=>painelPrioridadeLinhaHTML(l,i+1)).join('')}</div>
+  </div>`;
+}
+function irParaPainelPrioridade(){
+  eqVisaoAtual='prioridade';
+  alternarPagina('equipamentos');
+}
+function painelPrioridadeHTML(lista,filtrados){
+  if(!lista.length)return '<p class="om-empty">Nenhum equipamento cadastrado. Clique em “Novo equipamento” ou importe a lista da planta.</p>';
+  const ids=new Set((filtrados||lista).map(e=>e.id));
+  const {linhas,resumo}=painelPrioridadeDados();
+  const visiveis=linhas.filter(l=>ids.has(l.id));
+  if(!visiveis.length)return '<p class="om-empty">Nenhum equipamento encontrado para os filtros selecionados.</p>';
+  return `<div class="painel-prio-cab"><h4>Prioridade dos equipamentos</h4>
+    <span class="painel-prio-resumo">${resumo.total} equipamento(s) · alta: ${resumo.alta} · média-alta: ${resumo.mediaAlta} · média: ${resumo.media} · baixa: ${resumo.baixa}</span></div>
+    <p class="painel-prio-sub">Onde atacar primeiro nesta semana — clique abre a ficha técnica. ${escapeHtml(PAINEL_PRIORIDADE_REGRA)}</p>
+    <div class="painel-prio-lista">${visiveis.map(l=>painelPrioridadeLinhaHTML(l,linhas.indexOf(l)+1)).join('')}</div>`;
+}
+const PAINEL_PRIO_COLUNAS=['Posição','TAG','Equipamento','Área/Setor','Criticidade','Pontos','Faixa','Maior RPN (FMEA)','Corretiva aberta','Ordens atrasadas','Ordens abertas','Corretivas 30 dias','Motivos'];
+function painelPrioridadeLinhaArray(l,posicao){
+  return [posicao,l.tag,l.equipamento,l.area,l.letra,l.pontos,l.faixaRotulo,
+    l.maiorRPN||'',l.classeCorretiva||'',l.ordensAtrasadas,l.ordensAbertas,l.paradas30,
+    l.motivos.join(' · ')];
+}
+async function baixarPainelPrioridadeExcel(){
+  const {linhas,resumo}=painelPrioridadeDados();
+  if(!linhas.length){alert('Não existem equipamentos cadastrados para baixar o painel de prioridade.');return;}
+  if(typeof XLSX==='undefined'){alert('Biblioteca de planilha ainda carregando. Tente de novo em instantes.');return;}
+  const aoa=[
+    ['Painel de Prioridade dos Equipamentos'],
+    [`Gerado em ${new Date().toLocaleDateString('pt-BR')} · Total: ${resumo.total} · Alta: ${resumo.alta} · Média-alta: ${resumo.mediaAlta} · Média: ${resumo.media} · Baixa: ${resumo.baixa}`],
+    [],
+    PAINEL_PRIO_COLUNAS,
+    ...linhas.map((l,i)=>painelPrioridadeLinhaArray(l,i+1)),
+    [],
+    [PAINEL_PRIORIDADE_REGRA]
+  ];
+  const wb=XLSX.utils.book_new();
+  wb.Props={Title:'Painel de Prioridade dos Equipamentos',Subject:'',Author:'',Creator:'',Company:'',Keywords:'',Category:''};
+  const ws=XLSX.utils.aoa_to_sheet(aoa);
+  ws['!cols']=[{wch:9},{wch:16},{wch:36},{wch:20},{wch:12},{wch:10},{wch:13},{wch:15},{wch:15},{wch:15},{wch:14},{wch:16},{wch:70}];
+  ws['!merges']=[{s:{r:0,c:0},e:{r:0,c:12}},{s:{r:1,c:0},e:{r:1,c:12}},{s:{r:aoa.length-1,c:0},e:{r:aoa.length-1,c:12}}];
+  ws['!autofilter']={ref:`A4:M${4+linhas.length}`};
+  ws['!freeze']={xSplit:0,ySplit:4,topLeftCell:'A5',activePane:'bottomLeft',state:'frozen'};
+  ws['!sheetViews']=[{showGridLines:false}];
+  ws['!printTitleRows']='1:4';
+  ws.pageSetup={orientation:'landscape',paperSize:9,fitToPage:true,fitToWidth:1,fitToHeight:0};
+  ws.sheetProperties={pageSetUpPr:{fitToPage:true}};
+  const borda={top:{style:'thin',color:{rgb:'C9D2DE'}},bottom:{style:'thin',color:{rgb:'C9D2DE'}},left:{style:'thin',color:{rgb:'C9D2DE'}},right:{style:'thin',color:{rgb:'C9D2DE'}}};
+  const coresFaixa={'alta':{forte:'C0392B',clara:'FCE4E4',texto:'FFFFFF'},'media-alta':{forte:'E67E22',clara:'FDEBD0',texto:'FFFFFF'},'media':{forte:'F1C40F',clara:'FFF6D6',texto:'1F2937'},'baixa':{forte:'27AE60',clara:'E2EFDA',texto:'FFFFFF'}};
+  const colsLetras='ABCDEFGHIJKLM'.split('');
+  colsLetras.forEach(col=>{
+    const c1=ws[col+'1']; if(c1)c1.s={font:{name:'Calibri',sz:15,bold:true,color:{rgb:'FFFFFF'}},fill:{fgColor:{rgb:'1E3A5F'}},alignment:{vertical:'center'}};
+    const c2=ws[col+'2']; if(c2)c2.s={font:{name:'Calibri',sz:11,bold:true,color:{rgb:'44546A'}},alignment:{vertical:'center'}};
+    const c4=ws[col+'4']; if(c4)c4.s={font:{name:'Calibri',sz:11,bold:true,color:{rgb:'FFFFFF'}},fill:{fgColor:{rgb:'1E3A5F'}},alignment:{vertical:'center',horizontal:'center',wrapText:true},border:borda};
+  });
+  ws['!rows']=[{hpt:26},{hpt:18},{hpt:6},{hpt:32}];
+  linhas.forEach((l,i)=>{
+    const r=5+i, cor=coresFaixa[l.faixa];
+    colsLetras.forEach((col,ci)=>{
+      const celula=ws[col+r]; if(!celula)return;
+      const ehPontos=ci===5;
+      celula.s={
+        font:{name:'Calibri',sz:11,bold:ehPontos||ci===1,color:{rgb:ehPontos?cor.texto:'1F2937'}},
+        fill:{fgColor:{rgb:ehPontos?cor.forte:cor.clara}},
+        border:borda,
+        alignment:{vertical:'center',wrapText:ci===2||ci===3||ci===12,horizontal:(ci===2||ci===3||ci===12)?'left':'center'}
+      };
+    });
+  });
+  const rodape=ws['A'+aoa.length];
+  if(rodape)rodape.s={font:{name:'Calibri',sz:10,italic:true,color:{rgb:'44546A'}},alignment:{vertical:'center',wrapText:true}};
+  XLSX.utils.book_append_sheet(wb,ws,'Prioridade');
+  await salvarPlanilhaApp(wb,'painel-prioridade-equipamentos.xlsx');
+}
+async function baixarPainelPrioridadePDF(){
+  const {linhas,resumo}=painelPrioridadeDados();
+  if(!linhas.length){alert('Não existem equipamentos cadastrados para baixar o painel de prioridade.');return;}
+  if(!window.jspdf?.jsPDF){alert('Biblioteca de PDF ainda carregando. Tente de novo em instantes.');return;}
+  const {jsPDF}=window.jspdf;
+  const doc=new jsPDF({orientation:'landscape',unit:'mm',format:'a4'});
+  doc.setFontSize(16);doc.setFont(undefined,'bold');
+  doc.text('Painel de Prioridade dos Equipamentos',14,14);
+  doc.setFontSize(11);doc.setFont(undefined,'normal');
+  doc.text(`Gerado em ${new Date().toLocaleDateString('pt-BR')} · Total: ${resumo.total} · Alta: ${resumo.alta} · Média-alta: ${resumo.mediaAlta} · Média: ${resumo.media} · Baixa: ${resumo.baixa}`,14,21);
+  const coresFaixa={'alta':{forte:[192,57,43],clara:[252,228,228],texto:[255,255,255]},'media-alta':{forte:[230,126,34],clara:[253,235,208],texto:[255,255,255]},'media':{forte:[241,196,15],clara:[255,246,214],texto:[31,41,55]},'baixa':{forte:[39,174,96],clara:[226,239,218],texto:[255,255,255]}};
+  doc.autoTable({
+    startY:25,
+    head:[PAINEL_PRIO_COLUNAS],
+    body:linhas.map((l,i)=>painelPrioridadeLinhaArray(l,i+1)),
+    theme:'grid',
+    styles:{fontSize:7.5,cellPadding:1.5,valign:'middle'},
+    headStyles:{fillColor:[30,58,95],textColor:[255,255,255],fontStyle:'bold',halign:'center'},
+    columnStyles:{0:{halign:'center',fontStyle:'bold'},1:{cellWidth:20,fontStyle:'bold'},2:{cellWidth:42},3:{cellWidth:26},4:{halign:'center'},5:{halign:'center',fontStyle:'bold'},6:{halign:'center'},7:{halign:'center'},8:{halign:'center'},9:{halign:'center'},10:{halign:'center'},11:{halign:'center'},12:{cellWidth:78}},
+    didParseCell(dados){
+      if(dados.section!=='body')return;
+      const cor=coresFaixa[linhas[dados.row.index].faixa];
+      if(dados.column.index===5){dados.cell.styles.fillColor=cor.forte;dados.cell.styles.textColor=cor.texto;}
+      else dados.cell.styles.fillColor=cor.clara;
+    }
+  });
+  const fimY=(doc.lastAutoTable?.finalY||25)+7;
+  doc.setFontSize(8.5);
+  doc.text(doc.splitTextToSize(PAINEL_PRIORIDADE_REGRA,269),14,fimY);
+  await salvarPdfApp(doc,'painel-prioridade-equipamentos.pdf');
 }
 
 
