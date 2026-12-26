@@ -9970,18 +9970,29 @@ function verificarPopupBackup(){
   if(!backupPopupDeveMostrar(lerBackupMeta(),Date.now()))return false;
   return mostrarPopupBackup();
 }
-function salvarPopupBackupConfig(){
+function salvarPopupBackupConfig(confirmarHorario){
   if(!usuarioAtual)return;
   const ativoEl=document.getElementById('backup-popup-ativo');
   const horarioEl=document.getElementById('backup-popup-horario');
   const m=lerBackupMeta();
   m.lembretePopupAtivo=ativoEl?!!ativoEl.checked:true;
-  m.lembretePopupHorario=horarioEl&&backupPopupHorarioValido(horarioEl.value)?horarioEl.value:'16:50';
+  if(confirmarHorario){
+    // O horário só muda ao tocar em Confirmar horário.
+    if(!horarioEl||!backupPopupHorarioValido(horarioEl.value)){
+      alert('Informe um horário válido para o popup de backup.');
+      if(horarioEl)horarioEl.value=backupPopupConfig(m).horario;
+      return;
+    }
+    m.lembretePopupHorario=horarioEl.value;
+  }else if(!backupPopupHorarioValido(m.lembretePopupHorario)){
+    m.lembretePopupHorario='16:50';
+  }
   // Mudou a configuração: vale já hoje, sem dispensa/adiamento antigos.
   delete m.lembretePopupDispensadoData;
   delete m.lembretePopupAdiadoAte;
   salvarBackupMeta(m);
   atualizarBackupUI();
+  if(confirmarHorario)alert(`Horário salvo: ${m.lembretePopupHorario}`);
   verificarPopupBackup();
 }
 function sincronizarPopupBackupConfigUI(m){
@@ -9991,6 +10002,8 @@ function sincronizarPopupBackupConfigUI(m){
   if(ativoEl&&document.activeElement!==ativoEl)ativoEl.checked=cfg.ativo;
   if(horarioEl&&document.activeElement!==horarioEl)horarioEl.value=cfg.horario;
   if(horarioEl)horarioEl.disabled=!cfg.ativo;
+  const confirmarEl=document.getElementById('backup-popup-confirmar');
+  if(confirmarEl)confirmarEl.disabled=!cfg.ativo;
 }
 function atualizarBackupUI(){
   const banner=document.getElementById('backup-banner');
