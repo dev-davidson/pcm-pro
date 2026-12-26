@@ -13,7 +13,7 @@ function dataLocalISO(d=new Date()){const p=n=>String(n).padStart(2,'0');return 
 // na tela/exportações pelo CSS e pelas exportações, sem mudar o valor
 // guardado. Códigos Python/Dashboard Executivo não são texto do PCM.
 function maiusculasTexto(v){ return String(v ?? '').toLocaleUpperCase('pt-BR'); }
-const CAMPOS_SEM_MAIUSCULAS=new Set(['id','status','tipo','equipe','criticidade','prioridade','causa','data','hora','prazo','quando','email','e-mail','senha','password','url','href','dataUrl','resultados','timestamp','usuario','app','versao','mime','mimeType','extensao']);
+const CAMPOS_SEM_MAIUSCULAS=new Set(['id','status','tipo','equipe','criticidade','critSeguranca','critProducao','critQualidade','critCusto','critReserva','criticidadeManual','prioridade','causa','data','hora','prazo','quando','email','e-mail','senha','password','url','href','dataUrl','resultados','timestamp','usuario','app','versao','mime','mimeType','extensao']);
 function campoProtegidoMaiusculas(campo){
   const c=String(campo||'');
   return CAMPOS_SEM_MAIUSCULAS.has(c)||/Id$/.test(c)||/data|Data|Em$|inicio|Inicio|termino|Termino/.test(c);
@@ -1343,6 +1343,11 @@ function atualizarDashboardOrdens(){
       <small>${quebra(c.aderencia.equipes,i=>`${i.valor}/${i.qtd}`)}</small>
     </div>
     <div class="dash-ordens-card">
+      <span class="dash-ordens-rotulo">Criticidade dos equipamentos</span>
+      <strong>${(()=>{const eqs=lerEquipamentos();const n=l=>eqs.filter(e=>criticidadeLetraEq(e)===l).length;return `A: ${n('A')} · B: ${n('B')} · C: ${n('C')}`;})()}</strong>
+      <small>${lerEquipamentos().length} equipamento(s) cadastrado(s) · A crítico, B importante, C baixo impacto</small>
+    </div>
+    <div class="dash-ordens-card">
       <span class="dash-ordens-rotulo">Idade média das abertas</span>
       <strong>${dashOrdensFmtDias(c.idadeMedia.dias)}</strong>
       <small>da abertura até hoje · ${c.idadeMedia.qtd} ${c.idadeMedia.qtd===1?'ordem':'ordens'}</small>
@@ -2310,8 +2315,60 @@ function ordensDoEquipamento(eq, ordens){
 function criticidadeValidaEq(v){
   const n = normalizarTextoEq(v);
   if(n.startsWith('alt') || n === 'a' || n === '1') return 'Alta';
-  if(n.startsWith('baix') || n === 'b' || n === '3') return 'Baixa';
-  return 'Média';
+  if(n.startsWith('baix') || n === 'c' || n === '3') return 'Baixa';
+  return 'Média'; // B / 2 / média
+}
+// ---- Matriz de criticidade (literatura PCM): A=Alta, B=Média, C=Baixa.
+// 5 perguntas no cadastro: Segurança, Produção, Qualidade e Custo de
+// reparo (Baixo=1, Médio=2, Alto=3) + Reserva (Não=+2, Sim=0).
+// Total 4-14: A se >=11 OU (Segurança ou Produção Alto E sem reserva);
+// B se 7-10; C se <=6. Respostas incompletas não calculam (null).
+// criticidadeManual=true: vale o A/B/C definido na mão, matriz só registra.
+const CRIT_PERGUNTAS=[
+  ['critSeguranca','Segurança','Se falhar, machuca alguém?'],
+  ['critProducao','Produção','Para a produção?'],
+  ['critQualidade','Qualidade','Gera refugo/retrabalho?'],
+  ['critCusto','Custo de reparo','É caro consertar?']
+];
+function critNivelValido(v){ const n=normalizarTextoEq(v); return n.startsWith('alt')?'alto':n.startsWith('baix')?'baixo':(n.startsWith('med')?'medio':''); }
+function critReservaValida(v){ const n=normalizarTextoEq(v); return n==='sim'||n==='s'?'sim':(n==='nao'||n==='n'?'nao':''); }
+function calcularCriticidadeEq(eq){
+  const pts={baixo:1,medio:2,alto:3};
+  const niveis=CRIT_PERGUNTAS.map(([k])=>critNivelValido(eq?.[k]));
+  const reserva=critReservaValida(eq?.critReserva);
+  if(niveis.some(n=>!n)||!reserva) return null;
+  const pontos=niveis.reduce((t,n)=>t+pts[n],0)+(reserva==='nao'?2:0);
+  const semReserva=reserva==='nao';
+  const letra=(pontos>=11||(semReserva&&(niveis[0]==='alto'||niveis[1]==='alto')))?'A':(pontos>=7?'B':'C');
+  return {letra,pontos,criticidade:criticidadeValidaEq(letra)};
+}
+function criticidadeEfetivaEq(eq){
+  if(!eq) return 'Média';
+  if(eq.criticidadeManual) return criticidadeValidaEq(eq.criticidade);
+  const calc=calcularCriticidadeEq(eq);
+  return calc?calc.criticidade:criticidadeValidaEq(eq.criticidade);
+}
+function criticidadeLetraEq(eq){ const c=criticidadeEfetivaEq(eq); return c==='Alta'?'A':c==='Baixa'?'C':'B'; }
+function etiquetaCriticidadeHTML(eq,soLetra){
+  const c=criticidadeEfetivaEq(eq), letra=criticidadeLetraEq(eq);
+  return `<span class="eq-criticidade ${c}" title="Criticidade ${letra} (${c})">${soLetra?letra:letra+' · '+c}</span>`;
+}
+function registroNaCriticidadeEq(reg,critFiltro,listaEq){
+  if(!critFiltro) return true;
+  const eq=eqMapaPorTag(listaEq||lerEquipamentos()).get(normalizarTextoEq(reg?.tag));
+  return !!eq&&criticidadeEfetivaEq(eq)===critFiltro;
+}
+function atualizarResultadoCriticidadeForm(){
+  const form=document.getElementById('form-eq'); const caixa=document.getElementById('eq-crit-resultado');
+  if(!form||!caixa) return;
+  const dados=Object.fromEntries(new FormData(form).entries());
+  const manual=dados.criticidadeModo&&dados.criticidadeModo!=='automatica';
+  const calc=calcularCriticidadeEq(dados);
+  const letra=manual?dados.criticidadeModo:(calc?calc.letra:'');
+  const rotulos={A:'CRITICIDADE A — Crítico: plano apertado, prioridade máxima',B:'CRITICIDADE B — Importante: plano normal, acompanhar',C:'CRITICIDADE C — Baixo impacto: pode esperar'};
+  caixa.className='eq-crit-resultado'+(letra?' crit-'+letra:'');
+  caixa.textContent=letra?rotulos[letra]+(manual?' (definida manualmente)':` (${calc.pontos} pontos na matriz)`)
+    :'Responda as 5 perguntas para o app calcular A, B ou C — ou defina manualmente abaixo.';
 }
 
 // ---- Árvore estrutural (literatura PCM): PLANTA -> Área/Setor ->
@@ -2398,7 +2455,7 @@ function eqNoArvoreHTML(no,nivel,ordensPorEq){
   return `<div class="eq-arvore-no" style="margin-left:${Math.min(nivel,8)*34}px">
     <div class="eq-arvore-linha" role="button" tabindex="0" title="Abrir cadastro" onclick="novoEquipamento('${e.id}')" onkeydown="if(event.key==='Enter')novoEquipamento('${e.id}')">
       ${seta}<span class="eq-arvore-nome">${escapeHtml(e.nome||e.tag)}</span>
-      <span class="eq-arvore-tag">${escapeHtml(e.tag)}</span>
+      ${etiquetaCriticidadeHTML(e,true)}<span class="eq-arvore-tag">${escapeHtml(e.tag)}</span>
       ${ordensPorEq.get(e.id)?`<span class="eq-arvore-ordens">${ordensPorEq.get(e.id)} ordem(ns)</span>`:''}
     </div>${filhos}</div>`;
 }
@@ -2454,12 +2511,12 @@ function renderizarEquipamentos(){
   const ordensPorEq = new Map(lista.map(e => [e.id, ordensDoEquipamento(e, ordensPeriodo).length]));
   const setTxt = (id,v)=>{ const el=document.getElementById(id); if(el) el.textContent=v; };
   setTxt('eq-total', lista.length);
-  setTxt('eq-total-alta', lista.filter(e=>e.criticidade==='Alta').length);
+  setTxt('eq-total-alta', lista.filter(e=>criticidadeEfetivaEq(e)==='Alta').length);
   setTxt('eq-total-areas', new Set(lista.map(e=>normalizarTextoEq(e.area)).filter(Boolean)).size);
   setTxt('eq-total-com-ordens', lista.filter(e=>(ordensPorEq.get(e.id)||0)>0).length);
   const filtrados = lista
     .filter(e => (!areaFiltro || eqAreaEfetiva(e,lista)===areaFiltro)
-      && (!critFiltro || e.criticidade===critFiltro)
+      && (!critFiltro || criticidadeEfetivaEq(e)===critFiltro)
       && (!busca || [e.tag,e.nome,e.area,eqAreaEfetiva(e,lista),e.paiTag,e.fabricanteModelo,e.observacoes].some(x=>normalizarTextoEq(x).includes(busca))))
     .sort((a,b)=>String(a.tag||'').localeCompare(String(b.tag||''),'pt-BR',{numeric:true}));
   const btnLista=document.getElementById('eq-visao-lista'), btnArvore=document.getElementById('eq-visao-arvore');
@@ -2479,7 +2536,7 @@ function renderizarEquipamentos(){
     <td><span class="eq-tag">${escapeHtml(e.tag)}</span></td>
     <td>${escapeHtml(e.nome || '—')}${e.fabricanteModelo?`<br><small class="text-muted">${escapeHtml(e.fabricanteModelo)}${e.ano?' · '+escapeHtml(e.ano):''}</small>`:''}</td>
     <td>${escapeHtml(eqAreaEfetiva(e,lista) || '—')}${e.paiTag?`<br><small class="text-muted">↳ pai: ${escapeHtml(e.paiTag)}</small>`:''}</td>
-    <td><span class="eq-criticidade ${escapeHtml(e.criticidade || 'Média')}">${escapeHtml(e.criticidade || 'Média')}</span></td>
+    <td>${etiquetaCriticidadeHTML(e)}</td>
     <td>${ordensPorEq.get(e.id) || 0}</td>
     <td><button class="om-icon-btn" title="Visualização rápida" onclick="verEquipamentoRapido('${e.id}')"><i class="fas fa-eye"></i></button><button class="om-icon-btn" title="Histórico de ordens" onclick="abrirEquipamento('${e.id}')"><i class="fas fa-history"></i></button><button class="om-icon-btn" title="Editar" onclick="novoEquipamento('${e.id}')"><i class="fas fa-edit"></i></button><button class="om-icon-btn" title="Excluir" onclick="excluirEquipamento('${e.id}')"><i class="fas fa-trash"></i></button></td>
   </tr>`);
@@ -2527,7 +2584,14 @@ function novoEquipamento(id=null){
   <div class="om-span-2"><label>Nome / Descrição</label><input class="form-control" name="nome" value="${v('nome')}" maxlength="160" placeholder="Ex.: Prensa Hidráulica 100t"></div>
   <div><label>Área / Setor</label><input class="form-control" name="area" value="${v('area')}" maxlength="100" placeholder="Ex.: Utilidades" list="eq-areas"><datalist id="eq-areas">${[...new Set(todosEq.map(e=>String(e.area||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR')).map(a=>`<option value="${escapeHtml(a)}"></option>`).join('')}</datalist></div>
   <div><label>Equipamento-pai (árvore)</label><select class="form-control" name="paiTag"><option value="">Sem pai — raiz da área</option>${opcoesPai}</select></div>
-  <div><label>Criticidade</label><select class="form-control" name="criticidade">${['Alta','Média','Baixa'].map(x=>`<option ${((atual?.criticidade||'Média')===x)?'selected':''}>${x}</option>`).join('')}</select></div>
+  <div class="om-span-2 eq-crit-matriz"><label>Matriz de criticidade (A/B/C)</label>
+  <div class="eq-crit-perguntas">${CRIT_PERGUNTAS.map(([k,titulo,pergunta])=>`<div><label>${titulo}<small>${pergunta}</small></label><select class="form-control" name="${k}" onchange="atualizarResultadoCriticidadeForm()"><option value="">—</option>${[['baixo','Baixo'],['medio','Médio'],['alto','Alto']].map(([v,r])=>`<option value="${v}" ${critNivelValido(atual?.[k])===v?'selected':''}>${r}</option>`).join('')}</select></div>`).join('')}
+  <div><label>Reserva<small>Tem equipamento reserva?</small></label><select class="form-control" name="critReserva" onchange="atualizarResultadoCriticidadeForm()"><option value="">—</option><option value="sim" ${critReservaValida(atual?.critReserva)==='sim'?'selected':''}>Sim</option><option value="nao" ${critReservaValida(atual?.critReserva)==='nao'?'selected':''}>Não</option></select></div></div>
+  <div id="eq-crit-resultado" class="eq-crit-resultado"></div>
+  <label class="eq-crit-manual-rotulo">Criticidade</label><select class="form-control" name="criticidadeModo" onchange="atualizarResultadoCriticidadeForm()">
+  <option value="automatica" ${!atual?.criticidadeManual?'selected':''}>Automática — calculada pela matriz</option>
+  ${['A','B','C'].map(l=>`<option value="${l}" ${atual?.criticidadeManual&&criticidadeLetraEq(atual)===l?'selected':''}>Manual: ${l} (${criticidadeValidaEq(l)})</option>`).join('')}</select>
+  <small class="text-muted">Regra: Baixo=1, Médio=2, Alto=3; sem reserva +2. A: 11+ pontos ou Segurança/Produção Alto sem reserva · B: 7–10 · C: até 6.</small></div>
   <div><label>Fabricante / Modelo</label><input class="form-control" name="fabricanteModelo" value="${v('fabricanteModelo')}" maxlength="120" placeholder="Opcional"></div>
   <div><label>Ano</label><input class="form-control" name="ano" type="number" min="1900" max="2100" step="1" value="${v('ano')}" placeholder="Opcional"></div>
   <div class="om-span-2"><label>Observações</label><textarea class="form-control" name="observacoes" maxlength="1500" placeholder="Dados técnicos, particularidades, acesso...">${v('observacoes')}</textarea></div>
@@ -2536,6 +2600,7 @@ function novoEquipamento(id=null){
   document.body.appendChild(modal);
   document.body.style.overflow='hidden';
   document.addEventListener('keydown',teclaFormEquipamento);
+  atualizarResultadoCriticidadeForm();
   modal.querySelector('input[name="tag"]')?.focus({preventScroll:true});
 }
 function salvarEquipamento(event,id){
@@ -2546,7 +2611,12 @@ function salvarEquipamento(event,id){
   ['nome','area','fabricanteModelo','observacoes'].forEach(k=>{ dados[k]=String(dados[k]||'').trim(); });
   dados.area=maiusculasTexto(dados.area);
   dados.paiTag=maiusculasTexto(String(dados.paiTag||'').trim());
-  dados.criticidade = criticidadeValidaEq(dados.criticidade);
+  CRIT_PERGUNTAS.forEach(([k])=>{ dados[k]=critNivelValido(dados[k]); });
+  dados.critReserva=critReservaValida(dados.critReserva);
+  dados.criticidadeManual=!!(dados.criticidadeModo&&dados.criticidadeModo!=='automatica');
+  if(dados.criticidadeManual) dados.criticidade=criticidadeValidaEq(dados.criticidadeModo);
+  else { const calc=calcularCriticidadeEq(dados); dados.criticidade=calc?calc.criticidade:criticidadeValidaEq((id?(lerEquipamentos().find(e=>e.id===id)?.criticidade||''):'')||'Média'); }
+  delete dados.criticidadeModo;
   dados.ano = dados.ano ? Number(dados.ano) : '';
   if(dados.ano !== '' && (!Number.isInteger(dados.ano) || dados.ano < 1900 || dados.ano > 2100)){ alert('Confira o ano do equipamento.'); return; }
   const lista = lerEquipamentos();
@@ -2602,7 +2672,7 @@ function abrirEquipamento(id){
       <span><button class="btn btn-sm btn-outline-light" onclick="novoEquipamento('${eq.id}')"><i class="fas fa-edit"></i> Editar</button>
       <button class="btn btn-sm btn-outline-light" onclick="document.getElementById('eq-detalhe-area').innerHTML=''">Fechar</button></span>
     </div>
-    <p class="text-muted mb-2">Área/setor: <strong>${escapeHtml(eqAreaEfetiva(eq,lerEquipamentos())||'—')}</strong>${eq.paiTag?' · Equipamento-pai: <strong>'+escapeHtml(eq.paiTag)+'</strong>':''} · Criticidade: <span class="eq-criticidade ${escapeHtml(eq.criticidade||'Média')}">${escapeHtml(eq.criticidade||'Média')}</span>${eq.fabricanteModelo?' · Fabricante/modelo: <strong>'+escapeHtml(eq.fabricanteModelo)+'</strong>':''}${eq.ano?' · Ano: <strong>'+escapeHtml(eq.ano)+'</strong>':''}</p>
+    <p class="text-muted mb-2">Área/setor: <strong>${escapeHtml(eqAreaEfetiva(eq,lerEquipamentos())||'—')}</strong>${eq.paiTag?' · Equipamento-pai: <strong>'+escapeHtml(eq.paiTag)+'</strong>':''} · Criticidade: ${etiquetaCriticidadeHTML(eq)}${eq.fabricanteModelo?' · Fabricante/modelo: <strong>'+escapeHtml(eq.fabricanteModelo)+'</strong>':''}${eq.ano?' · Ano: <strong>'+escapeHtml(eq.ano)+'</strong>':''}</p>
     ${eq.observacoes?`<p class="mb-3">${escapeHtml(eq.observacoes)}</p>`:''}
     <h4 class="mb-2">Histórico de ordens (${ordens.length})</h4>
     <div class="table-responsive"><table class="table table-hover align-middle"><thead><tr><th>Ordem</th><th>Descrição</th><th>Tipo</th><th>Status</th><th>Data prevista</th></tr></thead><tbody>${linhas}</tbody></table></div>
@@ -2613,7 +2683,7 @@ function abrirImportarEquipamentos(){
   fecharFormEquipamento();
   const area = document.getElementById('eq-form-area');
   area.innerHTML = `<section class="om-form eq-importar" id="eq-importar"><div class="d-flex justify-content-between align-items-center flex-wrap gap-2"><h3><i class="fas fa-file-import"></i> Importar equipamentos</h3><button class="btn btn-sm btn-outline-light" onclick="fecharFormEquipamento()">Fechar</button></div>
-  <p class="text-muted">Cole uma linha por equipamento, no formato <strong>tag;nome;área;criticidade</strong> (aceita também tabulação, como ao colar do Excel, e colunas extras <strong>;fabricante/modelo;ano;observações;pai (TAG)</strong>). Tag que já existe é atualizada; linha sem tag é ignorada.</p>
+  <p class="text-muted">Cole uma linha por equipamento, no formato <strong>tag;nome;área;criticidade (A, B, C ou Alta/Média/Baixa)</strong> (aceita também tabulação, como ao colar do Excel, e colunas extras <strong>;fabricante/modelo;ano;observações;pai (TAG)</strong>). Tag que já existe é atualizada; linha sem tag é ignorada.</p>
   <textarea id="eq-importar-texto" class="form-control" rows="9" placeholder="PR-01;Prensa Hidráulica 100t;Prensas;Alta&#10;CM-02;Compressor de ar;Utilidades;Média&#10;BT-03;Bomba de transferência;Utilidades;Baixa"></textarea>
   <div class="om-actions mt-2"><button class="btn btn-primary" onclick="importarEquipamentos()"><i class="fas fa-file-import"></i> Importar agora</button><button class="btn btn-outline-light" onclick="fecharFormEquipamento()">Cancelar</button></div></section>`;
   area.scrollIntoView({behavior:'smooth',block:'start'});
@@ -2637,7 +2707,7 @@ function importarEquipamentos(){
       tag,
       nome: cols[1] || '',
       area: cols[2] || '',
-      criticidade: criticidadeValidaEq(cols[3] || 'Média'),
+      criticidade: criticidadeValidaEq(cols[3] || 'Média'), criticidadeManual: !!(cols[3]||'').trim(),
       fabricanteModelo: cols[4] || '',
       ano: cols[5] && Number.isFinite(Number(cols[5])) ? Number(cols[5]) : '',
       observacoes: cols[6] || '',
@@ -2667,8 +2737,9 @@ function importarEquipamentos(){
 async function exportarEquipamentosCSV(){
   const lista = lerEquipamentos().slice().sort((a,b)=>String(a.tag||'').localeCompare(String(b.tag||''),'pt-BR',{numeric:true}));
   if(!lista.length){ alert('Não existem equipamentos para exportar.'); return; }
-  const cols = ['tag','nome','area','paiTag','criticidade','fabricanteModelo','ano','observacoes'];
-  const csv = '\uFEFF' + [cols.join(';'), ...lista.map(e=>cols.map(k=>'"'+String(e[k] ?? '').replace(/"/g,'""')+'"').join(';'))].join('\r\n');
+  const cols = ['tag','nome','area','paiTag','criticidade','critSeguranca','critProducao','critQualidade','critCusto','critReserva','fabricanteModelo','ano','observacoes'];
+  const linhaEqCSV=e=>cols.map(k=>k==='criticidade'?criticidadeLetraEq(e):(e[k] ?? ''));
+  const csv = '\uFEFF' + [cols.join(';'), ...lista.map(e=>linhaEqCSV(e).map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(';'))].join('\r\n');
   await salvarArquivoApp(new Blob([csvEmMaiusculas(csv)],{type:'text/csv;charset=utf-8;'}),'Equipamentos_PCM.csv');
 }
 
@@ -3072,7 +3143,7 @@ function renderizarPlanos(){
     return `<tr>
     <td><span class="eq-tag">${escapeHtml(p.codigo)}</span>${p.descricao?`<br><small class="text-muted">${escapeHtml(p.descricao)}</small>`:''}</td>
     <td>${escapeHtml(p.equipamento||'—')}</td>
-    <td><span class="eq-tag">${escapeHtml(p.tag||'—')}</span></td>
+    <td><span class="eq-tag">${escapeHtml(p.tag||'—')}</span>${(()=>{const eqP=eqMapaPorTag(listaEqPl).get(normalizarTextoEq(p.tag));return eqP?' '+etiquetaCriticidadeHTML(eqP,true):'';})()}</td>
     <td><span class="pl-equipe ${escapeHtml(equipeValidaPlano(p.equipe))}">${escapeHtml(equipeValidaPlano(p.equipe))}</span></td>
     <td>${escapeHtml(p.ft||'—')} dias</td>
     <td>${escapeHtml(dataBRPlano(p.ultimaData))}</td>
@@ -3260,7 +3331,7 @@ function montarOrdemDoPlano(plano,ordens){
     setor:eq?.area||'',
     tipo:'Preventiva',
     plano:plano.codigo,
-    prioridade:(st.classe==='vencido'||eq?.criticidade==='Alta')?'Alta':'Média',
+    prioridade:(st.classe==='vencido'||(eq&&criticidadeEfetivaEq(eq)==='Alta'))?'Alta':'Média',
     solicitante:`PCM — Plano ${plano.codigo}`,
     responsavel:equipeValidaPlano(plano.equipe),responsavelChapa:'',responsavelTecnicoId:'',
     status:'Planejada',
@@ -3797,7 +3868,7 @@ function verEquipamentoRapido(id){
       ['Nome / descrição',vrTexto(e.nome)],
       ['Área / setor',vrTexto(eqAreaEfetiva(e,lerEquipamentos()))],
       ['Equipamento-pai',vrTexto(e.paiTag)],
-      ['Criticidade',`<span class="eq-criticidade ${escapeHtml(e.criticidade||'Média')}">${escapeHtml(e.criticidade||'Média')}</span>`],
+      ['Criticidade',etiquetaCriticidadeHTML(e)+(calcularCriticidadeEq(e)&&!e.criticidadeManual?` <small class="text-muted">(${calcularCriticidadeEq(e).pontos} pontos na matriz)</small>`:e.criticidadeManual?' <small class="text-muted">(manual)</small>':'')],
       ['Fabricante / modelo',vrTexto(e.fabricanteModelo)],
       ['Ano',vrTexto(e.ano)],
       ['Ordens no histórico',escapeHtml(ordens.length)],
@@ -5456,12 +5527,12 @@ function renderizarOrdens(){
  document.getElementById('om-hh-abertas').textContent=fmtHHDecimal(abertas.reduce((s,o)=>s+hhTotalOrdem(o),0));
  const elHH=document.getElementById('om-hh-equipes'); if(elHH)elHH.textContent=quebra(abertas,sub=>fmtHHDecimal(sub.reduce((s,o)=>s+hhTotalOrdem(o),0))+' HH');
  const equipFiltroOM=normalizarTextoEq(document.getElementById('om-filtro-equipamento')?.value||''); const tagFiltroOM=normalizarTextoEq(document.getElementById('om-filtro-tag')?.value||'');
- atualizarFiltroAreasEq('om-filtro-area'); const areaFiltroOM=document.getElementById('om-filtro-area')?.value||''; const listaEqOM=lerEquipamentos();
- let filtradas=lista.filter(o=>registroNaAreaEq(o,areaFiltroOM,listaEqOM)&&(!equipFiltroOM||normalizarTextoEq(o.equipamento).includes(equipFiltroOM))&&(!tagFiltroOM||normalizarTextoEq(o.tag).includes(tagFiltroOM))&&(!status||(status==='concluidas-encerradas'?['Concluída','Encerrada'].includes(o.status):o.status===status))&&(!tipo||o.tipo===tipo)&&(!equipe||progEquipeOrdem(o)===equipe)&&(!vencimento||(vencimento==='vencidas'?ordemVencida(o,hojeISO):!ordemVencida(o,hojeISO)))&&(!busca||[o.numero,o.numeroExterno,o.equipamento,o.tag,o.descricao,o.setor,o.responsavel,planoOrdemTexto(o),progEquipeOrdem(o)].some(x=>String(x||'').toLowerCase().includes(busca))));
+ atualizarFiltroAreasEq('om-filtro-area'); const areaFiltroOM=document.getElementById('om-filtro-area')?.value||''; const listaEqOM=lerEquipamentos(); const critFiltroOM=document.getElementById('om-filtro-criticidade')?.value||'';
+ let filtradas=lista.filter(o=>registroNaAreaEq(o,areaFiltroOM,listaEqOM)&&registroNaCriticidadeEq(o,critFiltroOM,listaEqOM)&&(!equipFiltroOM||normalizarTextoEq(o.equipamento).includes(equipFiltroOM))&&(!tagFiltroOM||normalizarTextoEq(o.tag).includes(tagFiltroOM))&&(!status||(status==='concluidas-encerradas'?['Concluída','Encerrada'].includes(o.status):o.status===status))&&(!tipo||o.tipo===tipo)&&(!equipe||progEquipeOrdem(o)===equipe)&&(!vencimento||(vencimento==='vencidas'?ordemVencida(o,hojeISO):!ordemVencida(o,hojeISO)))&&(!busca||[o.numero,o.numeroExterno,o.equipamento,o.tag,o.descricao,o.setor,o.responsavel,planoOrdemTexto(o),progEquipeOrdem(o)].some(x=>String(x||'').toLowerCase().includes(busca))));
  if(vencimento==='vencidas')filtradas=filtradas.slice().sort((a,b)=>String(a.dataPrevista).localeCompare(String(b.dataPrevista)));
  atualizarAlertaVencidas();
  const tbody=document.getElementById('om-tabela'); if(!filtradas.length){tbody.innerHTML=`<tr><td colspan="8" class="om-empty">Nenhuma ordem em ${escapeHtml(periodoRotulo())} para os filtros selecionados. Troque o mês no seletor do topo para ver outros meses.</td></tr>`;return;}
- renderizarLinhasEmLotes(tbody, filtradas, o=>{const eq=progEquipeOrdem(o);const q=qtdTecnicosOrdem(o);const venc=ordemVencida(o,hojeISO);const histRem=historicoRemarcacoesOrdem(o).length;return `<tr><td><strong>${escapeHtml(o.numero)}</strong>${o.numeroExterno?`<br><small class="text-muted">Nº externo: ${escapeHtml(o.numeroExterno)}</small>`:''}<br><small class="text-muted">${escapeHtml(o.dataAbertura||'')}</small></td><td>${escapeHtml(o.equipamento||'—')}<br><small class="text-muted">${escapeHtml(o.setor||'')}</small></td><td><span class="eq-tag">${escapeHtml(o.tag||'—')}</span></td><td><span class="pl-equipe ${classeEquipe(eq)}">${escapeHtml(eq)}</span>${o.responsavel&&normalizarTextoEq(o.responsavel)!==normalizarTextoEq(eq)?`<br><small class="text-muted">${escapeHtml(o.responsavel)}</small>`:''}</td><td>${escapeHtml(o.tipo)}${planoOrdemTexto(o)?`<br><small class="text-muted">Plano: <strong>${escapeHtml(planoOrdemTexto(o))}</strong></small>`:''}<br><span class="om-prioridade ${escapeHtml(o.prioridade)}">${escapeHtml(o.prioridade)}</span></td><td>${escapeHtml(o.dataPrevista?dataBRPlano(o.dataPrevista):'—')}${venc?`<br><span class="om-atraso">${diasAtrasoOrdem(o,hojeISO)} dia${diasAtrasoOrdem(o,hojeISO)===1?'':'s'} de atraso</span>`:''}${histRem?`<br><small class="text-muted">remarcada ${histRem}×</small>`:''}</td><td><span class="om-status" data-status="${escapeHtml(o.status)}">${escapeHtml(o.status)}</span>${anexosOrdem(o).length?`<br><span class="om-anexos-lista-cont" title="Anexos da ordem (fotos/desenhos)">📎 ${anexosOrdem(o).length} anexo${anexosOrdem(o).length>1?'s':''}</span>`:''}${(()=>{const ck=checklistProgresso(o);return ck.total?`<br><span class="om-check-progresso-lista" title="Checklist: ${ck.feitas} de ${ck.total} tarefas feitas">☑ ${ck.feitas}/${ck.total}</span><span class="om-check-mini"><span style="width:${ck.pct}%"></span></span>`:'';})()}</td><td><strong>${fmtHHDecimal(hhTotalOrdem(o))} HH</strong><br><small class="text-muted">${fmtHHDecimal(o.hhPrevista)}h x ${q} téc.</small></td><td><button class="om-icon-btn" title="Visualização rápida" onclick="verOrdemRapido('${o.id}')"><i class="fas fa-eye"></i></button>${venc?`<button class="om-icon-btn" title="Remarcar ordem vencida" onclick="abrirRemarcarVencidas('${o.id}')"><i class="fas fa-calendar-days"></i></button>`:''}<button class="om-icon-btn" title="Editar" onclick="novaOrdemManutencao('${o.id}')"><i class="fas fa-edit"></i></button><button class="om-icon-btn" title="Visualizar folha da ordem" onclick="visualizarOrdem('${o.id}')"><i class="fas fa-file-alt"></i></button><button class="om-icon-btn" title="Baixar ordem (PDF)" onclick="baixarOrdem('${o.id}')"><i class="fas fa-download"></i></button><button class="om-icon-btn" title="Excluir" onclick="excluirOrdem('${o.id}')"><i class="fas fa-trash"></i></button></td></tr>`;});
+ renderizarLinhasEmLotes(tbody, filtradas, o=>{const eq=progEquipeOrdem(o);const q=qtdTecnicosOrdem(o);const venc=ordemVencida(o,hojeISO);const histRem=historicoRemarcacoesOrdem(o).length;return `<tr><td><strong>${escapeHtml(o.numero)}</strong>${o.numeroExterno?`<br><small class="text-muted">Nº externo: ${escapeHtml(o.numeroExterno)}</small>`:''}<br><small class="text-muted">${escapeHtml(o.dataAbertura||'')}</small></td><td>${escapeHtml(o.equipamento||'—')}<br><small class="text-muted">${escapeHtml(o.setor||'')}</small></td><td><span class="eq-tag">${escapeHtml(o.tag||'—')}</span>${(()=>{const eqO=eqMapaPorTag(listaEqOM).get(normalizarTextoEq(o.tag));return eqO?' '+etiquetaCriticidadeHTML(eqO,true):'';})()}</td><td><span class="pl-equipe ${classeEquipe(eq)}">${escapeHtml(eq)}</span>${o.responsavel&&normalizarTextoEq(o.responsavel)!==normalizarTextoEq(eq)?`<br><small class="text-muted">${escapeHtml(o.responsavel)}</small>`:''}</td><td>${escapeHtml(o.tipo)}${planoOrdemTexto(o)?`<br><small class="text-muted">Plano: <strong>${escapeHtml(planoOrdemTexto(o))}</strong></small>`:''}<br><span class="om-prioridade ${escapeHtml(o.prioridade)}">${escapeHtml(o.prioridade)}</span></td><td>${escapeHtml(o.dataPrevista?dataBRPlano(o.dataPrevista):'—')}${venc?`<br><span class="om-atraso">${diasAtrasoOrdem(o,hojeISO)} dia${diasAtrasoOrdem(o,hojeISO)===1?'':'s'} de atraso</span>`:''}${histRem?`<br><small class="text-muted">remarcada ${histRem}×</small>`:''}</td><td><span class="om-status" data-status="${escapeHtml(o.status)}">${escapeHtml(o.status)}</span>${anexosOrdem(o).length?`<br><span class="om-anexos-lista-cont" title="Anexos da ordem (fotos/desenhos)">📎 ${anexosOrdem(o).length} anexo${anexosOrdem(o).length>1?'s':''}</span>`:''}${(()=>{const ck=checklistProgresso(o);return ck.total?`<br><span class="om-check-progresso-lista" title="Checklist: ${ck.feitas} de ${ck.total} tarefas feitas">☑ ${ck.feitas}/${ck.total}</span><span class="om-check-mini"><span style="width:${ck.pct}%"></span></span>`:'';})()}</td><td><strong>${fmtHHDecimal(hhTotalOrdem(o))} HH</strong><br><small class="text-muted">${fmtHHDecimal(o.hhPrevista)}h x ${q} téc.</small></td><td><button class="om-icon-btn" title="Visualização rápida" onclick="verOrdemRapido('${o.id}')"><i class="fas fa-eye"></i></button>${venc?`<button class="om-icon-btn" title="Remarcar ordem vencida" onclick="abrirRemarcarVencidas('${o.id}')"><i class="fas fa-calendar-days"></i></button>`:''}<button class="om-icon-btn" title="Editar" onclick="novaOrdemManutencao('${o.id}')"><i class="fas fa-edit"></i></button><button class="om-icon-btn" title="Visualizar folha da ordem" onclick="visualizarOrdem('${o.id}')"><i class="fas fa-file-alt"></i></button><button class="om-icon-btn" title="Baixar ordem (PDF)" onclick="baixarOrdem('${o.id}')"><i class="fas fa-download"></i></button><button class="om-icon-btn" title="Excluir" onclick="excluirOrdem('${o.id}')"><i class="fas fa-trash"></i></button></td></tr>`;});
 }
 function excluirOrdem(id){if(!confirm('Excluir esta ordem de manutenção?'))return;const nova=lerOrdens().filter(o=>o.id!==id);if(salvarOrdens(nova))renderizarOrdens();}
 function folhaOrdemHTML(o){
@@ -8801,14 +8872,19 @@ const IMP_ABAS = {
     ['nome','Nome',['nome','nome descricao','descricao','equipamento']],
     ['area','Área/Setor',['area setor','area local','area','local','setor']],
     ['paiTag','Pai (TAG)',['pai tag','equipamento pai','tag pai','pai']],
-    ['criticidade','Criticidade',['criticidade']],
+    ['criticidade','Criticidade (A/B/C)',['criticidade a b c','criticidade']],
+    ['critSeguranca','Crit. Segurança',['crit seguranca','criticidade seguranca']],
+    ['critProducao','Crit. Produção',['crit producao','criticidade producao']],
+    ['critQualidade','Crit. Qualidade',['crit qualidade','criticidade qualidade']],
+    ['critCusto','Crit. Custo',['crit custo','criticidade custo']],
+    ['critReserva','Crit. Reserva (sim/não)',['crit reserva sim nao','crit reserva','reserva']],
     ['fabricanteModelo','Fabricante/Modelo',['fabricante modelo','fabricante','modelo']],
     ['ano','Ano',['ano']],
     ['observacoes','Observações',['observacoes','obs']]
   ], exemplos: [
-    ['EXEMPLO-PR-01','Prensa Hidráulica','Produção','','Alta','Fabricante X / Modelo Y',2018,'Apagar esta linha de exemplo'],
-    ['EXEMPLO-PR-01-MOT','Motor da Prensa','','EXEMPLO-PR-01','Média','',2018,'Componente do EXEMPLO-PR-01 — apagar esta linha de exemplo'],
-    ['EXEMPLO-COMP-01','Compressor de Ar','Casa de Máquinas','','Média','',2020,'Apagar esta linha de exemplo']
+    ['EXEMPLO-PR-01','Prensa Hidráulica','Produção','','A','Alto','Alto','Médio','Médio','Não','Fabricante X / Modelo Y',2018,'Apagar esta linha de exemplo'],
+    ['EXEMPLO-PR-01-MOT','Motor da Prensa','','EXEMPLO-PR-01','B','','','','','','',2018,'Componente do EXEMPLO-PR-01 — apagar esta linha de exemplo'],
+    ['EXEMPLO-COMP-01','Compressor de Ar','Casa de Máquinas','','','Médio','Alto','Baixo','Médio','Sim','',2020,'Sem letra: app calcula pela matriz — apagar esta linha']
   ]},
   // Aba unica de itens: sobressalente sim = com estoque; nao = so catalogo
   // (Itens do sistema, para pedido de compra). Narrativa e a descricao
@@ -8993,11 +9069,18 @@ function impValidarEquipamentos(regs){
     }
     const critBruta=impTexto(r.criticidade);
     if(critBruta&&!['alta','media','baixa','a','b','c','1','2','3'].some(x=>impNorm(critBruta).startsWith(x))){
-      erros.push(`Linha ${r._linha}: criticidade inválida (“${critBruta}”) — use Alta, Média ou Baixa.`);return;
+      erros.push(`Linha ${r._linha}: criticidade inválida (“${critBruta}”) — use A, B, C ou Alta, Média ou Baixa.`);return;
     }
+    const critResp={critSeguranca:critNivelValido(r.critSeguranca),critProducao:critNivelValido(r.critProducao),
+      critQualidade:critNivelValido(r.critQualidade),critCusto:critNivelValido(r.critCusto),critReserva:critReservaValida(r.critReserva)};
+    const calcCrit=calcularCriticidadeEq(critResp);
     validos.push({existente:existentes.get(chave)||null,_linha:r._linha,dados:{
       tag,nome:impTexto(r.nome),area:impTexto(r.area),paiTag:impTexto(r.paiTag),
-      criticidade:critBruta?criticidadeValidaEq(critBruta):'',
+      // Letra/Alta-Média-Baixa na planilha = definição manual; sem letra
+      // mas com as 5 respostas, o app calcula; tudo vazio não apaga.
+      criticidade:critBruta?criticidadeValidaEq(critBruta):(calcCrit?calcCrit.criticidade:''),
+      criticidadeManual:critBruta?true:(calcCrit?false:''),
+      ...critResp,
       fabricanteModelo:impTexto(r.fabricanteModelo),ano,observacoes:impTexto(r.observacoes)}});
   });
   // Árvore: pai pode estar no app ou na própria planilha. Pai inexistente,
@@ -9219,7 +9302,7 @@ function impAplicarPrevia(previa){
     previa.abas.equipamentos.validos.forEach(({dados,existente})=>{
       const i=existente?lista.findIndex(e=>e.id===existente.id):-1;
       if(i>=0){lista[i]={...impMesclar(lista[i],dados),atualizadaEm:agora};atualizados++;}
-      else{lista.unshift({id:idNovo('eq'),nome:'',area:'',paiTag:'',criticidade:'Média',fabricanteModelo:'',ano:'',observacoes:'',...impMesclar({},dados),criadaEm:agora,atualizadaEm:agora});novos++;}
+      else{lista.unshift({id:idNovo('eq'),nome:'',area:'',paiTag:'',criticidade:'Média',criticidadeManual:false,critSeguranca:'',critProducao:'',critQualidade:'',critCusto:'',critReserva:'',fabricanteModelo:'',ano:'',observacoes:'',...impMesclar({},dados),criadaEm:agora,atualizadaEm:agora});novos++;}
     });
     if(!salvarEquipamentos(lista)) return null;
     resumo.equipamentos={novos,atualizados};
@@ -9312,7 +9395,7 @@ function impModeloAbas(){
     ['Ordem recomendada: 1) Equipamentos  2) Sobressalentes/Itens (aba única)  3) Planos  4) Ordens (opcional).'],
     ['Na importação, o app mostra prévia com novos, atualizações e erros antes de gravar; importar não apaga o que já existe — atualiza pela TAG/código; e baixa o backup completo antes de gravar.'],
     [''],
-    ['Equipamentos: só a TAG é obrigatória. Criticidade: Alta, Média ou Baixa. Árvore estrutural: Área/Setor agrupa a planta e Pai (TAG) liga o componente ao equipamento-pai (ex.: motor dentro da prensa) — os dois são opcionais; componente sem área herda a área do pai. Pai que não existe vira aviso na prévia e o equipamento entra sem pai.'],
+    ['Equipamentos: só a TAG é obrigatória. Criticidade: A (alta), B (média) ou C (baixa) — ou responda as colunas Crit. (Segurança/Produção/Qualidade/Custo: Baixo, Médio ou Alto; Reserva: sim/não) e deixe a letra vazia que o app calcula pela matriz (Baixo=1, Médio=2, Alto=3, sem reserva +2; A=11+ ou Segurança/Produção Alto sem reserva, B=7–10, C=até 6). Letra preenchida vale como definição manual. Célula vazia não apaga a criticidade cadastrada. Árvore estrutural: Área/Setor agrupa a planta e Pai (TAG) liga o componente ao equipamento-pai (ex.: motor dentro da prensa) — os dois são opcionais; componente sem área herda a área do pai. Pai que não existe vira aviso na prévia e o equipamento entra sem pai.'],
     ['Planos: código + TAG + FT (dias) são a chave. Equipamento (nome) e TAG (código) vão em colunas separadas, como no ERP — nas abas Planos e Ordens. Planilha antiga com os dois juntos numa coluna só continua importando: o app separa. Quem manda na periodicidade é o FT. Tarefas/checklist: uma tarefa por linha dentro da célula (Alt+Enter). Peças necessárias: uma por linha no formato CODIGO;QUANTIDADE.'],
     ['Sobressalentes (aba única de itens): código e descrição obrigatórios. Narrativa completa = modelo, fator de redução, código do fabricante, marca e especificação, para comprar sem erro. Sobressalente sim = fica em estoque (preencha estoque/mínimo/local); não = só catálogo em Itens do sistema, para pedido de compra (estoque pode ficar vazio). Equipamentos ligados: TAGs separadas por vírgula.'],
     ['Técnicos NÃO entram nesta planilha: o cadastro de técnicos é só no app, na página Técnicos (nome e chapa em campos separados). Ele vai no backup completo, não na planilha de importação/exportação.'],
@@ -9373,7 +9456,7 @@ function impExportarAbas(){
     ['Datas em dd/mm/aaaa. Tarefas/checklist: uma por linha dentro da célula (Alt+Enter). Peças necessárias: uma por linha no formato CODIGO;QUANTIDADE. Não mude o nome das abas nem das colunas.']
   ];
   const cab=aba=>IMP_ABAS[aba].colunas.map(c=>c[1]);
-  const equipamentos=lerEquipamentos().map(e=>[e.tag||'',e.nome||'',e.area||'',e.paiTag||'',e.criticidade||'',e.fabricanteModelo||'',impNumExport(e.ano),e.observacoes||'']);
+  const equipamentos=lerEquipamentos().map(e=>[e.tag||'',e.nome||'',e.area||'',e.paiTag||'',criticidadeLetraEq(e),e.critSeguranca||'',e.critProducao||'',e.critQualidade||'',e.critCusto||'',e.critReserva||'',e.fabricanteModelo||'',impNumExport(e.ano),e.observacoes||'']);
   const sobressalentes=lerSobressalentes().map(p=>[p.codigo||'',p.descricao||'',p.narrativa||'',ehSobressalente(p)?'sim':'nao',p.marca||'',p.unidade||'un',impNumExport(p.estoque),impNumExport(p.minimo),p.local||'',p.equipamentos||'',p.fornecedor||'',impNumExport(p.preco),p.observacoes||'']);
   const planos=lerPlanos().filter(p=>planoNoPeriodo(p)).map(p=>[p.codigo||'',p.equipamento||'',p.tag||'',p.equipe||'',p.descricao||'',impNumExport(p.ft),impNumExport(p.hhPrevista),impDataBR(p.ultimaData),String(p.tarefas||''),String(p.pecasNecessarias||'')]);
   const fechadas=['Concluída','Encerrada','Cancelada'];
@@ -9550,8 +9633,8 @@ function planilhaCompletaAbas(){
   ];
   const abas=[
     {nome:'Instruções',linhas:resumo},
-    {nome:'Equipamentos',linhas:[['TAG','Equipamento','Área/Setor','Pai (TAG)','Criticidade','Fabricante/Modelo','Ano','Observações','Criado em','Atualizado em'],
-      ...equipamentos.map(e=>[e.tag||'',e.nome||'',e.area||'',e.paiTag||'',e.criticidade||'',e.fabricanteModelo||'',impNumExport(e.ano),e.observacoes||'',pcDataHora(e.criadaEm),pcDataHora(e.atualizadaEm)])]},
+    {nome:'Equipamentos',linhas:[['TAG','Equipamento','Área/Setor','Pai (TAG)','Criticidade (A/B/C)','Crit. Segurança','Crit. Produção','Crit. Qualidade','Crit. Custo','Crit. Reserva','Criticidade manual','Fabricante/Modelo','Ano','Observações','Criado em','Atualizado em'],
+      ...equipamentos.map(e=>[e.tag||'',e.nome||'',e.area||'',e.paiTag||'',criticidadeLetraEq(e),e.critSeguranca||'',e.critProducao||'',e.critQualidade||'',e.critCusto||'',e.critReserva||'',e.criticidadeManual?'sim':'não',e.fabricanteModelo||'',impNumExport(e.ano),e.observacoes||'',pcDataHora(e.criadaEm),pcDataHora(e.atualizadaEm)])]},
     {nome:'Sobressalentes e Itens',linhas:[['Código','Descrição','Narrativa completa','Sobressalente','Marca/Fabricante','Unidade','Estoque atual','Estoque mínimo','Local guardado','Equipamentos (TAGs)','Fornecedor','Preço estimado (R$)','Valor em estoque (R$)','Situação','Comprar (sugerido)','Observações','Criado em','Atualizado em'],
       ...itens.map(p=>[p.codigo||'',p.descricao||'',p.narrativa||'',pcSimNao(ehSobressalente(p)),p.marca||'',p.unidade||'un',impNumExport(p.estoque),impNumExport(p.minimo),p.local||'',p.equipamentos||'',p.fornecedor||'',impNumExport(p.preco),ehSobressalente(p)?impNumExport(numEstoque(p.estoque)*numEstoque(p.preco)):'',ehSobressalente(p)?statusPeca(p).rotulo:'Só catálogo',ehSobressalente(p)?impNumExport(qtdSugeridaCompra(p)):'',p.observacoes||'',pcDataHora(p.criadaEm),pcDataHora(p.atualizadaEm)])]},
     {nome:'Movimentações Estoque',linhas:[['Data','Código','Tipo','Quantidade','Efeito no estoque','Motivo','Ordem (OM)','Registrado em'],
