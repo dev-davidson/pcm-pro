@@ -2485,3 +2485,15 @@ html,body{overflow-x:clip}
 .anotacao-campos label{font-size:.85rem;font-weight:650}
 .anotacao-regra{color:#9db4d4;font-size:.85rem;margin:10px 0 0}
 @media (max-width:640px){.anotacao-campos{grid-template-columns:1fr}}
+
+/* Autocomplete de equipamento (TAG/nome) — lista tocável no tablet */
+.eq-auto-wrap{position:relative;display:block}
+.eq-auto-lista{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:1200;display:block;max-height:320px;overflow-y:auto;background:#111827;border:1px solid rgba(96,165,250,.55);border-radius:12px;box-shadow:0 18px 40px rgba(0,0,0,.55);padding:6px}
+.eq-auto-lista[hidden]{display:none}
+.eq-auto-item{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:transparent;border:0;border-radius:9px;color:#f8fafc;padding:12px 10px;cursor:pointer;font-size:.95rem}
+.eq-auto-item:hover,.eq-auto-item.ativo{background:rgba(37,99,235,.28)}
+.eq-auto-item strong{color:#93c5fd;white-space:nowrap}
+.eq-auto-item-nome{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.eq-auto-vazio{display:block;color:#94a3b8;padding:12px 10px;font-size:.9rem}
+.eq-auto-nome{display:flex;align-items:center;gap:8px;color:#a5f3c4;font-size:.85rem;margin-top:5px}
+.eq-auto-nome[hidden]{display:none}

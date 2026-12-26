@@ -244,7 +244,7 @@ Atualizada em 22/12/2026, a pedido de Davidson: para não perder nem esquecer co
 
 ### Como usar
 
-1. Digite o serviço ou lembrete na caixa, informe a **TAG do equipamento** (opcional, com sugestões do cadastro) e a **Urgência** (Emergência, Urgente, Normal ou Baixa; sem escolher vale Normal) e clique em Salvar anotação, logo abaixo da caixa de texto.
+1. Digite o serviço ou lembrete na caixa, informe a **TAG do equipamento** (opcional: comece a digitar a TAG ou o nome e toque no equipamento na lista que aparece, com a criticidade A/B/C; selecionar preenche a TAG e mostra o nome — o mesmo autocomplete vale ao alterar a anotação e nos campos Equipamento/TAG de ordem, plano e análise, um lado preenchendo o outro) e a **Urgência** (Emergência, Urgente, Normal ou Baixa; sem escolher vale Normal) e clique em Salvar anotação, logo abaixo da caixa de texto.
 2. A lista é a **fila de corretivas priorizada**: as abertas vêm ordenadas pela prioridade calculada — urgência (Emergência 40, Urgente 30, Normal 20, Baixa 10) + criticidade do equipamento (A 30, B 20, C 10; sem equipamento cadastrado vale B) = **P1** (60+ pontos, vermelho), **P2** (50–59, laranja), **P3** (40–49, amarelo) e **P4** (abaixo de 40, verde). A etiqueta mostra classe, letra e urgência (ex.: P1 · A · EMERGÊNCIA). Empate: quem chegou antes fica na frente; concluídas vão para o fim. Anotação antiga sem TAG: se o texto citar uma TAG cadastrada, ela é reconhecida.
 3. Na lista, use Concluir para tachar, Desfazer para voltar, Alterar para corrigir texto/TAG/urgência e Excluir para apagar.
 4. No topo, uma linha compacta mostra o dia da semana, a data e a hora atual (relógio ao vivo).

@@ -675,8 +675,6 @@ return;
 }
 
 const listaEqAnot=lerEquipamentos();
-const dlAnot=document.getElementById('anotacao-tags');
-if(dlAnot)dlAnot.innerHTML=listaEqAnot.map(e=>`<option value="${escapeHtml(e.tag)}">${escapeHtml(e.tag)}${e.nome?' — '+escapeHtml(e.nome):''}</option>`).join('');
 // Fila priorizada: abertas na frente, ordenadas por urgência x
 // criticidade; concluídas vão para o fim, na ordem que estavam.
 const abertasAnot=ordenarFilaPrioridade(anotacoes.filter(a=>!a.concluida),a=>anotacaoTagEfetiva(a,listaEqAnot),listaEqAnot);
@@ -736,7 +734,7 @@ anotacoes.push(anotacao);
 salvarLocalStorage(`pcm_anotacoes_${usuarioAtual}`, anotacoes);
 
 document.getElementById('nova-anotacao-texto').value = '';
-const tagAnotEl=document.getElementById('nova-anotacao-tag'); if(tagAnotEl)tagAnotEl.value='';
+const tagAnotEl=document.getElementById('nova-anotacao-tag'); if(tagAnotEl){tagAnotEl.value='';eqAutoAtualizarNome(tagAnotEl);}
 const urgAnotEl=document.getElementById('nova-anotacao-urgencia'); if(urgAnotEl)urgAnotEl.value='Normal';
 carregarAnotacoes();
 }
@@ -764,7 +762,7 @@ function abrirModalAlterar(id, textoAtual) {
 anotacaoEditandoId = id;
 document.getElementById('modal-alterar-texto').value = textoAtual;
 const anotEdit=lerListaLocalStorage(`pcm_anotacoes_${usuarioAtual}`).find(a=>Number(a.id)===Number(id));
-const tagEditEl=document.getElementById('modal-alterar-tag'); if(tagEditEl)tagEditEl.value=anotEdit?.tag||'';
+const tagEditEl=document.getElementById('modal-alterar-tag'); if(tagEditEl){tagEditEl.value=anotEdit?.tag||'';inicializarAutocompleteEquipamentos(document);eqAutoAtualizarNome(tagEditEl);}
 const urgEditEl=document.getElementById('modal-alterar-urgencia'); if(urgEditEl)urgEditEl.value=urgenciaEfetiva(anotEdit);
 document.getElementById('modal-alterar').style.display = 'flex';
 }
@@ -2254,7 +2252,7 @@ modal.innerHTML = `
 <div class="modal-content">
 <h3><i class="fas fa-edit"></i> Alterar Anotação</h3>
 <textarea id="modal-alterar-texto" class="form-control" rows="3"></textarea>
-<div class="anotacao-campos"><label>TAG do equipamento (opcional)<input id="modal-alterar-tag" class="form-control" list="anotacao-tags" placeholder="Ex.: CMP-01"></label>
+<div class="anotacao-campos"><label>TAG do equipamento (opcional)<input id="modal-alterar-tag" class="form-control" placeholder="Digite a TAG ou o nome do equipamento"></label>
 <label>Urgência<select id="modal-alterar-urgencia" class="form-control">${['Emergência','Urgente','Normal','Baixa'].map(u=>`<option>${u}</option>`).join('')}</select></label></div>
 <div class="modal-actions" style="display: flex; gap: 10px; justify-content: flex-end;">
 <button onclick="salvarAlteracao()" class="btn btn-primary">Salvar</button>
@@ -2431,6 +2429,139 @@ function ordenarFilaPrioridade(lista,tagDe,listaEq){
   const eqs=listaEq||lerEquipamentos();
   return lista.map((item,i)=>({item,i,pr:prioridadeCalculada(item,eqDaTag(tagDe(item),eqs))}))
     .sort((a,b)=>b.pr.pontos-a.pr.pontos||a.i-b.i).map(x=>x.item);
+}
+
+
+// ---- Autocomplete de equipamento (TAG/nome) ----
+// Pedido de Davidson (26/12/2026): nas Anotações a TAG tinha que puxar
+// a lista de equipamentos — digitar na mão ele pode não lembrar. O
+// datalist nativo é fraco no tablet (some, não mostra nome direito),
+// então a lista é própria: digita parte da TAG ou do nome e as opções
+// aparecem embaixo, tocáveis, com TAG + nome + criticidade A/B/C.
+// Vale nas Anotações (lançar e alterar) e nos formulários com
+// Equipamento/TAG separados (ordem, plano, análise): selecionar um
+// lado preenche o outro. Texto livre continua valendo.
+function buscarEquipamentosAutocomplete(termo,listaEq,limite){
+  const lista=(listaEq||lerEquipamentos()).filter(e=>e&&(e.tag||e.nome));
+  const t=normalizarTextoEq(termo);
+  const max=limite||12;
+  if(!t){
+    return [...lista].sort((a,b)=>String(a.tag||'').localeCompare(String(b.tag||''),'pt-BR',{numeric:true})).slice(0,max);
+  }
+  const palavras=t.split(/\s+/).filter(Boolean);
+  const pontuados=[];
+  lista.forEach(e=>{
+    const tag=normalizarTextoEq(e.tag), nome=normalizarTextoEq(e.nome), area=normalizarTextoEq(e.area);
+    const tudo=tag+' '+nome+' '+area;
+    if(!palavras.every(w=>tudo.includes(w)))return;
+    let pontos=0;
+    if(tag===t)pontos+=100; else if(tag.startsWith(t))pontos+=60; else if(tag.includes(t))pontos+=40;
+    if(nome===t)pontos+=80; else if(nome.startsWith(t))pontos+=50; else if(nome.includes(t))pontos+=30;
+    palavras.forEach(w=>{ if(tag.startsWith(w))pontos+=8; if(nome.split(/\s+/).some(p=>p.startsWith(w)))pontos+=6; });
+    pontuados.push({e,pontos});
+  });
+  return pontuados.sort((a,b)=>b.pontos-a.pontos||String(a.e.tag||'').localeCompare(String(b.e.tag||''),'pt-BR',{numeric:true}))
+    .slice(0,max).map(x=>x.e);
+}
+function eqAutoSelecionado(campo){
+  const v=normalizarTextoEq(campo?.value);
+  if(!v)return null;
+  return lerEquipamentos().find(e=>normalizarTextoEq(e.tag)===v||normalizarTextoEq(e.nome)===v)||null;
+}
+function anexarAutocompleteEquipamento(campo,modo){
+  if(!campo||campo.dataset.eqAuto)return campo;
+  campo.dataset.eqAuto=modo||'tag';
+  campo.removeAttribute('list');
+  campo.setAttribute('autocomplete','off');
+  const wrap=document.createElement('span'); wrap.className='eq-auto-wrap';
+  campo.parentNode.insertBefore(wrap,campo); wrap.appendChild(campo);
+  const lista=document.createElement('span'); lista.className='eq-auto-lista'; lista.hidden=true;
+  lista.setAttribute('role','listbox');
+  const nomeSel=document.createElement('small'); nomeSel.className='eq-auto-nome'; nomeSel.hidden=true;
+  wrap.appendChild(lista); wrap.appendChild(nomeSel);
+  let opcoes=[],ativo=-1,selecionando=false;
+  const mostrarNome=eq=>{
+    if(eq&&(eq.nome||eq.tag)){
+      nomeSel.innerHTML=`${escapeHtml(maiusculasTexto(eq.nome||''))}${eq.tag?' · TAG '+escapeHtml(maiusculasTexto(eq.tag)):''} ${etiquetaCriticidadeHTML(eq,true)}`;
+      nomeSel.hidden=false;
+    }else nomeSel.hidden=true;
+  };
+  const fechar=()=>{ lista.hidden=true; ativo=-1; };
+  const selecionar=eq=>{
+    if(!eq)return;
+    const form=campo.closest('form');
+    if((modo||'tag')==='equipamento'){
+      campo.value=maiusculasTexto(eq.nome||eq.tag||'');
+      const tag=form?.querySelector('[name="tag"]');
+      if(tag&&eq.tag){ tag.value=maiusculasTexto(eq.tag); tag.dispatchEvent(new Event('input',{bubbles:true})); tag.dispatchEvent(new Event('change',{bubbles:true})); }
+    }else{
+      campo.value=maiusculasTexto(eq.tag||'');
+      const equip=form?.querySelector('[name="equipamento"]');
+      if(equip&&eq.nome){ equip.value=maiusculasTexto(eq.nome); equip.dispatchEvent(new Event('input',{bubbles:true})); equip.dispatchEvent(new Event('change',{bubbles:true})); }
+    }
+    selecionando=true;
+    campo.dispatchEvent(new Event('input',{bubbles:true}));
+    campo.dispatchEvent(new Event('change',{bubbles:true}));
+    selecionando=false;
+    mostrarNome(eq); fechar();
+    campo.focus({preventScroll:true});
+  };
+  const render=()=>{
+    opcoes=buscarEquipamentosAutocomplete(campo.value);
+    if(!opcoes.length){
+      lista.innerHTML='<span class="eq-auto-vazio">Nenhum equipamento encontrado no cadastro.</span>';
+      lista.hidden=false; return;
+    }
+    lista.innerHTML=opcoes.map((e,i)=>`<button type="button" class="eq-auto-item${i===ativo?' ativo':''}" role="option" data-i="${i}"><strong>${escapeHtml(maiusculasTexto(e.tag||'—'))}</strong><span class="eq-auto-item-nome">${escapeHtml(maiusculasTexto(e.nome||''))}</span>${etiquetaCriticidadeHTML(e,true)}</button>`).join('');
+    lista.hidden=false;
+    lista.querySelectorAll('.eq-auto-item').forEach(btn=>{
+      btn.addEventListener('pointerdown',ev=>{ ev.preventDefault(); selecionar(opcoes[Number(btn.dataset.i)]); });
+    });
+  };
+  campo.addEventListener('focus',()=>{ mostrarNome(eqAutoSelecionado(campo)); render(); });
+  campo.addEventListener('input',()=>{ if(selecionando)return; ativo=-1; mostrarNome(eqAutoSelecionado(campo)); render(); });
+  campo.addEventListener('blur',()=>setTimeout(fechar,180));
+  campo.addEventListener('keydown',ev=>{
+    if(lista.hidden)return;
+    if(ev.key==='ArrowDown'||ev.key==='ArrowUp'){
+      ev.preventDefault();
+      ativo=ev.key==='ArrowDown'?Math.min(ativo+1,opcoes.length-1):Math.max(ativo-1,0);
+      render();
+    }else if(ev.key==='Enter'&&ativo>=0&&opcoes[ativo]){
+      ev.preventDefault(); selecionar(opcoes[ativo]);
+    }else if(ev.key==='Escape'){ fechar(); }
+  });
+  campo._eqAutoMostrar=mostrarNome;
+  mostrarNome(eqAutoSelecionado(campo));
+  return campo;
+}
+function eqAutoAtualizarNome(campo){ if(campo&&campo._eqAutoMostrar)campo._eqAutoMostrar(eqAutoSelecionado(campo)); }
+function inicializarAutocompleteEquipamentos(raiz){
+  const base=raiz||document;
+  base.querySelectorAll('#nova-anotacao-tag,#modal-alterar-tag').forEach(c=>anexarAutocompleteEquipamento(c,'tag'));
+  base.querySelectorAll('form input[name="tag"],form input[name="equipamento"]').forEach(c=>{
+    if(c.closest('#form-eq'))return; // cadastro do equipamento: TAG é a identidade dele
+    anexarAutocompleteEquipamento(c,c.name==='equipamento'?'equipamento':'tag');
+  });
+}
+let eqAutoObserverPronto=false;
+function iniciarAutocompleteEquipamentos(){
+  if(typeof document==='undefined')return;
+  inicializarAutocompleteEquipamentos(document);
+  if(eqAutoObserverPronto||typeof MutationObserver==='undefined')return;
+  eqAutoObserverPronto=true;
+  // Formulários de ordem/plano/análise e o modal de alterar anotação
+  // nascem depois: o observador anexa o autocomplete quando aparecem.
+  let pendente=false;
+  new MutationObserver(muts=>{
+    const entrou=muts.some(m=>[...m.addedNodes].some(n=>n.nodeType===1&&(n.matches?.('input[name="tag"],input[name="equipamento"],#modal-alterar-tag,#nova-anotacao-tag')||n.querySelector?.('input[name="tag"],input[name="equipamento"],#modal-alterar-tag,#nova-anotacao-tag'))));
+    if(!entrou||pendente)return; pendente=true;
+    setTimeout(()=>{ pendente=false; inicializarAutocompleteEquipamentos(document); },60);
+  }).observe(document.body,{childList:true,subtree:true});
+}
+if(typeof document!=='undefined'){
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',iniciarAutocompleteEquipamentos);
+  else iniciarAutocompleteEquipamentos();
 }
 
 // ---- Árvore estrutural (literatura PCM): PLANTA -> Área/Setor ->
