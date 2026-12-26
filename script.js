@@ -1326,7 +1326,7 @@ function atualizarDashboardOrdens(){
   <div class="dash-ordens-cards">
     <div class="dash-ordens-card">
       <span class="dash-ordens-rotulo">Backlog · ${escapeHtml(c.rotuloPeriodoCurto)}</span>
-      <strong>${c.backlog.qtd} ordem${c.backlog.qtd===1?'':'ns'} aberta${c.backlog.qtd===1?'':'s'}</strong>
+      <strong>${c.backlog.qtd} ${c.backlog.qtd===1?'ordem aberta':'ordens abertas'}</strong>
       <small>HH prevista: ${dashOrdensFmtHH(c.backlog.hh)}</small>
       <small>${quebra(c.backlog.equipes,i=>`${i.qtd} · ${dashOrdensFmtHH(i.valor)}`)}</small>
     </div>
