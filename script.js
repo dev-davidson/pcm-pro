@@ -2650,7 +2650,7 @@ function eqNoArvoreHTML(no,nivel,ordensPorEq){
       ${seta}<span class="eq-arvore-nome">${escapeHtml(e.nome||e.tag)}</span>
       ${etiquetaCriticidadeHTML(e,true)}<span class="eq-arvore-tag">${escapeHtml(e.tag)}</span>
       ${ordensPorEq.get(e.id)?`<span class="eq-arvore-ordens">${ordensPorEq.get(e.id)} ordem(ns)</span>`:''}
-      <button type="button" class="eq-arvore-ficha" title="Ficha técnica" onclick="event.stopPropagation();abrirFichaTecnica('${e.id}')"><i class="fas fa-id-card"></i> Ficha</button>
+      <button type="button" class="eq-arvore-ficha" title="Ficha técnica" onclick="event.stopPropagation();abrirFichaTecnica('${e.id}')"><i class="fas fa-id-card"></i> Ficha</button><button type="button" class="eq-arvore-ficha" title="FMEA do equipamento" onclick="event.stopPropagation();abrirFMEA('${e.id}')"><i class="fas fa-triangle-exclamation"></i> FMEA</button>
     </div>${filhos}</div>`;
 }
 function eqArvoreHTML(lista,filtrados,ordensPorEq){
@@ -2732,7 +2732,7 @@ function renderizarEquipamentos(){
     <td>${escapeHtml(eqAreaEfetiva(e,lista) || '—')}${e.paiTag?`<br><small class="text-muted">↳ pai: ${escapeHtml(e.paiTag)}</small>`:''}</td>
     <td>${etiquetaCriticidadeHTML(e)}</td>
     <td>${ordensPorEq.get(e.id) || 0}</td>
-    <td><button class="om-icon-btn" title="Ficha técnica" onclick="abrirFichaTecnica('${e.id}')"><i class="fas fa-id-card"></i></button><button class="om-icon-btn" title="Visualização rápida" onclick="verEquipamentoRapido('${e.id}')"><i class="fas fa-eye"></i></button><button class="om-icon-btn" title="Histórico de ordens" onclick="abrirEquipamento('${e.id}')"><i class="fas fa-history"></i></button><button class="om-icon-btn" title="Editar" onclick="novoEquipamento('${e.id}')"><i class="fas fa-edit"></i></button><button class="om-icon-btn" title="Excluir" onclick="excluirEquipamento('${e.id}')"><i class="fas fa-trash"></i></button></td>
+    <td><button class="om-icon-btn" title="Ficha técnica" onclick="abrirFichaTecnica('${e.id}')"><i class="fas fa-id-card"></i></button><button class="om-icon-btn" title="FMEA do equipamento" onclick="abrirFMEA('${e.id}')"><i class="fas fa-triangle-exclamation"></i></button><button class="om-icon-btn" title="Visualização rápida" onclick="verEquipamentoRapido('${e.id}')"><i class="fas fa-eye"></i></button><button class="om-icon-btn" title="Histórico de ordens" onclick="abrirEquipamento('${e.id}')"><i class="fas fa-history"></i></button><button class="om-icon-btn" title="Editar" onclick="novoEquipamento('${e.id}')"><i class="fas fa-edit"></i></button><button class="om-icon-btn" title="Excluir" onclick="excluirEquipamento('${e.id}')"><i class="fas fa-trash"></i></button></td>
   </tr>`);
 }
 // Formulário do equipamento em janela suspensa na frente da lista
@@ -2837,8 +2837,10 @@ function excluirEquipamento(id){
   if(!eq) return;
   const nOrdens = ordensDoEquipamento(eq).length;
   const filhosEq=lerEquipamentos().filter(e=>normalizarTextoEq(e.paiTag)===normalizarTextoEq(eq.tag));
+  const nFMEA = fmeaDoEquipamento(eq).length;
   const aviso = (nOrdens ? `\n\nEle tem ${nOrdens} ordem(ns) no histórico — as ordens NÃO serão excluídas, só o cadastro.` : '')
-    + (filhosEq.length ? `\n\nEle tem ${filhosEq.length} componente(s) na árvore — eles NÃO serão excluídos; ficam sem pai (raiz da área).` : '');
+    + (filhosEq.length ? `\n\nEle tem ${filhosEq.length} componente(s) na árvore — eles NÃO serão excluídos; ficam sem pai (raiz da área).` : '')
+    + (nFMEA ? `\n\nEle tem ${nFMEA} modo(s) de falha no FMEA — eles NÃO serão excluídos; se recadastrar a mesma TAG, o FMEA volta a aparecer.` : '');
   if(!confirm(`Excluir o equipamento ${eq.tag}${eq.nome?' — '+eq.nome:''}?${aviso}`)) return;
   if(salvarEquipamentos(lerEquipamentos().filter(e=>e.id!==id).map(e=>normalizarTextoEq(e.paiTag)===normalizarTextoEq(eq.tag)?{...e,paiTag:''}:e))){
     document.getElementById('eq-detalhe-area').innerHTML='';
@@ -2864,6 +2866,7 @@ function abrirEquipamento(id){
     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
       <h3><i class="fas fa-industry"></i> ${escapeHtml(eq.tag)}${eq.nome?' — '+escapeHtml(eq.nome):''}</h3>
       <span><button class="btn btn-sm btn-outline-light" onclick="abrirFichaTecnica('${eq.id}')"><i class="fas fa-id-card"></i> Ficha técnica</button>
+      <button class="btn btn-sm btn-outline-light" onclick="abrirFMEA('${eq.id}')"><i class="fas fa-triangle-exclamation"></i> FMEA</button>
       <button class="btn btn-sm btn-outline-light" onclick="novoEquipamento('${eq.id}')"><i class="fas fa-edit"></i> Editar</button>
       <button class="btn btn-sm btn-outline-light" onclick="document.getElementById('eq-detalhe-area').innerHTML=''">Fechar</button></span>
     </div>
@@ -3181,7 +3184,11 @@ function abrirFichaTecnica(id){
       d.sobressalentes.map(s=>`<span><strong>${escapeHtml(s.codigo)}</strong> · ${escapeHtml(s.descricao||'—')} &nbsp;•&nbsp; estoque ${escapeHtml(s.estoque)} ${escapeHtml(s.unidade)} <small>(mín. ${escapeHtml(s.minimo)}${s.local?' · '+escapeHtml(s.local):''} · ${escapeHtml(s.origem)})</small></span>`),
       'Nenhum sobressalente ligado. Ligue no cadastro da peça (Equipamento(s) ligado(s)) ou nas peças necessárias de um plano desta TAG.')}
     ${d.observacoes?fichaSecaoHTML('Observações',[`<span class="ficha-obs">${escapeHtml(d.observacoes)}</span>`],''):''}
+    ${(()=>{const fm=fmeaDados(eq.id);return fichaSecaoHTML('FMEA — modos de falha (maior RPN primeiro)',
+      fm.linhas.slice(0,5).map(l=>`<span><strong>${escapeHtml(l.modo||'—')}</strong>${l.acao?' &nbsp;•&nbsp; '+escapeHtml(l.acao):''} <small>(G ${l.gravidade} × O ${l.ocorrencia} × D ${l.deteccao})</small></span><span class="fmea-rpn rpn-${l.classe}">RPN ${l.rpn}</span>`),
+      'Nenhum modo de falha cadastrado. Abra o FMEA e liste como este equipamento pode falhar.');})()}
     <div class="ficha-acoes">
+      <button type="button" class="btn btn-outline-light" onclick="abrirFMEA('${eq.id}')"><i class="fas fa-triangle-exclamation"></i> Abrir FMEA</button>
       <button type="button" class="btn btn-primary" onclick="baixarFichaTecnicaPDF('${eq.id}')"><i class="fas fa-file-pdf"></i> Baixar PDF</button>
       <button type="button" class="btn btn-outline-light" onclick="imprimirFichaTecnica('${eq.id}')"><i class="fas fa-print"></i> Imprimir</button>
     </div>`;
@@ -3239,6 +3246,10 @@ async function baixarFichaTecnicaPDF(id){
   secao('Sobressalentes ligados',['Código','Descrição','Estoque','Mínimo','Local'],
     d.sobressalentes.map(s=>[s.codigo,s.descricao,s.estoque+' '+s.unidade,s.minimo+' '+s.unidade,s.local||'—']),
     'Nenhum sobressalente ligado a este equipamento.');
+  {const fm=fmeaDados(eq.id);
+  secao('FMEA — modos de falha (maior RPN primeiro)',['Modo de falha','Ação recomendada','G','O','D','RPN'],
+    fm.linhas.map(l=>[l.modo,l.acao||'—',l.gravidade,l.ocorrencia,l.deteccao,l.rpn+' ('+l.classeRotulo+')']),
+    'Nenhum modo de falha cadastrado no FMEA.');}
   if(d.observacoes){
     doc.setFontSize(12);doc.setFont(undefined,'bold');doc.setTextColor(30,58,95);
     if(y>272){doc.addPage();y=16;}
@@ -3287,11 +3298,341 @@ function imprimirFichaTecnica(id){
   ${tabela('Sobressalentes ligados',['Código','Descrição','Estoque','Mínimo','Local'],
     d.sobressalentes.map(s=>[s.codigo,s.descricao,s.estoque+' '+s.unidade,s.minimo+' '+s.unidade,s.local||'—']),
     'Nenhum sobressalente ligado a este equipamento.')}
+  ${(()=>{const fm=fmeaDados(eq.id);return tabela('FMEA — modos de falha (maior RPN primeiro)',['Modo de falha','Ação recomendada','G','O','D','RPN'],
+    fm.linhas.map(l=>[l.modo,l.acao||'—',String(l.gravidade),String(l.ocorrencia),String(l.deteccao),l.rpn+' ('+l.classeRotulo+')']),
+    'Nenhum modo de falha cadastrado no FMEA.');})()}
   ${d.observacoes?`<h2>Observações</h2><p class="obs">${escapeHtml(d.observacoes)}</p>`:''}
   <script>window.addEventListener('load',()=>{window.focus();window.print();});<\/script></body></html>`;
   const w=window.open('','_blank');
   if(!w){alert('O navegador bloqueou a janela de impressão. Libere pop-ups para o PCM Pro.');return;}
   w.document.write(html);w.document.close();w.focus();
+}
+
+
+// ---- FMEA do equipamento (literatura PCM: planos centrados em
+// confiabilidade) ----
+// Pensar antes de quebrar: para cada modo de falha do equipamento,
+// Gravidade x Ocorrência x Detecção (1 a 10) = RPN. Maior RPN ataca
+// primeiro: >=150 vermelho (alto), 80-149 amarelo (médio), <80 verde
+// (baixo). A ação recomendada pode virar plano ou ordem pelo botão,
+// sempre manual: nada é gerado sozinho. Fica em lista própria por
+// usuário, ligada ao equipamento (id + TAG), entra no backup completo
+// e na aba FMEA da planilha completa. Tudo em maiúsculas, como o resto.
+function chaveFMEA(){ return `pcm_fmea_${usuarioAtual}`; }
+function lerFMEA(){ return lerListaLocalStorage(chaveFMEA()); }
+function salvarFMEA(lista){ const ok=salvarLocalStorage(chaveFMEA(),lista); if(ok)marcarDadosAlterados('fmea'); return ok; }
+function fmeaNotaValida(v){
+  const n=parseInt(v,10);
+  return Number.isInteger(n)&&n>=1&&n<=10?n:0;
+}
+function fmeaRPN(f){
+  const g=fmeaNotaValida(f?.gravidade),o=fmeaNotaValida(f?.ocorrencia),d=fmeaNotaValida(f?.deteccao);
+  return (g&&o&&d)?g*o*d:0;
+}
+function fmeaClasseRPN(rpn){
+  const n=Number(rpn)||0;
+  if(n>=150)return {classe:'alto',rotulo:'Alto'};
+  if(n>=80)return {classe:'medio',rotulo:'Médio'};
+  return {classe:'baixo',rotulo:'Baixo'};
+}
+function fmeaDoEquipamento(eq,lista){
+  if(!eq)return [];
+  const todos=lista||lerFMEA();
+  // Liga pelo id e também pela TAG: se o cadastro for excluído e
+  // recadastrado com a mesma TAG, o FMEA volta a aparecer nele.
+  return todos.filter(f=>f&&(f.equipamentoId===eq.id
+    ||normalizarTextoEq(f.tag)===normalizarTextoEq(eq.tag)));
+}
+function fmeaOrdenados(lista){
+  return (lista||[]).slice().sort((a,b)=>fmeaRPN(b)-fmeaRPN(a)
+    ||String(a.modo||'').localeCompare(String(b.modo||''),'pt-BR',{numeric:true}));
+}
+function fmeaLinhaDados(f,eqPorId,eqPorTag){
+  const eq=(f.equipamentoId&&eqPorId?.get(f.equipamentoId))
+    ||eqPorTag?.get(normalizarTextoEq(f.tag))||null;
+  const rpn=fmeaRPN(f), classe=fmeaClasseRPN(rpn);
+  return {
+    id:f.id||'',equipamentoId:f.equipamentoId||(eq?eq.id:''),
+    tag:String(eq?.tag||f.tag||'').toUpperCase(),
+    equipamento:String(eq?.nome||f.equipamento||'').toUpperCase(),
+    area:eq?String(eqAreaEfetiva(eq,[...eqPorId.values()])||'').toUpperCase():'',
+    criticidade:eq?criticidadeLetraEq(eq):'',
+    modo:String(f.modo||'').toUpperCase(),
+    efeito:String(f.efeito||'').toUpperCase(),
+    causa:String(f.causa||'').toUpperCase(),
+    acao:String(f.acao||'').toUpperCase(),
+    gravidade:fmeaNotaValida(f.gravidade)||'',
+    ocorrencia:fmeaNotaValida(f.ocorrencia)||'',
+    deteccao:fmeaNotaValida(f.deteccao)||'',
+    rpn,classe:classe.classe,classeRotulo:classe.rotulo.toUpperCase(),
+    criadaEm:f.criadaEm||'',atualizadaEm:f.atualizadaEm||''
+  };
+}
+function fmeaDados(eqId){
+  const equipamentos=lerEquipamentos();
+  const eqPorId=new Map(equipamentos.map(e=>[e.id,e]));
+  const eqPorTag=new Map(equipamentos.map(e=>[normalizarTextoEq(e.tag),e]));
+  const eq=eqId?eqPorId.get(eqId):null;
+  const base=eq?fmeaDoEquipamento(eq):lerFMEA();
+  const linhas=fmeaOrdenados(base).map(f=>fmeaLinhaDados(f,eqPorId,eqPorTag));
+  // Sem equipamento (todos): agrupa por TAG mantendo RPN desc dentro dela
+  // só na planilha completa; aqui a ordem global é RPN desc.
+  const resumo={total:linhas.length,
+    alto:linhas.filter(l=>l.classe==='alto').length,
+    medio:linhas.filter(l=>l.classe==='medio').length,
+    baixo:linhas.filter(l=>l.classe==='baixo').length,
+    maiorRPN:linhas.length?Math.max(...linhas.map(l=>l.rpn)):0};
+  return {eq,linhas,resumo};
+}
+const FMEA_AJUDAS=[
+  ['gravidade','Gravidade','Se falhar, o estrago é grande? 1 = quase nada · 10 = para tudo / machuca alguém'],
+  ['ocorrencia','Ocorrência','Acontece com frequência? 1 = quase nunca · 10 = toda hora'],
+  ['deteccao','Detecção','É difícil perceber antes de quebrar? 1 = percebe fácil · 10 = só percebe quando quebra']
+];
+function fmeaOpcoesNota(atual){
+  return '<option value="">—</option>'+Array.from({length:10},(_,i)=>i+1)
+    .map(n=>`<option value="${n}" ${fmeaNotaValida(atual)===n?'selected':''}>${n}</option>`).join('');
+}
+function atualizarRPNFormFMEA(){
+  const form=document.getElementById('form-fmea'); if(!form)return;
+  const rpn=fmeaRPN({
+    gravidade:form.querySelector('[name="gravidade"]')?.value,
+    ocorrencia:form.querySelector('[name="ocorrencia"]')?.value,
+    deteccao:form.querySelector('[name="deteccao"]')?.value});
+  const caixa=document.getElementById('fmea-rpn-resultado'); if(!caixa)return;
+  if(!rpn){
+    caixa.className='fmea-rpn-resultado';
+    caixa.textContent='Responda as 3 notas (1 a 10) e o RPN sai sozinho: Gravidade × Ocorrência × Detecção.';
+    return;
+  }
+  const c=fmeaClasseRPN(rpn);
+  caixa.className='fmea-rpn-resultado rpn-'+c.classe;
+  caixa.textContent=`RPN ${rpn} — risco ${c.rotulo.toLowerCase()}${c.classe==='alto'?' · atacar primeiro':''} (150+ vermelho · 80–149 amarelo · abaixo de 80 verde)`;
+}
+function abrirFMEA(eqId,editarId){
+  const eq=lerEquipamentos().find(e=>e.id===eqId);
+  if(!eq){alert('Equipamento não encontrado.');return;}
+  const {linhas,resumo}=fmeaDados(eqId);
+  const editando=editarId?lerFMEA().find(f=>f.id===editarId):null;
+  const v=k=>escapeHtml(editando?.[k]??'');
+  const listaHTML=linhas.length?linhas.map(l=>`
+    <div class="fmea-item rpn-${l.classe}">
+      <div class="fmea-item-texto">
+        <strong>${escapeHtml(l.modo||'—')}</strong>
+        ${l.efeito?`<span>${escapeHtml(l.efeito)}</span>`:''}
+        ${l.causa?`<small>Causa: ${escapeHtml(l.causa)}</small>`:''}
+        ${l.acao?`<small>Ação recomendada: ${escapeHtml(l.acao)}</small>`:''}
+        <small>Gravidade ${l.gravidade} × Ocorrência ${l.ocorrencia} × Detecção ${l.deteccao}</small>
+      </div>
+      <div class="fmea-item-lado">
+        <span class="fmea-rpn rpn-${l.classe}">RPN ${l.rpn}</span>
+        <span class="fmea-item-acoes">
+          <button type="button" class="btn btn-sm btn-outline-light" title="Editar modo de falha" onclick="abrirFMEA('${eq.id}','${l.id}')"><i class="fas fa-edit"></i></button>
+          <button type="button" class="btn btn-sm btn-outline-light" title="Excluir modo de falha" onclick="excluirFMEA('${l.id}','${eq.id}')"><i class="fas fa-trash"></i></button>
+        </span>
+        <button type="button" class="btn btn-sm btn-outline-light" onclick="fmeaVirarPlano('${l.id}')"><i class="fas fa-calendar-check"></i> Virar plano</button>
+        <button type="button" class="btn btn-sm btn-outline-light" onclick="fmeaVirarOrdem('${l.id}')"><i class="fas fa-clipboard-list"></i> Virar ordem</button>
+      </div>
+    </div>`).join('')
+    :'<div class="ficha-linha ficha-vazia">Nenhum modo de falha cadastrado. Pense antes de quebrar: de que jeitos este equipamento pode falhar? Cadastre o primeiro abaixo.</div>';
+  const corpo=`
+    <div class="ficha-cabecalho">
+      <span class="ficha-letra crit-${criticidadeLetraEq(eq)}" title="Criticidade ${criticidadeLetraEq(eq)}">${criticidadeLetraEq(eq)}</span>
+      <div class="ficha-cab-texto">
+        <strong>${escapeHtml(eq.nome||eq.tag)}</strong>
+        <span>${escapeHtml(eq.tag)}${eqAreaEfetiva(eq,lerEquipamentos())?' · '+escapeHtml(eqAreaEfetiva(eq,lerEquipamentos())):''} · Criticidade ${criticidadeLetraEq(eq)}</span>
+        <small>${resumo.total?`${resumo.total} modo(s) de falha · maior RPN ${resumo.maiorRPN} · ${resumo.alto} alto(s), ${resumo.medio} médio(s), ${resumo.baixo} baixo(s). Maior RPN = atacar primeiro.`:'FMEA: listar como o equipamento pode falhar e pontuar gravidade, ocorrência e detecção. O RPN mostra onde atacar primeiro.'}</small>
+      </div>
+    </div>
+    <div class="fmea-lista">${listaHTML}</div>
+    <h4 class="ficha-secao-titulo">${editando?'Editar modo de falha':'Novo modo de falha'}</h4>
+    <form id="form-fmea" onsubmit="salvarFMEAForm(event,'${eq.id}',${editando?`'${editando.id}'`:'null'})">
+      <div class="om-form-grid">
+        <div class="om-span-2"><label>Modo de falha *<small>Como ele pode falhar? Ex.: rolamento trava</small></label><input class="form-control" name="modo" value="${v('modo')}" required maxlength="200" placeholder="Ex.: ROLAMENTO TRAVA"></div>
+        <div class="om-span-2"><label>Efeito da falha<small>O que acontece se falhar? Ex.: compressor para, produção sem ar</small></label><input class="form-control" name="efeito" value="${v('efeito')}" maxlength="300" placeholder="Ex.: COMPRESSOR PARA, PRODUÇÃO SEM AR"></div>
+        <div class="om-span-2"><label>Causa provável<small>Por que isso acontece? Ex.: falta de lubrificação</small></label><input class="form-control" name="causa" value="${v('causa')}" maxlength="300" placeholder="Ex.: FALTA DE LUBRIFICAÇÃO"></div>
+        <div class="om-span-2"><label>Ação recomendada<small>O que fazer para evitar ou perceber antes? Pode virar plano ou ordem depois, pelo botão.</small></label><input class="form-control" name="acao" value="${v('acao')}" maxlength="300" placeholder="Ex.: INSPECIONAR E LUBRIFICAR TODO MÊS"></div>
+        ${FMEA_AJUDAS.map(([k,titulo,ajuda])=>`<div><label>${titulo} (1 a 10) *<small>${ajuda}</small></label><select class="form-control" name="${k}" required onchange="atualizarRPNFormFMEA()">${fmeaOpcoesNota(editando?.[k])}</select></div>`).join('')}
+      </div>
+      <div id="fmea-rpn-resultado" class="fmea-rpn-resultado"></div>
+      <div class="om-actions">
+        <button class="btn btn-primary" type="submit"><i class="fas fa-save"></i> ${editando?'Salvar modo de falha':'Adicionar modo de falha'}</button>
+        ${editando?`<button class="btn btn-outline-light" type="button" onclick="abrirFMEA('${eq.id}')">Cancelar edição</button>`:''}
+      </div>
+    </form>
+    <div class="ficha-acoes">
+      <button type="button" class="btn btn-primary" onclick="baixarFMEAExcel('${eq.id}')"><i class="fas fa-file-excel"></i> Baixar FMEA (Excel)</button>
+      <button type="button" class="btn btn-outline-light" onclick="baixarFMEAPDF('${eq.id}')"><i class="fas fa-file-pdf"></i> Baixar FMEA (PDF)</button>
+    </div>
+    <small class="text-muted">Regra das cores: RPN 150 ou mais = vermelho (alto, atacar primeiro) · 80 a 149 = amarelo (médio) · abaixo de 80 = verde (baixo).</small>`;
+  abrirVisualizacaoRapida('FMEA do equipamento','fa-triangle-exclamation',corpo,
+    `<button type="button" class="btn btn-sm btn-outline-light" onclick="abrirFichaTecnica('${eq.id}')"><i class="fas fa-id-card"></i> Ficha técnica</button>`);
+  atualizarRPNFormFMEA();
+  if(editando)document.querySelector('#form-fmea [name="modo"]')?.focus({preventScroll:true});
+}
+function salvarFMEAForm(event,eqId,id){
+  event.preventDefault();
+  const eq=lerEquipamentos().find(e=>e.id===eqId);
+  if(!eq){alert('Equipamento não encontrado.');return;}
+  const dados=Object.fromEntries(new FormData(event.target).entries());
+  ['modo','efeito','causa','acao'].forEach(k=>{dados[k]=maiusculasTexto(String(dados[k]||'').trim());});
+  dados.gravidade=fmeaNotaValida(dados.gravidade);
+  dados.ocorrencia=fmeaNotaValida(dados.ocorrencia);
+  dados.deteccao=fmeaNotaValida(dados.deteccao);
+  if(!dados.modo){alert('Informe o modo de falha: como o equipamento pode falhar.');return;}
+  if(!dados.gravidade||!dados.ocorrencia||!dados.deteccao){
+    alert('Responda as 3 notas de 1 a 10: Gravidade, Ocorrência e Detecção. É a multiplicação delas que dá o RPN.');return;
+  }
+  const lista=lerFMEA();
+  const agora=new Date().toISOString();
+  if(id){
+    const i=lista.findIndex(f=>f.id===id);
+    if(i<0){alert('Modo de falha não encontrado.');return;}
+    lista[i]={...lista[i],...dados,equipamentoId:eq.id,tag:eq.tag,equipamento:eq.nome||'',atualizadaEm:agora};
+  }else{
+    lista.unshift({id:`fmea_${Date.now()}_${Math.random().toString(36).slice(2,8)}`,
+      equipamentoId:eq.id,tag:eq.tag,equipamento:eq.nome||'',...dados,criadaEm:agora,atualizadaEm:agora});
+  }
+  if(salvarFMEA(lista))abrirFMEA(eqId);
+}
+function excluirFMEA(id,eqId){
+  const f=lerFMEA().find(x=>x.id===id);
+  if(!f)return;
+  if(!confirm(`Excluir o modo de falha “${f.modo||''}” (RPN ${fmeaRPN(f)}) do FMEA?`))return;
+  if(salvarFMEA(lerFMEA().filter(x=>x.id!==id)))abrirFMEA(eqId);
+}
+function fmeaRegistroEEquipamento(id){
+  const f=lerFMEA().find(x=>x.id===id);
+  if(!f)return null;
+  const eq=lerEquipamentos().find(e=>e.id===f.equipamentoId)
+    ||lerEquipamentos().find(e=>normalizarTextoEq(e.tag)===normalizarTextoEq(f.tag));
+  return {f,eq,rpn:fmeaRPN(f)};
+}
+// Ação recomendada vira plano/ordem só pelo botão (manual, nada
+// automático): abre o formulário já preenchido para o PCM conferir,
+// completar (FT/código do plano, datas) e salvar.
+function fmeaVirarPlano(id){
+  const r=fmeaRegistroEEquipamento(id);
+  if(!r||!r.eq){alert('Equipamento do FMEA não encontrado no cadastro.');return;}
+  const {f,eq,rpn}=r;
+  fecharVisualizacaoRapida();
+  novoPlano();
+  const form=document.getElementById('form-pl'); if(!form)return;
+  const por=(nome,valor)=>{const c=form.querySelector(`[name="${nome}"]`);if(c)c.value=valor||'';};
+  por('equipamento',eq.nome||eq.tag);
+  por('tag',eq.tag);
+  por('descricao',f.acao||f.modo||'');
+  por('tarefas',[f.acao,f.modo?'MODO DE FALHA (FMEA RPN '+rpn+'): '+f.modo:'',f.causa?'CAUSA PROVÁVEL: '+f.causa:''].filter(Boolean).join('\n'));
+  form.querySelector('[name="codigo"]')?.focus({preventScroll:true});
+  alert(`Plano aberto a partir do FMEA (RPN ${rpn}), já preenchido com equipamento, TAG e ação recomendada. Confira, informe código e FT em dias e salve — nada foi criado ainda.`);
+}
+function fmeaVirarOrdem(id){
+  const r=fmeaRegistroEEquipamento(id);
+  if(!r||!r.eq){alert('Equipamento do FMEA não encontrado no cadastro.');return;}
+  const {f,eq,rpn}=r;
+  fecharVisualizacaoRapida();
+  novaOrdemManutencao();
+  const form=document.getElementById('form-om'); if(!form)return;
+  const por=(nome,valor)=>{const c=form.querySelector(`[name="${nome}"]`);if(c)c.value=valor||'';};
+  por('equipamento',eq.nome||eq.tag);
+  por('tag',eq.tag);
+  por('setor',eqAreaEfetiva(eq,lerEquipamentos()));
+  por('tipo','Preventiva');
+  por('plano','');
+  por('prioridade',rpn>=150?'Alta':(rpn>=80?'Média':'Baixa'));
+  por('solicitante','FMEA RPN '+rpn);
+  por('descricao',f.acao||f.modo||'');
+  por('falha',['MODO DE FALHA: '+(f.modo||''),f.efeito?'EFEITO: '+f.efeito:'',f.causa?'CAUSA PROVÁVEL: '+f.causa:''].filter(Boolean).join('\n'));
+  form.querySelector('[name="descricao"]')?.focus({preventScroll:true});
+  alert(`Ordem aberta a partir do FMEA (RPN ${rpn}), já preenchida com equipamento, TAG, ação recomendada e prioridade pela cor do RPN. Confira e salve — nada foi criado ainda.`);
+}
+const FMEA_COLUNAS=['TAG','Equipamento','Área/Setor','Criticidade','Modo de falha','Efeito da falha','Causa provável','Ação recomendada','Gravidade','Ocorrência','Detecção','RPN','Risco'];
+function fmeaLinhaArray(l){
+  return [l.tag,l.equipamento,l.area,l.criticidade,l.modo,l.efeito,l.causa,l.acao,l.gravidade,l.ocorrencia,l.deteccao,l.rpn,l.classeRotulo];
+}
+async function baixarFMEAExcel(eqId){
+  const {eq,linhas,resumo}=fmeaDados(eqId||null);
+  if(!linhas.length){alert(eq?'Este equipamento ainda não tem FMEA cadastrado. Cadastre um modo de falha primeiro.':'Nenhum FMEA cadastrado nos equipamentos.');return;}
+  if(typeof XLSX==='undefined'){alert('Biblioteca de planilha ainda carregando. Tente de novo em instantes.');return;}
+  const titulo=eq?`FMEA — ${eq.nome||eq.tag} (${eq.tag})`:'FMEA de todos os equipamentos';
+  const aoa=[
+    [titulo],
+    [`Gerado em ${new Date().toLocaleDateString('pt-BR')} · Modos de falha: ${resumo.total} · Alto (RPN 150+): ${resumo.alto} · Médio (80–149): ${resumo.medio} · Baixo (abaixo de 80): ${resumo.baixo} · Maior RPN: ${resumo.maiorRPN}`],
+    [],
+    FMEA_COLUNAS,
+    ...linhas.map(fmeaLinhaArray),
+    [],
+    ['RPN = Gravidade × Ocorrência × Detecção (notas de 1 a 10). Maior RPN = atacar primeiro. Cores: 150 ou mais vermelho (alto), 80 a 149 amarelo (médio), abaixo de 80 verde (baixo). Gravidade: se falhar, o estrago é grande? Ocorrência: acontece com frequência? Detecção: é difícil perceber antes de quebrar? (1 = percebe fácil, 10 = só percebe quando quebra).']
+  ];
+  const wb=XLSX.utils.book_new();
+  wb.Props={Title:titulo,Subject:'',Author:'',Creator:'',Company:'',Keywords:'',Category:''};
+  const ws=XLSX.utils.aoa_to_sheet(aoa);
+  ws['!cols']=[{wch:15},{wch:32},{wch:20},{wch:12},{wch:34},{wch:38},{wch:32},{wch:38},{wch:12},{wch:12},{wch:12},{wch:10},{wch:11}];
+  ws['!merges']=[{s:{r:0,c:0},e:{r:0,c:12}},{s:{r:1,c:0},e:{r:1,c:12}},{s:{r:aoa.length-1,c:0},e:{r:aoa.length-1,c:12}}];
+  ws['!autofilter']={ref:`A4:M${4+linhas.length}`};
+  ws['!freeze']={xSplit:0,ySplit:4,topLeftCell:'A5',activePane:'bottomLeft',state:'frozen'};
+  ws['!sheetViews']=[{showGridLines:false}];
+  ws['!printTitleRows']='1:4';
+  ws.pageSetup={orientation:'landscape',paperSize:9,fitToPage:true,fitToWidth:1,fitToHeight:0};
+  ws.sheetProperties={pageSetUpPr:{fitToPage:true}};
+  const borda={top:{style:'thin',color:{rgb:'C9D2DE'}},bottom:{style:'thin',color:{rgb:'C9D2DE'}},left:{style:'thin',color:{rgb:'C9D2DE'}},right:{style:'thin',color:{rgb:'C9D2DE'}}};
+  const cores={alto:{forte:'C0392B',clara:'FCE4E4',texto:'FFFFFF'},medio:{forte:'F1C40F',clara:'FFF6D6',texto:'1F2937'},baixo:{forte:'27AE60',clara:'E2EFDA',texto:'FFFFFF'}};
+  const colsLetras='ABCDEFGHIJKLM'.split('');
+  colsLetras.forEach(col=>{
+    if(ws[col+'1'])ws[col+'1'].s={font:{name:'Calibri',sz:15,bold:true,color:{rgb:'FFFFFF'}},fill:{fgColor:{rgb:'1E3A5F'}},alignment:{vertical:'center'}};
+    if(ws[col+'2'])ws[col+'2'].s={font:{name:'Calibri',sz:11,bold:true,color:{rgb:'44546A'}},alignment:{vertical:'center'}};
+    if(ws[col+'4'])ws[col+'4'].s={font:{name:'Calibri',sz:11,bold:true,color:{rgb:'FFFFFF'}},fill:{fgColor:{rgb:'1E3A5F'}},alignment:{vertical:'center',horizontal:'center',wrapText:true},border:borda};
+  });
+  ws['!rows']=[{hpt:26},{hpt:18},{hpt:6},{hpt:30}];
+  linhas.forEach((l,i)=>{
+    const r=5+i,cor=cores[l.classe];
+    colsLetras.forEach((col,ci)=>{
+      const celula=ws[col+r]; if(!celula)return;
+      const ehRPN=ci===11;
+      celula.s={
+        font:{name:'Calibri',sz:11,bold:ehRPN||ci===0||ci===4,color:{rgb:ehRPN?cor.texto:'1F2937'}},
+        fill:{fgColor:{rgb:ehRPN?cor.forte:cor.clara}},
+        border:borda,
+        alignment:{vertical:'center',wrapText:[1,2,4,5,6,7].includes(ci),horizontal:[1,2,4,5,6,7].includes(ci)?'left':'center'}
+      };
+    });
+  });
+  if(ws['A'+aoa.length])ws['A'+aoa.length].s={font:{name:'Calibri',sz:10,italic:true,color:{rgb:'44546A'}},alignment:{vertical:'center',wrapText:true}};
+  XLSX.utils.book_append_sheet(wb,ws,'FMEA');
+  const tagArquivo=eq?'-'+String(eq.tag||'equipamento').replace(/[^\w-]+/g,'-'):'-todos-equipamentos';
+  await salvarPlanilhaApp(wb,`fmea${tagArquivo}.xlsx`);
+}
+async function baixarFMEAPDF(eqId){
+  const {eq,linhas,resumo}=fmeaDados(eqId||null);
+  if(!linhas.length){alert(eq?'Este equipamento ainda não tem FMEA cadastrado. Cadastre um modo de falha primeiro.':'Nenhum FMEA cadastrado nos equipamentos.');return;}
+  if(!window.jspdf?.jsPDF){alert('Biblioteca de PDF ainda carregando. Tente de novo em instantes.');return;}
+  const {jsPDF}=window.jspdf;
+  const doc=new jsPDF({orientation:'landscape',unit:'mm',format:'a4'});
+  doc.setFontSize(16);doc.setFont(undefined,'bold');
+  doc.text(eq?`FMEA — ${eq.nome||eq.tag} (${eq.tag})`:'FMEA de todos os equipamentos',14,14);
+  doc.setFontSize(11);doc.setFont(undefined,'normal');
+  doc.text(`Gerado em ${new Date().toLocaleDateString('pt-BR')} · Modos de falha: ${resumo.total} · Alto (RPN 150+): ${resumo.alto} · Médio (80–149): ${resumo.medio} · Baixo (abaixo de 80): ${resumo.baixo} · Maior RPN: ${resumo.maiorRPN}`,14,21);
+  const cores={alto:{forte:[192,57,43],clara:[252,228,228],texto:[255,255,255]},medio:{forte:[241,196,15],clara:[255,246,214],texto:[31,41,55]},baixo:{forte:[39,174,96],clara:[226,239,218],texto:[255,255,255]}};
+  doc.autoTable({
+    startY:25,
+    head:[FMEA_COLUNAS],
+    body:linhas.map(fmeaLinhaArray),
+    theme:'grid',
+    styles:{fontSize:7.5,cellPadding:1.5,valign:'middle'},
+    headStyles:{fillColor:[30,58,95],textColor:[255,255,255],fontStyle:'bold',halign:'center'},
+    columnStyles:{0:{cellWidth:17,fontStyle:'bold'},1:{cellWidth:30},2:{cellWidth:20},3:{halign:'center'},4:{cellWidth:34,fontStyle:'bold'},5:{cellWidth:36},6:{cellWidth:30},7:{cellWidth:36},8:{halign:'center'},9:{halign:'center'},10:{halign:'center'},11:{halign:'center',fontStyle:'bold'},12:{halign:'center'}},
+    didParseCell(dados){
+      if(dados.section!=='body')return;
+      const cor=cores[linhas[dados.row.index].classe];
+      if(dados.column.index===11){dados.cell.styles.fillColor=cor.forte;dados.cell.styles.textColor=cor.texto;}
+      else dados.cell.styles.fillColor=cor.clara;
+    }
+  });
+  const fimY=(doc.lastAutoTable?.finalY||25)+7;
+  doc.setFontSize(9);
+  doc.text('RPN = Gravidade × Ocorrência × Detecção (1 a 10). Maior RPN = atacar primeiro. 150+ vermelho (alto) · 80–149 amarelo (médio) · abaixo de 80 verde (baixo).',14,fimY);
+  const tagArquivo=eq?'-'+String(eq.tag||'equipamento').replace(/[^\w-]+/g,'-'):'-todos-equipamentos';
+  await salvarPdfApp(doc,`fmea${tagArquivo}.pdf`);
 }
 
 async function exportarEquipamentosCSV(){
@@ -8503,7 +8844,7 @@ function marcarDadosAlterados(origem, silencioso){
 function detectarDadosNovos(m){
   const limite=m.ultimoBackup?new Date(m.ultimoBackup).getTime():0;
   let maisNovo=0;
-  [...lerEquipamentos(),...lerPlanos(),...lerOrdens(),...lerTecnicos(),...lerSobressalentes(),...lerMovEstoque(),...(typeof lerAnalises==='function'?lerAnalises():[]),lerProgramacaoConfig(),lerProgramacaoDia(),lerProgramacaoDiaHistorico(),...Object.values(lerProgramacaoDiaHistorico().dias)].forEach(x=>{
+  [...lerEquipamentos(),...lerPlanos(),...lerOrdens(),...lerTecnicos(),...lerSobressalentes(),...lerMovEstoque(),...(typeof lerFMEA==='function'?lerFMEA():[]),...(typeof lerAnalises==='function'?lerAnalises():[]),lerProgramacaoConfig(),lerProgramacaoDia(),lerProgramacaoDiaHistorico(),...Object.values(lerProgramacaoDiaHistorico().dias)].forEach(x=>{
     [x&&x.atualizadaEm,x&&x.criadaEm].forEach(v=>{
       const t=v?new Date(v).getTime():0;
       if(Number.isFinite(t)&&t>maisNovo)maisNovo=t;
@@ -8677,6 +9018,7 @@ async function fazerBackupCompleto(opcoes){
     anotacoes:lerListaLocalStorage(`pcm_anotacoes_${usuarioAtual}`),
     historico:lerListaLocalStorage(`historicoMetricas_${usuarioAtual}`),
     analises:lerAnalises(),
+    fmea:lerFMEA(),
     codigoCorretiva:codigoCorretiva(),
     mapa52:(()=>{try{const m=JSON.parse(localStorage.getItem('pcmProMapa52')||'null');return m?dadosEmMaiusculas(m):null;}catch(e){return null;}})()};
   const blob=new Blob([JSON.stringify(dados,null,2)],{type:'application/json;charset=utf-8;'});
@@ -8688,7 +9030,7 @@ async function fazerBackupCompleto(opcoes){
   const onde=salvo.via==='pasta'
     ?`Salvo na pasta "${salvo.pasta}" como ${salvo.nome}.`
     :`Baixado como ${salvo.nome} (pasta de downloads deste aparelho).`;
-  alert(`Backup gerado. ${onde}\n\nCom ${dados.equipamentos.length} equipamentos, ${dados.planos.length} planos, ${dados.ordens.length} ordens (com ${dados.ordens.reduce((t,o)=>t+anexosOrdem(o).length,0)} anexos de foto/desenho), ${dados.sobressalentes.length} itens do sistema (${dados.sobressalentes.filter(ehSobressalente).length} sobressalentes, com narrativa), ${dados.ordens.reduce((t,o)=>t+itensVinculadosOrdem(o).length,0)} itens vinculados nas ordens, ${dados.tecnicos.length} técnicos (${dados.tecnicos.filter(tecnicoAtivo).length} ativos), a HH disponível da programação semanal, o histórico da programação do dia (${Object.keys(dados.programacaoDiaHistorico.dias).length} dia(s) salvo(s)), ${dados.anotacoes.length} anotações, ${dados.historico.length} registros de histórico, ${dados.analises.length} análises PCM${dados.mapa52?' e as colunas do Mapa 52 Semanas':''}.`);
+  alert(`Backup gerado. ${onde}\n\nCom ${dados.equipamentos.length} equipamentos, ${dados.planos.length} planos, ${dados.ordens.length} ordens (com ${dados.ordens.reduce((t,o)=>t+anexosOrdem(o).length,0)} anexos de foto/desenho), ${dados.sobressalentes.length} itens do sistema (${dados.sobressalentes.filter(ehSobressalente).length} sobressalentes, com narrativa), ${dados.ordens.reduce((t,o)=>t+itensVinculadosOrdem(o).length,0)} itens vinculados nas ordens, ${dados.tecnicos.length} técnicos (${dados.tecnicos.filter(tecnicoAtivo).length} ativos), a HH disponível da programação semanal, o histórico da programação do dia (${Object.keys(dados.programacaoDiaHistorico.dias).length} dia(s) salvo(s)), ${dados.anotacoes.length} anotações, ${dados.historico.length} registros de histórico, ${dados.analises.length} análises PCM, ${dados.fmea.length} modo(s) de falha do FMEA${dados.mapa52?' e as colunas do Mapa 52 Semanas':''}.`);
   return dados;
 }
 
@@ -8705,7 +9047,7 @@ async function abrirZerarApp(){
   const corpo=`
     <div class="zerar-aviso">
       <p><strong>Backup completo salvo agora</strong> (${backup.arquivoBackup&&backup.arquivoBackup.via==='pasta'?`na pasta "${backup.arquivoBackup.pasta}" como `:''}${backup.arquivoBackup?backup.arquivoBackup.nome:''}). Guarde esse arquivo: é ele que permite voltar atrás.</p>
-      <p>Zerar apaga <strong>tudo</strong> deste usuário neste aparelho: ordens, planos, equipamentos, técnicos, itens/sobressalentes e movimentações de estoque, programação semanal e do dia (com o histórico de dias salvos), análises PCM, indicadores/histórico, anotações e colunas do Mapa 52 Semanas.</p>
+      <p>Zerar apaga <strong>tudo</strong> deste usuário neste aparelho: ordens, planos, equipamentos, técnicos, itens/sobressalentes e movimentações de estoque, programação semanal e do dia (com o histórico de dias salvos), análises PCM, FMEA dos equipamentos, indicadores/histórico, anotações e colunas do Mapa 52 Semanas.</p>
       <p>O login continua aberto e o período volta ao mês atual. Depois é só importar os dados atualizados pelo Excel em <strong>Importar e exportar planilha</strong>.</p>
       <label for="zerar-confirmacao"><strong>Para confirmar, digite ZERAR:</strong></label>
       <input type="text" id="zerar-confirmacao" class="form-control mt-2" autocomplete="off" autocapitalize="characters" placeholder="ZERAR" aria-label="Digite ZERAR para confirmar">
@@ -8728,7 +9070,7 @@ function confirmarZerarApp(){
   if(!usuarioAtual||!entrada||entrada.value.trim()!=='ZERAR')return false;
   const chaves=[
     chaveEquipamentos(),chavePlanos(),chaveOrdens(),chaveTecnicos(),
-    chaveSobressalentes(),chaveMovEstoque(),chaveProgramacao(),chaveAnalises(),chaveProgramacaoDia(),chaveProgramacaoDiaHistorico(),
+    chaveSobressalentes(),chaveMovEstoque(),chaveProgramacao(),chaveAnalises(),chaveFMEA(),chaveProgramacaoDia(),chaveProgramacaoDiaHistorico(),
     `pcm_anotacoes_${usuarioAtual}`,`historicoMetricas_${usuarioAtual}`
   ];
   backupSujoSuprimido=true;
@@ -8837,6 +9179,8 @@ function restaurarBackupCompleto(event){
     }
     const analisesBackup=Array.isArray(dados.analises)?dados.analises:[];
     const analises=modo==='substituir'?analisesBackup:mesclar(lerAnalises(),analisesBackup);
+    const fmeaBackup=Array.isArray(dados.fmea)?dados.fmea:[];
+    const fmeaRestaurado=modo==='substituir'?fmeaBackup:mesclar(lerFMEA(),fmeaBackup);
     const movBackup=Array.isArray(dados.movimentacoesEstoque)?dados.movimentacoesEstoque:[];
     const movs=modo==='substituir'?movBackup:mesclar(lerMovEstoque(),movBackup);
     if(dados.codigoCorretiva&&(modo==='substituir'||!localStorage.getItem(chaveCodigoCorretiva()))){
@@ -8894,6 +9238,7 @@ function restaurarBackupCompleto(event){
     salvarOrdens(ordens);
     salvarTecnicos(tecnicos);
     salvarAnalises(analises);
+    salvarFMEA(fmeaRestaurado);
     backupSujoSuprimido=false;
     salvarLocalStorage(`pcm_anotacoes_${usuarioAtual}`,anot);
     salvarLocalStorage(`historicoMetricas_${usuarioAtual}`,hist);
@@ -10101,6 +10446,7 @@ function planilhaCompletaAbas(){
   const pdHistorico=lerProgramacaoDiaHistorico();
   const anotacoes=lerListaLocalStorage(`pcm_anotacoes_${usuarioAtual}`);
   const analises=lerAnalises();
+  const fmeaTodos=fmeaDados(null).linhas;
   const indicadores=lerListaLocalStorage(`historicoMetricas_${usuarioAtual}`);
   let mapa52=null;
   try{ const m=JSON.parse(localStorage.getItem('pcmProMapa52')||'null'); mapa52=m?dadosEmMaiusculas(m):null; }catch(e){}
@@ -10193,7 +10539,7 @@ function planilhaCompletaAbas(){
     ['Esta planilha traz TUDO que está salvo no app neste aparelho, uma aba por parte, sem filtro de período:'],
     ['Equipamentos: '+equipamentos.length+' · Sobressalentes/Itens: '+itens.length+' ('+itens.filter(ehSobressalente).length+' sobressalentes, '+(itens.length-itens.filter(ehSobressalente).length)+' só catálogo) · Movimentações de estoque: '+movs.length],
     ['Planos: '+planos.length+' · Ordens (todas, inclusive concluídas/encerradas/canceladas): '+ordens.length+' · Apontamentos de técnicos: '+apontamentos.length+' · Técnicos: '+tecnicos.length],
-    ['Programação do Dia: '+linhasPd.length+' linha(s) em '+diasSalvos.length+' dia(s) salvo(s) (+ dia aberto, se houver) · Anotações: '+anotacoes.length+' · Análises PCM: '+analises.length+' · Indicadores salvos: '+indicadores.length],
+    ['Programação do Dia: '+linhasPd.length+' linha(s) em '+diasSalvos.length+' dia(s) salvo(s) (+ dia aberto, se houver) · Anotações: '+anotacoes.length+' · Análises PCM: '+analises.length+' · FMEA (modos de falha): '+fmeaTodos.length+' · Indicadores salvos: '+indicadores.length],
     [''],
     ['Para que serve: enxergar, conferir, filtrar e guardar os dados fora do app — por exemplo, numa empresa sem software nenhum, depois de muito tempo usando o PCM Pro.'],
     ['Ela NÃO substitui o backup completo (JSON), que continua sendo o arquivo para restaurar tudo no app, e não leva senha/login nem o conteúdo dos anexos das ordens (na aba Ordens vai só a lista de anexos).'],
@@ -10221,6 +10567,8 @@ function planilhaCompletaAbas(){
     {nome:'Anotações',linhas:[['Data','Hora','Anotação','TAG','Urgência','Prioridade calculada','Concluída'],
       ...anotacoes.map(a=>[pcData(a.data),a.hora||'',a.texto||'',anotacaoTagEfetiva(a),urgenciaEfetiva(a),(()=>{const pr=prioridadeCalculada(a,eqDaTag(anotacaoTagEfetiva(a)));return pr.classe+' ('+pr.pontos+' pts · '+pr.letra+')';})(),pcSimNao(!!a.concluida)])]},
     {nome:'Análises PCM',linhas:[['Título','Tipo de análise','Data','Status','Equipamento','TAG','Ordem (interno)','Número externo','Responsável','Descrição da ocorrência','Fato','Componente que falhou','Causa (ranking)','5 Porquês','Causa raiz','Corretivas','Preventivas','Problema','Ishikawa — Máquina','Ishikawa — Método','Ishikawa — Material','Ishikawa — Mão de obra','Ishikawa — Meio ambiente','Ishikawa — Medição','Conclusão Ishikawa','Ações 5W2H','PDCA — Planejar','PDCA — Executar','PDCA — Verificar','PDCA — Agir','PDCA — Resultado','Criada em','Atualizada em'],...analisesLinhas]},
+    {nome:'FMEA',linhas:[[...FMEA_COLUNAS,'Criado em','Atualizado em'],
+      ...fmeaTodos.map(l=>[...fmeaLinhaArray(l),pcDataHora(l.criadaEm),pcDataHora(l.atualizadaEm)])]},
     {nome:'Indicadores',linhas:[['Equipamento','Data de referência','Calculado em','Notas',...chavesIndicadores],...indicadoresLinhas]},
     {nome:'Agenda PCM',linhas:[['Dia da semana','Horário','Atividade da rotina','Descrição'],...agendaLinhas]},
     {nome:'Mapa 52 Semanas',linhas:[['Ano','Manutenção (plano)','Equipamento','Descrição','FT','Equipe','Data (última manutenção)'],...mapaLinhas]}
