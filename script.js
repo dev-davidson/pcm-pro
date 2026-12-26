@@ -9506,26 +9506,23 @@ async function backupEscolherPasta(){
 async function escolherPastaBackup(){
   if(!usuarioAtual){alert('Entre no sistema para escolher a pasta dos arquivos.');return;}
   if(!backupSuportaPasta()){
-    alert('Este aparelho/navegador não deixa o app escolher a pasta dos arquivos (é limitação dele, comum no celular e no tablet). Aqui os arquivos continuam baixando para a pasta de downloads do aparelho; no computador (Chrome/Edge) dá para escolher a pasta e o app lembra dela para o backup e todos os downloads.');
+    alert('Este aparelho não permite escolher pasta; os arquivos vão para Downloads. No computador (Chrome/Edge) dá para escolher.');
     return;
   }
   const handle=await backupEscolherPasta();
   if(handle){
     atualizarPastaBackupUI();
-    alert(`Pasta dos arquivos definida: "${handle.name}". O backup e todos os downloads do app salvam direto nela, sem perguntar de novo.`);
+    alert(`Pasta definida: "${handle.name}".`);
   }
 }
 async function atualizarPastaBackupUI(){
   const el=document.getElementById('backup-pasta');
   if(!el)return;
-  if(!backupSuportaPasta()){
-    el.textContent='Neste aparelho os arquivos baixam para a pasta de downloads (o navegador não deixa escolher pasta aqui).';
-    return;
-  }
-  const handle=usuarioAtual?await backupPastaGuardada():null;
-  el.textContent=handle
-    ?`Pasta dos arquivos: "${handle.name}" — backup e todos os downloads salvam nela (o app lembra neste aparelho).`
-    :'Pasta dos arquivos: ainda não escolhida — no próximo arquivo que baixar (backup, planilha, PDF, CSV...), o app pergunta onde salvar e lembra da pasta.';
+  // Card sem texto explicativo (pedido de Davidson, 26/12/2026): só o
+  // nome curto da pasta quando ela já foi escolhida.
+  const handle=(backupSuportaPasta()&&usuarioAtual)?await backupPastaGuardada():null;
+  el.textContent=handle?`Pasta: "${handle.name}"`:'';
+  el.style.display=handle?'':'none';
 }
 // Nome sem sobrepor o anterior (pedido de Davidson, 26/12/2026): todo
 // arquivo que baixa do app ganha dia e hora no nome — se o nome já traz
