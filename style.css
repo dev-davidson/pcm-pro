@@ -2457,3 +2457,23 @@ html,body{overflow-x:clip}
 .eq-crit-resultado.crit-B{background:rgba(245,158,11,.16);color:#fcd34d;border:1px solid rgba(245,158,11,.5)}
 .eq-crit-resultado.crit-C{background:rgba(34,197,94,.15);color:#86efac;border:1px solid rgba(34,197,94,.45)}
 .eq-crit-manual-rotulo{display:block;margin-top:6px}
+
+/* Ficha técnica do equipamento */
+.ficha-cabecalho{display:flex;gap:14px;align-items:center;background:#141a24;border:1px solid #2b3648;border-radius:14px;padding:14px}
+.ficha-letra{flex:0 0 56px;width:56px;height:56px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:1.7rem;font-weight:800;color:#fff}
+.ficha-letra.crit-A{background:#c0392b}.ficha-letra.crit-B{background:#f1c40f;color:#1f2937}.ficha-letra.crit-C{background:#27ae60}
+.ficha-cab-texto{display:flex;flex-direction:column;gap:2px;min-width:0}
+.ficha-cab-texto strong{color:#f8fafc;font-size:1.15rem;overflow-wrap:anywhere}
+.ficha-cab-texto span{color:#93b8e8}
+.ficha-cab-texto small{color:#94a3b8}
+.ficha-secao-titulo{color:#7db3ff;margin:18px 0 8px;font-size:1.05rem}
+.ficha-secao{display:flex;flex-direction:column;gap:6px}
+.ficha-linha{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#141a24;border:1px solid #2b3648;border-radius:10px;padding:10px 13px;color:#e5e7eb;overflow-wrap:anywhere}
+.ficha-linha small{color:#94a3b8}
+.ficha-vazia{color:#94a3b8;font-style:italic}
+.ficha-obs{white-space:pre-wrap}
+.ficha-acoes{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:20px}
+.ficha-acoes .btn{padding:12px;font-weight:700}
+.eq-arvore-ficha{background:none;border:1px solid #334155;border-radius:8px;color:#7db3ff;padding:4px 10px;cursor:pointer;white-space:nowrap;font-size:.82rem}
+.eq-arvore-ficha:hover{border-color:#3b82f6;color:#bfdbfe}
+@media (max-width:640px){.ficha-acoes{grid-template-columns:1fr}.ficha-letra{flex-basis:46px;width:46px;height:46px;font-size:1.35rem}}

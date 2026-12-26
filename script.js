@@ -2457,6 +2457,7 @@ function eqNoArvoreHTML(no,nivel,ordensPorEq){
       ${seta}<span class="eq-arvore-nome">${escapeHtml(e.nome||e.tag)}</span>
       ${etiquetaCriticidadeHTML(e,true)}<span class="eq-arvore-tag">${escapeHtml(e.tag)}</span>
       ${ordensPorEq.get(e.id)?`<span class="eq-arvore-ordens">${ordensPorEq.get(e.id)} ordem(ns)</span>`:''}
+      <button type="button" class="eq-arvore-ficha" title="Ficha técnica" onclick="event.stopPropagation();abrirFichaTecnica('${e.id}')"><i class="fas fa-id-card"></i> Ficha</button>
     </div>${filhos}</div>`;
 }
 function eqArvoreHTML(lista,filtrados,ordensPorEq){
@@ -2538,7 +2539,7 @@ function renderizarEquipamentos(){
     <td>${escapeHtml(eqAreaEfetiva(e,lista) || '—')}${e.paiTag?`<br><small class="text-muted">↳ pai: ${escapeHtml(e.paiTag)}</small>`:''}</td>
     <td>${etiquetaCriticidadeHTML(e)}</td>
     <td>${ordensPorEq.get(e.id) || 0}</td>
-    <td><button class="om-icon-btn" title="Visualização rápida" onclick="verEquipamentoRapido('${e.id}')"><i class="fas fa-eye"></i></button><button class="om-icon-btn" title="Histórico de ordens" onclick="abrirEquipamento('${e.id}')"><i class="fas fa-history"></i></button><button class="om-icon-btn" title="Editar" onclick="novoEquipamento('${e.id}')"><i class="fas fa-edit"></i></button><button class="om-icon-btn" title="Excluir" onclick="excluirEquipamento('${e.id}')"><i class="fas fa-trash"></i></button></td>
+    <td><button class="om-icon-btn" title="Ficha técnica" onclick="abrirFichaTecnica('${e.id}')"><i class="fas fa-id-card"></i></button><button class="om-icon-btn" title="Visualização rápida" onclick="verEquipamentoRapido('${e.id}')"><i class="fas fa-eye"></i></button><button class="om-icon-btn" title="Histórico de ordens" onclick="abrirEquipamento('${e.id}')"><i class="fas fa-history"></i></button><button class="om-icon-btn" title="Editar" onclick="novoEquipamento('${e.id}')"><i class="fas fa-edit"></i></button><button class="om-icon-btn" title="Excluir" onclick="excluirEquipamento('${e.id}')"><i class="fas fa-trash"></i></button></td>
   </tr>`);
 }
 // Formulário do equipamento em janela suspensa na frente da lista
@@ -2669,7 +2670,8 @@ function abrirEquipamento(id){
   area.innerHTML = `<section class="eq-detalhe" id="eq-detalhe">
     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
       <h3><i class="fas fa-industry"></i> ${escapeHtml(eq.tag)}${eq.nome?' — '+escapeHtml(eq.nome):''}</h3>
-      <span><button class="btn btn-sm btn-outline-light" onclick="novoEquipamento('${eq.id}')"><i class="fas fa-edit"></i> Editar</button>
+      <span><button class="btn btn-sm btn-outline-light" onclick="abrirFichaTecnica('${eq.id}')"><i class="fas fa-id-card"></i> Ficha técnica</button>
+      <button class="btn btn-sm btn-outline-light" onclick="novoEquipamento('${eq.id}')"><i class="fas fa-edit"></i> Editar</button>
       <button class="btn btn-sm btn-outline-light" onclick="document.getElementById('eq-detalhe-area').innerHTML=''">Fechar</button></span>
     </div>
     <p class="text-muted mb-2">Área/setor: <strong>${escapeHtml(eqAreaEfetiva(eq,lerEquipamentos())||'—')}</strong>${eq.paiTag?' · Equipamento-pai: <strong>'+escapeHtml(eq.paiTag)+'</strong>':''} · Criticidade: ${etiquetaCriticidadeHTML(eq)}${eq.fabricanteModelo?' · Fabricante/modelo: <strong>'+escapeHtml(eq.fabricanteModelo)+'</strong>':''}${eq.ano?' · Ano: <strong>'+escapeHtml(eq.ano)+'</strong>':''}</p>
@@ -2859,6 +2861,244 @@ async function baixarMatrizCriticidadePDF(){
   doc.text('Regra: Baixo=1, Médio=2, Alto=3, sem reserva +2. A com 11+ pontos ou Segurança/Produção Alto sem reserva; B com 7–10; C até 6.',14,fimY);
   doc.text('Origem MANUAL = letra definida na mão; SEM MATRIZ = perguntas ainda não respondidas (vale a criticidade do cadastro).',14,fimY+5);
   await salvarPdfApp(doc,'matriz-criticidade-equipamentos.pdf');
+}
+
+
+// ---- Ficha técnica do equipamento (literatura PCM) ----
+// Uma folha só com tudo do equipamento: cabeçalho (TAG, nome, área,
+// criticidade A/B/C, fabricante/modelo, ano), componentes da árvore,
+// planos ligados à TAG, últimas ordens, sobressalentes ligados e
+// observações. Só dado que existe no app: seção sem vínculo sai vazia
+// com aviso honesto, nada é inventado. Baixar PDF salva na pasta
+// lembrada com dia/hora no nome; Imprimir abre a folha limpa.
+function fichaPeriodicidadePlano(ft){
+  const dias=parseInt(ft,10);
+  if(!Number.isFinite(dias)||dias<=0) return 'Sem FT';
+  const nomes={1:'Diária',7:'Semanal',15:'Quinzenal',30:'Mensal',60:'Bimestral',90:'Trimestral',180:'Semestral',365:'Anual'};
+  return (nomes[dias]?nomes[dias]+' · ':'')+'FT '+dias+' dia'+(dias===1?'':'s');
+}
+function fichaTecnicaDados(eq,fontes){
+  if(!eq) return null;
+  const f=fontes||{};
+  const equipamentos=f.equipamentos||lerEquipamentos();
+  const planos=f.planos||lerPlanos();
+  const ordens=f.ordens||lerOrdens();
+  const sobressalentes=f.sobressalentes||lerSobressalentes();
+  const tagN=normalizarTextoEq(eq.tag);
+  // Componentes: filhos diretos e netos, na ordem da árvore (ciclo não trava).
+  const componentes=[];
+  const visitados=new Set([tagN]);
+  const coletar=(paiTagN,nivel)=>{
+    equipamentos
+      .filter(e=>normalizarTextoEq(e.paiTag)===paiTagN&&!visitados.has(normalizarTextoEq(e.tag)))
+      .sort((a,b)=>String(a.tag||'').localeCompare(String(b.tag||''),'pt-BR',{numeric:true}))
+      .forEach(filho=>{
+        visitados.add(normalizarTextoEq(filho.tag));
+        componentes.push({tag:String(filho.tag||''),nome:String(filho.nome||''),nivel,letra:criticidadeLetraEq(filho)});
+        coletar(normalizarTextoEq(filho.tag),nivel+1);
+      });
+  };
+  coletar(tagN,1);
+  const planosLigados=planos
+    .filter(p=>tagN&&normalizarTextoEq(p.tag)===tagN)
+    .map(p=>{
+      const st=planoStatus(p);
+      return {codigo:String(p.codigo||''),descricao:String(p.descricao||''),equipe:equipeValidaPlano(p.equipe),
+        periodicidade:fichaPeriodicidadePlano(p.ft),proxima:st.proxima?dataBRPlano(st.proxima):'',
+        proximaISO:st.proxima?st.proxima.toISOString().slice(0,10):'',status:st.rotulo,_p:p};
+    })
+    .sort((a,b)=>(a.proximaISO||'9999').localeCompare(b.proximaISO||'9999')
+      ||a.codigo.localeCompare(b.codigo,'pt-BR',{numeric:true}));
+  const ordensDoEq=ordens
+    .filter(o=>tagN&&normalizarTextoEq(o.tag)===tagN)
+    .slice()
+    .sort((a,b)=>String(b.dataAbertura||b.dataPrevista||b.criadaEm||'').localeCompare(String(a.dataAbertura||a.dataPrevista||a.criadaEm||'')));
+  const ultimasOrdens=ordensDoEq.slice(0,8).map(o=>({
+    numero:String(o.numero||''),numeroExterno:String(o.numeroExterno||''),
+    descricao:String(o.descricao||o.tipo||''),tipo:String(o.tipo||''),status:String(o.status||''),
+    data:o.dataAbertura?dataBRPlano(String(o.dataAbertura).slice(0,10)):'',
+    prevista:o.dataPrevista?dataBRPlano(String(o.dataPrevista).slice(0,10)):''
+  }));
+  // Sobressalentes ligados: vínculo direto no cadastro da peça (campo
+  // Equipamento(s) ligado(s), tags separadas) ou peça necessária de um
+  // plano ligado a esta TAG. Sem nenhum dos dois, a seção sai vazia.
+  const codigosDosPlanos=new Set();
+  planosLigados.forEach(pl=>String(pl._p.pecasNecessarias||'').split(/\r?\n/)
+    .map(l=>normalizarTextoEq(String(l).split(';')[0])).filter(Boolean)
+    .forEach(c=>codigosDosPlanos.add(c)));
+  const sobLigados=[];
+  const sobVistos=new Set();
+  sobressalentes.filter(ehSobressalente).forEach(p=>{
+    const tagsLigadas=String(p.equipamentos||'').split(/[,;\/\n]+/).map(t=>normalizarTextoEq(t)).filter(Boolean);
+    const direto=!!tagN&&tagsLigadas.includes(tagN);
+    const viaPlano=codigosDosPlanos.has(normalizarTextoEq(p.codigo));
+    if(!direto&&!viaPlano) return;
+    const chave=normalizarTextoEq(p.codigo)||String(p.id||'');
+    if(sobVistos.has(chave)) return;
+    sobVistos.add(chave);
+    sobLigados.push({codigo:String(p.codigo||''),descricao:String(p.descricao||''),
+      estoque:fmtQtdEstoque(p.estoque),unidade:String(p.unidade||'un'),
+      minimo:fmtQtdEstoque(p.minimo),local:String(p.local||''),
+      origem:direto&&viaPlano?'Cadastro da peça e plano':(direto?'Cadastro da peça':'Plano de manutenção')});
+  });
+  sobLigados.sort((a,b)=>a.codigo.localeCompare(b.codigo,'pt-BR',{numeric:true}));
+  planosLigados.forEach(pl=>delete pl._p);
+  const calc=calcularCriticidadeEq(eq);
+  return {
+    tag:String(eq.tag||''),nome:String(eq.nome||''),
+    area:String(eqAreaEfetiva(eq,equipamentos)||''),
+    paiTag:String(eq.paiTag||''),
+    letra:criticidadeLetraEq(eq),criticidade:criticidadeEfetivaEq(eq),
+    critOrigem:eq.criticidadeManual?'Manual':(calc?calc.pontos+' pontos na matriz':'Cadastro'),
+    fabricanteModelo:String(eq.fabricanteModelo||''),ano:eq.ano?String(eq.ano):'',
+    observacoes:String(eq.observacoes||''),
+    componentes,planos:planosLigados,ordens:ultimasOrdens,totalOrdens:ordensDoEq.length,
+    sobressalentes:sobLigados
+  };
+}
+function fichaSecaoHTML(titulo,linhasHTML,vazio){
+  const corpo=linhasHTML.length
+    ? linhasHTML.map(l=>`<div class="ficha-linha">${l}</div>`).join('')
+    : `<div class="ficha-linha ficha-vazia">${escapeHtml(vazio)}</div>`;
+  return `<h4 class="ficha-secao-titulo">${escapeHtml(titulo)}</h4><div class="ficha-secao">${corpo}</div>`;
+}
+function abrirFichaTecnica(id){
+  const eq=lerEquipamentos().find(e=>e.id===id);
+  if(!eq){alert('Equipamento não encontrado.');return;}
+  const d=fichaTecnicaDados(eq);
+  const corpo=`
+    <div class="ficha-cabecalho">
+      <span class="ficha-letra crit-${d.letra}" title="Criticidade ${d.letra} (${escapeHtml(d.criticidade)})">${d.letra}</span>
+      <div class="ficha-cab-texto">
+        <strong>${escapeHtml(d.nome||d.tag)}</strong>
+        <span>${escapeHtml(d.tag)}${d.area?' · '+escapeHtml(d.area):''} · Criticidade ${d.letra} (${escapeHtml(d.criticidade)} · ${escapeHtml(d.critOrigem)})</span>
+        ${(d.fabricanteModelo||d.ano||d.paiTag)?`<small>${[d.fabricanteModelo?'Fabricante/Modelo: '+escapeHtml(d.fabricanteModelo):'',d.ano?'Ano '+escapeHtml(d.ano):'',d.paiTag?'Equipamento-pai: '+escapeHtml(d.paiTag):''].filter(Boolean).join(' · ')}</small>`:''}
+      </div>
+    </div>
+    ${fichaSecaoHTML('Componentes (árvore)',
+      d.componentes.map(c=>`<span style="margin-left:${Math.min(c.nivel-1,6)*22}px">${escapeHtml(c.nome||c.tag)} &nbsp;•&nbsp; ${escapeHtml(c.tag)}</span><span class="eq-criticidade ${criticidadeValidaEq(c.letra)}">${c.letra}</span>`),
+      'Nenhum componente ligado na árvore. Para ligar, edite o componente e escolha este equipamento como pai.')}
+    ${fichaSecaoHTML('Planos de manutenção',
+      d.planos.map(p=>`<span><strong>${escapeHtml(p.codigo)}</strong>${p.descricao?' · '+escapeHtml(p.descricao):''} &nbsp;•&nbsp; ${escapeHtml(p.periodicidade)} &nbsp;•&nbsp; ${p.proxima?'próxima '+escapeHtml(p.proxima):'sem próxima data'} <small>(${escapeHtml(p.status)} · ${escapeHtml(p.equipe)})</small></span>`),
+      'Nenhum plano de manutenção ligado a esta TAG.')}
+    ${fichaSecaoHTML('Últimas ordens'+(d.totalOrdens>d.ordens.length?` (${d.ordens.length} de ${d.totalOrdens})`:''),
+      d.ordens.map(o=>`<span><strong>${escapeHtml(o.numero||'—')}</strong>${o.numeroExterno?' · Nº externo: '+escapeHtml(o.numeroExterno):''} &nbsp;•&nbsp; ${escapeHtml(o.descricao||'—')} &nbsp;•&nbsp; ${escapeHtml(o.status||'—')}${o.data?' <small>· '+escapeHtml(o.data)+'</small>':''}</span>`),
+      'Nenhuma ordem de manutenção com esta TAG.')}
+    ${fichaSecaoHTML('Sobressalentes ligados',
+      d.sobressalentes.map(s=>`<span><strong>${escapeHtml(s.codigo)}</strong> · ${escapeHtml(s.descricao||'—')} &nbsp;•&nbsp; estoque ${escapeHtml(s.estoque)} ${escapeHtml(s.unidade)} <small>(mín. ${escapeHtml(s.minimo)}${s.local?' · '+escapeHtml(s.local):''} · ${escapeHtml(s.origem)})</small></span>`),
+      'Nenhum sobressalente ligado. Ligue no cadastro da peça (Equipamento(s) ligado(s)) ou nas peças necessárias de um plano desta TAG.')}
+    ${d.observacoes?fichaSecaoHTML('Observações',[`<span class="ficha-obs">${escapeHtml(d.observacoes)}</span>`],''):''}
+    <div class="ficha-acoes">
+      <button type="button" class="btn btn-primary" onclick="baixarFichaTecnicaPDF('${eq.id}')"><i class="fas fa-file-pdf"></i> Baixar PDF</button>
+      <button type="button" class="btn btn-outline-light" onclick="imprimirFichaTecnica('${eq.id}')"><i class="fas fa-print"></i> Imprimir</button>
+    </div>`;
+  abrirVisualizacaoRapida('Ficha técnica','fa-id-card',corpo,vrBotaoEditar('equipamento',eq.id));
+}
+async function baixarFichaTecnicaPDF(id){
+  const eq=lerEquipamentos().find(e=>e.id===id);
+  if(!eq){alert('Equipamento não encontrado.');return;}
+  if(!window.jspdf?.jsPDF){alert('Biblioteca de PDF ainda carregando. Tente de novo em instantes.');return;}
+  const d=fichaTecnicaDados(eq);
+  const {jsPDF}=window.jspdf;
+  const doc=new jsPDF({orientation:'portrait',unit:'mm',format:'a4'});
+  const coresLetra={A:[192,57,43],B:[241,196,15],C:[39,174,96]};
+  doc.setFillColor(30,58,95);doc.rect(0,0,210,22,'F');
+  doc.setTextColor(255,255,255);doc.setFontSize(16);doc.setFont(undefined,'bold');
+  doc.text('Ficha técnica do equipamento',14,10);
+  doc.setFontSize(10);doc.setFont(undefined,'normal');
+  doc.text(`Gerada em ${new Date().toLocaleDateString('pt-BR')}`,14,16.5);
+  const cor=coresLetra[d.letra];
+  doc.setFillColor(cor[0],cor[1],cor[2]);
+  doc.roundedRect(14,27,16,16,2,2,'F');
+  doc.setTextColor(d.letra==='B'?31:255,d.letra==='B'?41:255,d.letra==='B'?55:255);
+  doc.setFontSize(18);doc.setFont(undefined,'bold');
+  doc.text(d.letra,22,38.5,{align:'center'});
+  doc.setTextColor(17,24,39);doc.setFontSize(15);
+  doc.text(String(d.nome||d.tag).toUpperCase(),35,34);
+  doc.setFontSize(11);doc.setFont(undefined,'normal');doc.setTextColor(71,85,105);
+  doc.text([d.tag,d.area,'Criticidade '+d.letra+' ('+d.criticidade+' · '+d.critOrigem+')'].filter(Boolean).join(' · '),35,40.5);
+  const linhaFab=[d.fabricanteModelo?'Fabricante/Modelo: '+d.fabricanteModelo:'',d.ano?'Ano '+d.ano:'',d.paiTag?'Equipamento-pai: '+d.paiTag:''].filter(Boolean).join(' · ');
+  if(linhaFab)doc.text(linhaFab,35,46);
+  let y=linhaFab?52:48;
+  const secao=(titulo,cabecalho,linhas,vazio)=>{
+    doc.setFontSize(12);doc.setFont(undefined,'bold');doc.setTextColor(30,58,95);
+    if(y>272){doc.addPage();y=16;}
+    doc.text(titulo,14,y);y+=2;
+    doc.autoTable({
+      startY:y,head:[cabecalho],
+      body:linhas.length?linhas:[[vazio,...cabecalho.slice(1).map(()=>'')]],
+      theme:'grid',margin:{left:14,right:14},
+      styles:{fontSize:9,cellPadding:1.8,valign:'middle'},
+      headStyles:{fillColor:[30,58,95],textColor:[255,255,255],fontStyle:'bold'}
+    });
+    y=(doc.lastAutoTable?.finalY||y)+8;
+  };
+  secao('Componentes (árvore)',['Componente','TAG','Criticidade'],
+    d.componentes.map(c=>['  '.repeat(Math.min(c.nivel-1,6))+(c.nome||c.tag),c.tag,c.letra]),
+    'Nenhum componente ligado na árvore.');
+  secao('Planos de manutenção',['Plano','Periodicidade','Próxima','Status','Equipe'],
+    d.planos.map(p=>[p.codigo+(p.descricao?' — '+p.descricao:''),p.periodicidade,p.proxima||'—',p.status,p.equipe]),
+    'Nenhum plano de manutenção ligado a esta TAG.');
+  secao('Últimas ordens'+(d.totalOrdens>d.ordens.length?` (${d.ordens.length} de ${d.totalOrdens})`:''),
+    ['Ordem','Descrição','Status','Data'],
+    d.ordens.map(o=>[o.numero+(o.numeroExterno?' (ext. '+o.numeroExterno+')':''),o.descricao,o.status,o.data||'—']),
+    'Nenhuma ordem de manutenção com esta TAG.');
+  secao('Sobressalentes ligados',['Código','Descrição','Estoque','Mínimo','Local'],
+    d.sobressalentes.map(s=>[s.codigo,s.descricao,s.estoque+' '+s.unidade,s.minimo+' '+s.unidade,s.local||'—']),
+    'Nenhum sobressalente ligado a este equipamento.');
+  if(d.observacoes){
+    doc.setFontSize(12);doc.setFont(undefined,'bold');doc.setTextColor(30,58,95);
+    if(y>272){doc.addPage();y=16;}
+    doc.text('Observações',14,y);y+=5;
+    doc.setFontSize(10);doc.setFont(undefined,'normal');doc.setTextColor(17,24,39);
+    const linhasObs=doc.splitTextToSize(d.observacoes,182);
+    doc.text(linhasObs,14,y);y+=linhasObs.length*4.5+4;
+  }
+  const tagArquivo=String(d.tag||'equipamento').replace(/[^\w-]+/g,'-');
+  await salvarPdfApp(doc,`ficha-tecnica-${tagArquivo}.pdf`);
+}
+function imprimirFichaTecnica(id){
+  const eq=lerEquipamentos().find(e=>e.id===id);
+  if(!eq){alert('Equipamento não encontrado.');return;}
+  const d=fichaTecnicaDados(eq);
+  const tabela=(titulo,cabecalho,linhas,vazio)=>`<h2>${escapeHtml(titulo)}</h2><table><thead><tr>${cabecalho.map(c=>`<th>${escapeHtml(c)}</th>`).join('')}</tr></thead><tbody>${
+    linhas.length
+      ? linhas.map(l=>`<tr>${l.map(c=>`<td>${escapeHtml(c)}</td>`).join('')}</tr>`).join('')
+      : `<tr><td colspan="${cabecalho.length}" class="vazio">${escapeHtml(vazio)}</td></tr>`
+  }</tbody></table>`;
+  const html=`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Ficha técnica — ${escapeHtml(d.tag)}</title>
+  <style>@page{size:A4;margin:12mm}*{box-sizing:border-box}body{font-family:Arial,Helvetica,sans-serif;color:#111;margin:0}
+  .topo{background:#1e3a5f;color:#fff;padding:10px 14px;border-radius:8px}.topo h1{font-size:16pt;margin:0}.topo p{font-size:9pt;margin:2px 0 0}
+  .cab{display:flex;gap:14px;align-items:center;margin:14px 0}.letra{width:52px;height:52px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:24pt;font-weight:800;color:#fff}
+  .letra.A{background:#c0392b}.letra.B{background:#f1c40f;color:#1f2937}.letra.C{background:#27ae60}
+  .cab strong{font-size:15pt;display:block}.cab span{color:#475569;font-size:10.5pt;display:block}.cab small{color:#64748b;font-size:9.5pt}
+  h2{font-size:12pt;color:#1e3a5f;margin:16px 0 6px}table{width:100%;border-collapse:collapse;font-size:9.5pt}
+  th{background:#1e3a5f;color:#fff;text-align:left}th,td{border:1px solid #94a3b8;padding:5px 7px;vertical-align:top}
+  .vazio{color:#64748b;font-style:italic}.obs{white-space:pre-wrap;font-size:10pt}</style></head><body>
+  <div class="topo"><h1>Ficha técnica do equipamento</h1><p>Gerada em ${escapeHtml(new Date().toLocaleDateString('pt-BR'))}</p></div>
+  <div class="cab"><span class="letra ${d.letra}">${d.letra}</span><div>
+    <strong>${escapeHtml(d.nome||d.tag)}</strong>
+    <span>${escapeHtml([d.tag,d.area,'Criticidade '+d.letra+' ('+d.criticidade+' · '+d.critOrigem+')'].filter(Boolean).join(' · '))}</span>
+    ${[d.fabricanteModelo?'Fabricante/Modelo: '+d.fabricanteModelo:'',d.ano?'Ano '+d.ano:'',d.paiTag?'Equipamento-pai: '+d.paiTag:''].filter(Boolean).length?`<small>${escapeHtml([d.fabricanteModelo?'Fabricante/Modelo: '+d.fabricanteModelo:'',d.ano?'Ano '+d.ano:'',d.paiTag?'Equipamento-pai: '+d.paiTag:''].filter(Boolean).join(' · '))}</small>`:''}
+  </div></div>
+  ${tabela('Componentes (árvore)',['Componente','TAG','Criticidade'],
+    d.componentes.map(c=>['  '.repeat(Math.min(c.nivel-1,6))+(c.nome||c.tag),c.tag,c.letra]),
+    'Nenhum componente ligado na árvore.')}
+  ${tabela('Planos de manutenção',['Plano','Periodicidade','Próxima','Status','Equipe'],
+    d.planos.map(p=>[p.codigo+(p.descricao?' — '+p.descricao:''),p.periodicidade,p.proxima||'—',p.status,p.equipe]),
+    'Nenhum plano de manutenção ligado a esta TAG.')}
+  ${tabela('Últimas ordens'+(d.totalOrdens>d.ordens.length?` (${d.ordens.length} de ${d.totalOrdens})`:''),
+    ['Ordem','Descrição','Status','Data'],
+    d.ordens.map(o=>[o.numero+(o.numeroExterno?' (ext. '+o.numeroExterno+')':''),o.descricao,o.status,o.data||'—']),
+    'Nenhuma ordem de manutenção com esta TAG.')}
+  ${tabela('Sobressalentes ligados',['Código','Descrição','Estoque','Mínimo','Local'],
+    d.sobressalentes.map(s=>[s.codigo,s.descricao,s.estoque+' '+s.unidade,s.minimo+' '+s.unidade,s.local||'—']),
+    'Nenhum sobressalente ligado a este equipamento.')}
+  ${d.observacoes?`<h2>Observações</h2><p class="obs">${escapeHtml(d.observacoes)}</p>`:''}
+  <script>window.addEventListener('load',()=>{window.focus();window.print();});<\/script></body></html>`;
+  const w=window.open('','_blank');
+  if(!w){alert('O navegador bloqueou a janela de impressão. Libere pop-ups para o PCM Pro.');return;}
+  w.document.write(html);w.document.close();w.focus();
 }
 
 async function exportarEquipamentosCSV(){
@@ -4003,7 +4243,7 @@ function verEquipamentoRapido(id){
     ])}
     ${vrSecao('Observações',e.observacoes?`<p class="vr-texto">${escapeHtml(e.observacoes)}</p>`:'')}
     ${ordens.length?vrSecao('Ordens recentes',`<ul class="vr-lista">${ordens.slice().sort((a,b)=>String(b.dataAbertura||'').localeCompare(String(a.dataAbertura||''))).slice(0,5).map(o=>`<li><strong>${escapeHtml(o.numero||'—')}</strong>${o.numeroExterno?' · Nº externo: '+escapeHtml(o.numeroExterno):''} — ${escapeHtml(o.descricao||o.tipo||'')} · ${escapeHtml(o.status||'')}</li>`).join('')}</ul>`):''}`;
-  abrirVisualizacaoRapida(`${escapeHtml(e.tag||'Equipamento')}${e.nome?' — '+escapeHtml(e.nome):''}`,'fa-industry',corpo,vrBotaoEditar('equipamento',e.id));
+  abrirVisualizacaoRapida(`${escapeHtml(e.tag||'Equipamento')}${e.nome?' — '+escapeHtml(e.nome):''}`,'fa-industry',corpo,`<button type="button" class="btn btn-sm btn-outline-light" onclick="abrirFichaTecnica('${e.id}')"><i class="fas fa-id-card"></i> Ficha técnica</button>`+vrBotaoEditar('equipamento',e.id));
 }
 // Menu Sobressalentes (dropdown, mesmo padrao do menu Ferramentas)
 function definirMenuSobressalentes(aberto){
