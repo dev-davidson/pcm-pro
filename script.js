@@ -1172,6 +1172,7 @@ if(grupoSobressalentes&&typeof definirMenuSobressalentes==='function')definirMen
 if(typeof atualizarAlertaVencidas==='function')atualizarAlertaVencidas();
 
 if (pageId === 'dashboard') atualizarDashboard();
+if (pageId === 'metricas') atualizarRetrabalhoIndicadores();
 if (pageId === 'historico') exibirHistorico();
 if (pageId === 'anotacoes') carregarAnotacoes();
 if (pageId === 'ordens') renderizarOrdens();
@@ -1369,6 +1370,7 @@ function atualizarDashboardOrdens(){
       <small>${quebra(c.idadeMedia.equipes,i=>dashOrdensFmtDias(i.valor))}</small>
     </div>
   </div>
+  ${retrabalhoPainelHTML(retrabalhoResumo(),5)}
   <div class="dash-ordens-paineis">
     <div class="dash-ordens-painel">
       <h4>Preventiva × Corretiva (${escapeHtml(c.rotuloPeriodoCurto)})</h4>
@@ -2431,6 +2433,305 @@ function ordenarFilaPrioridade(lista,tagDe,listaEq){
     .sort((a,b)=>b.pr.pontos-a.pr.pontos||a.i-b.i).map(x=>x.item);
 }
 
+// ---- Retrabalho (literatura PCM: controle/indicadores) ----
+// Mesma falha voltando pouco tempo depois do reparo: corretiva aberta
+// com a mesma TAG e falha semelhante a outra corretiva encerrada/
+// concluída em até 30 dias ganha a etiqueta RETRABALHO com os dias.
+// O app marca sozinho e sugere; Davidson confirma ou descarta —
+// descartado não entra no percentual. A decisão fica gravada na
+// própria ordem (retrabalhoConfirmacao + retrato da ordem anterior),
+// então vai no backup completo, sobrevive à reimportação da planilha
+// e continua valendo mesmo se a ordem anterior for editada depois.
+// Percentual do período = retrabalhos (confirmados + aguardando
+// confirmação) ÷ corretivas do período. Sem falha semelhante ou
+// passou de 30 dias, não marca nada: nada é inventado.
+const RETRABALHO_DIAS=30;
+const RETRABALHO_REGRA='Retrabalho: corretiva com a mesma TAG e falha semelhante a outra corretiva encerrada/concluída em até 30 dias. O app marca sozinho; confirme ou descarte — descartado não entra no percentual. % do período = retrabalhos (confirmados + aguardando confirmação) ÷ corretivas do período.';
+function retrabalhoEhCorretiva(o){ return normalizarTextoEq(o?.tipo).includes('corretiva'); }
+function retrabalhoTextoFalha(o){ return String(o?.falha||'').trim()||String(o?.descricao||'').trim(); }
+function retrabalhoTokens(texto){
+  const parar=new Set(['de','da','do','das','dos','em','no','na','nos','nas','com','sem','por','para','que','foi','esta','este','essa','esse','uma','uns','umas','ao','aos','se','e','ou','a','o','as','os','um','volto','voltou','novamente','deu','dar','fazer','feito','trocar','troca','reparo','reparar','conserto','consertar','manutencao','corretiva','servico','verificar','verificacao']);
+  return new Set(normalizarTextoEq(texto).replace(/[^a-z0-9]+/g,' ').split(' ')
+    .filter(t=>t.length>=3&&!parar.has(t)));
+}
+function retrabalhoFalhasSemelhantes(a,b){
+  const ta=retrabalhoTokens(a), tb=retrabalhoTokens(b);
+  if(!ta.size||!tb.size)return false;
+  let comuns=0; ta.forEach(t=>{ if(tb.has(t))comuns++; });
+  if(!comuns)return false;
+  const menor=Math.min(ta.size,tb.size);
+  // Uma palavra-chave específica contida na outra já liga (ex.:
+  // VAZAMENTO × VAZAMENTO DE ÓLEO); com 2+ palavras dos dois lados,
+  // pede pelo menos 2 em comum e metade da menor descrição, para
+  // "TROCAR ROLAMENTO" não virar retrabalho de "TROCAR CORREIA".
+  if(menor===1)return comuns===1;
+  return comuns>=2&&comuns/menor>=0.5;
+}
+function retrabalhoDataISO(v){
+  const d=String(v||'').slice(0,10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(d)?d:'';
+}
+function retrabalhoDataConclusao(o){
+  return retrabalhoDataISO(o?.dataHoraFim)||retrabalhoDataISO(o?.atualizadaEm);
+}
+function retrabalhoDataAbertura(o){
+  return retrabalhoDataISO(o?.dataAbertura)||retrabalhoDataISO(o?.criadaEm)||retrabalhoDataISO(o?.dataPrevista);
+}
+function retrabalhoDiasEntre(deISO,ateISO){
+  if(!deISO||!ateISO)return null;
+  const dias=Math.round((new Date(ateISO+'T00:00:00')-new Date(deISO+'T00:00:00'))/86400000);
+  return Number.isFinite(dias)?dias:null;
+}
+function retrabalhoSituacao(o){
+  const s=normalizarTextoEq(o?.retrabalhoConfirmacao);
+  return s==='confirmado'?'confirmado':(s==='descartado'?'descartado':'pendente');
+}
+// Detecta o retrabalho de UMA ordem contra a lista (todas as ordens,
+// sem filtro de período: a anterior pode ser do mês passado).
+function retrabalhoDaOrdem(ordem,lista){
+  if(!ordem||ordem.status==='Cancelada'||!retrabalhoEhCorretiva(ordem))return null;
+  const tagN=normalizarTextoEq(ordem.tag);
+  const abertura=retrabalhoDataAbertura(ordem);
+  const falha=retrabalhoTextoFalha(ordem);
+  if(!tagN||!abertura||!falha)return null;
+  let melhor=null;
+  (lista||[]).forEach(anterior=>{
+    if(!anterior||anterior.id===ordem.id||!retrabalhoEhCorretiva(anterior))return;
+    if(!['Concluída','Encerrada'].includes(anterior.status))return;
+    if(normalizarTextoEq(anterior.tag)!==tagN)return;
+    const conclusao=retrabalhoDataConclusao(anterior);
+    const dias=retrabalhoDiasEntre(conclusao,abertura);
+    if(dias===null||dias<0||dias>RETRABALHO_DIAS)return;
+    if(!retrabalhoFalhasSemelhantes(falha,retrabalhoTextoFalha(anterior)))return;
+    if(!melhor||dias<melhor.dias)melhor={anterior,conclusao,dias};
+  });
+  const situacao=retrabalhoSituacao(ordem);
+  if(!melhor){
+    // Confirmado continua valendo pelo retrato gravado, mesmo se a
+    // ordem anterior mudar/sair depois da confirmação.
+    const retrato=ordem.retrabalhoInfo;
+    if(situacao==='confirmado'&&retrato&&(retrato.deNumero||retrato.deId)){
+      return {ordemId:ordem.id,situacao,dias:Number(retrato.dias)||0,
+        deId:retrato.deId||'',deNumero:retrato.deNumero||'',
+        deNumeroExterno:retrato.deNumeroExterno||'',
+        falhaAnterior:retrato.falhaAnterior||'',dataConclusaoAnterior:retrato.dataConclusaoAnterior||'',
+        falha,tag:String(ordem.tag||'').toUpperCase(),equipamento:String(ordem.equipamento||'').toUpperCase()};
+    }
+    return null;
+  }
+  return {ordemId:ordem.id,situacao,dias:melhor.dias,
+    deId:melhor.anterior.id||'',deNumero:melhor.anterior.numero||'',
+    deNumeroExterno:melhor.anterior.numeroExterno||'',
+    falhaAnterior:retrabalhoTextoFalha(melhor.anterior),
+    dataConclusaoAnterior:melhor.conclusao,
+    falha,tag:String(ordem.tag||'').toUpperCase(),equipamento:String(ordem.equipamento||'').toUpperCase()};
+}
+// Mapa id -> retrabalho de todas as ordens, agrupando por TAG para
+// não comparar todo mundo com todo mundo (planta com milhares).
+function retrabalhoMapa(lista){
+  const ordens=lista||lerOrdens();
+  const porTag=new Map();
+  ordens.forEach(o=>{
+    const tagN=normalizarTextoEq(o?.tag);
+    if(!tagN)return;
+    if(!porTag.has(tagN))porTag.set(tagN,[]);
+    porTag.get(tagN).push(o);
+  });
+  const mapa=new Map();
+  ordens.forEach(o=>{
+    const info=retrabalhoDaOrdem(o,porTag.get(normalizarTextoEq(o?.tag))||[]);
+    if(info)mapa.set(o.id,info);
+  });
+  return mapa;
+}
+function retrabalhoResumo(lista,periodo){
+  const ordens=lista||lerOrdens();
+  const per=periodo?periodoNormalizar(periodo):lerPeriodoSelecionado();
+  const corretivas=ordens.filter(o=>o&&o.status!=='Cancelada'&&retrabalhoEhCorretiva(o)&&ordemNoPeriodo(o,per));
+  const mapa=retrabalhoMapa(ordens);
+  const linhas=corretivas.map(o=>({ordem:o,info:mapa.get(o.id)||null})).filter(l=>l.info)
+    .sort((a,b)=>String(retrabalhoDataAbertura(b.ordem)).localeCompare(String(retrabalhoDataAbertura(a.ordem)))
+      ||a.info.dias-b.info.dias);
+  const contam=linhas.filter(l=>l.info.situacao!=='descartado');
+  const confirmados=linhas.filter(l=>l.info.situacao==='confirmado').length;
+  const pendentes=linhas.filter(l=>l.info.situacao==='pendente').length;
+  const descartados=linhas.filter(l=>l.info.situacao==='descartado').length;
+  const pct=corretivas.length?Math.round(contam.length/corretivas.length*1000)/10:null;
+  return {periodo:per,rotuloPeriodo:periodoRotulo(per),rotuloPeriodoCurto:periodoRotuloCurto(per),
+    totalCorretivas:corretivas.length,totalRetrabalho:contam.length,
+    confirmados,pendentes,descartados,pct,linhas};
+}
+function retrabalhoPctTexto(pct){
+  return pct===null||pct===undefined?'--':Number(pct).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+'%';
+}
+function retrabalhoEtiquetaHTML(info,comBotoes){
+  if(!info)return '';
+  const diasTxt=info.dias===0?'no mesmo dia':(info.dias===1?'1 dia depois':info.dias+' dias depois');
+  if(info.situacao==='descartado')
+    return `<span class="retrabalho-etiqueta descartado" title="Retrabalho descartado por você: não entra no percentual">RETRABALHO DESCARTADO</span>`;
+  const titulo=`Mesma falha voltou ${diasTxt} da ordem ${info.deNumero||'anterior'} encerrada/concluída${info.situacao==='confirmado'?' · confirmado por você':' · aguardando sua confirmação'}`;
+  let html=`<span class="retrabalho-etiqueta ${info.situacao}" title="${escapeHtml(titulo)}">RETRABALHO · ${escapeHtml(diasTxt.toUpperCase())}</span>`;
+  if(comBotoes&&info.situacao==='pendente'){
+    html+=` <button type="button" class="retrabalho-btn confirmar" title="Confirmar: foi retrabalho mesmo" onclick="confirmarRetrabalho('${info.ordemId}')"><i class="fas fa-check"></i> Confirmar</button>`
+      +` <button type="button" class="retrabalho-btn descartar" title="Descartar: não foi retrabalho (não entra no percentual)" onclick="descartarRetrabalho('${info.ordemId}')"><i class="fas fa-times"></i> Descartar</button>`;
+  }
+  return html;
+}
+function retrabalhoDefinirSituacao(id,situacao){
+  const lista=lerOrdens();
+  const i=lista.findIndex(o=>o.id===id);
+  if(i<0)return false;
+  const info=retrabalhoDaOrdem(lista[i],lista);
+  if(situacao==='confirmado'&&!info)return false;
+  lista[i]={...lista[i],
+    retrabalhoConfirmacao:situacao,
+    retrabalhoInfo:situacao==='confirmado'&&info
+      ?{deId:info.deId,deNumero:info.deNumero,deNumeroExterno:info.deNumeroExterno,
+        dias:info.dias,falhaAnterior:info.falhaAnterior,
+        dataConclusaoAnterior:info.dataConclusaoAnterior,
+        confirmadoEm:new Date().toISOString()}
+      :(situacao==='pendente'?undefined:lista[i].retrabalhoInfo),
+    atualizadaEm:new Date().toISOString()};
+  if(situacao==='pendente'){delete lista[i].retrabalhoConfirmacao;delete lista[i].retrabalhoInfo;}
+  if(!salvarOrdens(lista))return false;
+  // Redesenha o que estiver na tela, sem trocar de página.
+  if(document.getElementById('page-ordens')?.classList.contains('active'))renderizarOrdens();
+  if(document.getElementById('page-dashboard')?.classList.contains('active'))atualizarDashboard();
+  if(document.getElementById('page-metricas')?.classList.contains('active'))atualizarRetrabalhoIndicadores();
+  if(document.getElementById('page-equipamentos')?.classList.contains('active'))renderizarEquipamentos();
+  return true;
+}
+function confirmarRetrabalho(id){
+  if(retrabalhoDefinirSituacao(id,'confirmado'))alert('Retrabalho confirmado. Ele entra no percentual e no painel de prioridade do equipamento.');
+}
+function descartarRetrabalho(id){
+  if(retrabalhoDefinirSituacao(id,'descartado'))alert('Retrabalho descartado. Ele não entra no percentual.');
+}
+function desfazerRetrabalho(id){
+  if(retrabalhoDefinirSituacao(id,'pendente'))alert('Decisão desfeita: o retrabalho voltou a aguardar sua confirmação.');
+}
+function retrabalhoLinhaHTML(l){
+  const o=l.ordem, info=l.info;
+  return `<div class="retrabalho-linha">
+    <span class="retrabalho-texto"><strong>${escapeHtml(info.equipamento||info.tag)}</strong>
+    <small>${escapeHtml(info.tag)} · ${escapeHtml(o.numero||'')} · ${escapeHtml(info.falha)}</small>
+    <small>Voltou ${info.dias===0?'no mesmo dia':(info.dias===1?'1 dia':info.dias+' dias')} depois da ${escapeHtml(info.deNumero||'ordem anterior')}${info.dataConclusaoAnterior?' ('+escapeHtml(dataBRPlano(info.dataConclusaoAnterior))+')':''}${info.situacao==='confirmado'?' · confirmado':(info.situacao==='descartado'?' · descartado (fora do %)':' · aguardando confirmação')}</small></span>
+    <span class="retrabalho-acoes">${retrabalhoEtiquetaHTML(info,true)}${info.situacao!=='pendente'?` <button type="button" class="retrabalho-btn" title="Desfazer a decisão" onclick="desfazerRetrabalho('${o.id}')">Desfazer</button>`:''}</span>
+  </div>`;
+}
+function retrabalhoPainelHTML(resumo,limite){
+  const r=resumo||retrabalhoResumo();
+  const visiveis=r.linhas.slice(0,limite||8);
+  return `<div class="dash-ordens-painel retrabalho-painel">
+    <div class="painel-prio-cab"><h4>Retrabalho (${escapeHtml(r.rotuloPeriodoCurto)})</h4>
+    <span class="retrabalho-botoes">
+      <button type="button" class="btn btn-outline-light btn-sm" onclick="baixarRetrabalhoExcel()"><i class="fas fa-file-excel"></i> Excel</button>
+      <button type="button" class="btn btn-outline-light btn-sm" onclick="baixarRetrabalhoPDF()"><i class="fas fa-file-pdf"></i> PDF</button>
+    </span></div>
+    <div class="retrabalho-resumo">
+      <strong class="retrabalho-pct">${retrabalhoPctTexto(r.pct)}</strong>
+      <span>${r.totalRetrabalho} de ${r.totalCorretivas} corretiva(s) foram retrabalho no período
+      <small>${r.confirmados} confirmado(s) · ${r.pendentes} aguardando confirmação${r.descartados?' · '+r.descartados+' descartado(s), fora do %':''}. Mesma falha voltando em até 30 dias: confirme ou descarte cada um.</small></span>
+    </div>
+    ${visiveis.length?`<div class="retrabalho-lista">${visiveis.map(retrabalhoLinhaHTML).join('')}</div>`
+      :'<p class="dash-ordens-vazio">Nenhum retrabalho detectado neste período.</p>'}
+    ${r.linhas.length>visiveis.length?`<small class="retrabalho-mais">Mostrando ${visiveis.length} de ${r.linhas.length}. A lista completa sai no Excel/PDF acima e na tela de Ordens, pela etiqueta RETRABALHO.</small>`:''}
+  </div>`;
+}
+function atualizarRetrabalhoIndicadores(){
+  const area=document.getElementById('indicadores-retrabalho');
+  if(!area)return;
+  area.innerHTML=usuarioAtual?retrabalhoPainelHTML(retrabalhoResumo(),8):'';
+}
+const RETRABALHO_COLUNAS=['TAG','Equipamento','Ordem (retrabalho)','Nº externo','Abertura','Falha que voltou','Ordem anterior','Conclusão da anterior','Dias depois','Falha anterior','Situação'];
+function retrabalhoLinhaArray(l){
+  const o=l.ordem, info=l.info;
+  return [info.tag,info.equipamento,o.numero||'',o.numeroExterno||'',
+    retrabalhoDataAbertura(o)?dataBRPlano(retrabalhoDataAbertura(o)):'',
+    info.falha,info.deNumero||'',
+    info.dataConclusaoAnterior?dataBRPlano(info.dataConclusaoAnterior):'',
+    info.dias,info.falhaAnterior||'',
+    info.situacao==='confirmado'?'Confirmado':(info.situacao==='descartado'?'Descartado (fora do %)':'Aguardando confirmação')];
+}
+async function baixarRetrabalhoExcel(){
+  const r=retrabalhoResumo();
+  if(!r.linhas.length){alert(`Nenhum retrabalho detectado em ${r.rotuloPeriodo} para baixar.`);return;}
+  if(typeof XLSX==='undefined'){alert('Biblioteca de planilha ainda carregando. Tente de novo em instantes.');return;}
+  const aoa=[
+    ['Retrabalho — mesma falha voltando em até 30 dias'],
+    [`Gerado em ${new Date().toLocaleDateString('pt-BR')} · Período: ${r.rotuloPeriodo} · ${retrabalhoPctTexto(r.pct)} (${r.totalRetrabalho} de ${r.totalCorretivas} corretivas) · Confirmados: ${r.confirmados} · Aguardando: ${r.pendentes} · Descartados (fora do %): ${r.descartados}`],
+    [],
+    RETRABALHO_COLUNAS,
+    ...r.linhas.map(retrabalhoLinhaArray),
+    [],
+    [RETRABALHO_REGRA]
+  ];
+  const wb=XLSX.utils.book_new();
+  wb.Props={Title:'Retrabalho',Subject:'',Author:'',Creator:'',Company:'',Keywords:'',Category:''};
+  const ws=XLSX.utils.aoa_to_sheet(aoa);
+  ws['!cols']=[{wch:16},{wch:34},{wch:18},{wch:14},{wch:12},{wch:44},{wch:18},{wch:16},{wch:12},{wch:44},{wch:24}];
+  ws['!merges']=[{s:{r:0,c:0},e:{r:0,c:10}},{s:{r:1,c:0},e:{r:1,c:10}},{s:{r:aoa.length-1,c:0},e:{r:aoa.length-1,c:10}}];
+  ws['!autofilter']={ref:`A4:K${4+r.linhas.length}`};
+  ws['!freeze']={xSplit:0,ySplit:4,topLeftCell:'A5',activePane:'bottomLeft',state:'frozen'};
+  ws['!sheetViews']=[{showGridLines:false}];
+  ws['!printTitleRows']='1:4';
+  ws.pageSetup={orientation:'landscape',paperSize:9,fitToPage:true,fitToWidth:1,fitToHeight:0};
+  ws.sheetProperties={pageSetUpPr:{fitToPage:true}};
+  const borda={top:{style:'thin',color:{rgb:'C9D2DE'}},bottom:{style:'thin',color:{rgb:'C9D2DE'}},left:{style:'thin',color:{rgb:'C9D2DE'}},right:{style:'thin',color:{rgb:'C9D2DE'}}};
+  'ABCDEFGHIJK'.split('').forEach(col=>{
+    const c1=ws[col+'1']; if(c1)c1.s={font:{name:'Calibri',sz:15,bold:true,color:{rgb:'FFFFFF'}},fill:{fgColor:{rgb:'7F1D1D'}},alignment:{vertical:'center'}};
+    const c2=ws[col+'2']; if(c2)c2.s={font:{name:'Calibri',sz:11,bold:true,color:{rgb:'44546A'}},alignment:{vertical:'center'}};
+    const c4=ws[col+'4']; if(c4)c4.s={font:{name:'Calibri',sz:11,bold:true,color:{rgb:'FFFFFF'}},fill:{fgColor:{rgb:'7F1D1D'}},alignment:{vertical:'center',horizontal:'center',wrapText:true},border:borda};
+  });
+  ws['!rows']=[{hpt:26},{hpt:18},{hpt:6},{hpt:32}];
+  r.linhas.forEach((l,i)=>{
+    const linha=5+i, descartado=l.info.situacao==='descartado';
+    'ABCDEFGHIJK'.split('').forEach((col,ci)=>{
+      const celula=ws[col+linha]; if(!celula)return;
+      celula.s={
+        font:{name:'Calibri',sz:11,bold:ci===0||ci===8,color:{rgb:descartado?'6B7280':'1F2937'},strike:descartado},
+        fill:{fgColor:{rgb:descartado?'F3F4F6':'FCE4E4'}},
+        border:borda,
+        alignment:{vertical:'center',wrapText:ci===1||ci===5||ci===9,horizontal:(ci===1||ci===5||ci===9)?'left':'center'}
+      };
+    });
+  });
+  const rodape=ws['A'+aoa.length];
+  if(rodape)rodape.s={font:{name:'Calibri',sz:10,italic:true,color:{rgb:'44546A'}},alignment:{vertical:'center',wrapText:true}};
+  XLSX.utils.book_append_sheet(wb,ws,'Retrabalho');
+  await salvarPlanilhaApp(wb,'retrabalho.xlsx');
+}
+async function baixarRetrabalhoPDF(){
+  const r=retrabalhoResumo();
+  if(!r.linhas.length){alert(`Nenhum retrabalho detectado em ${r.rotuloPeriodo} para baixar.`);return;}
+  if(!window.jspdf?.jsPDF){alert('Biblioteca de PDF ainda carregando. Tente de novo em instantes.');return;}
+  const {jsPDF}=window.jspdf;
+  const doc=new jsPDF({orientation:'landscape',unit:'mm',format:'a4'});
+  doc.setFontSize(16);doc.setFont(undefined,'bold');
+  doc.text('Retrabalho — mesma falha voltando em até 30 dias',14,14);
+  doc.setFontSize(11);doc.setFont(undefined,'normal');
+  doc.text(`Gerado em ${new Date().toLocaleDateString('pt-BR')} · Período: ${r.rotuloPeriodo} · ${retrabalhoPctTexto(r.pct)} (${r.totalRetrabalho} de ${r.totalCorretivas} corretivas) · Confirmados: ${r.confirmados} · Aguardando: ${r.pendentes} · Descartados (fora do %): ${r.descartados}`,14,21);
+  doc.autoTable({
+    startY:25,
+    head:[RETRABALHO_COLUNAS],
+    body:r.linhas.map(retrabalhoLinhaArray),
+    theme:'grid',
+    styles:{fontSize:7.5,cellPadding:1.5,valign:'middle'},
+    headStyles:{fillColor:[127,29,29],textColor:[255,255,255],fontStyle:'bold',halign:'center'},
+    columnStyles:{0:{cellWidth:20,fontStyle:'bold'},1:{cellWidth:38},2:{cellWidth:24},3:{cellWidth:18},4:{cellWidth:20,halign:'center'},5:{cellWidth:48},6:{cellWidth:24},7:{cellWidth:24,halign:'center'},8:{halign:'center',fontStyle:'bold'},9:{cellWidth:48},10:{cellWidth:30}},
+    didParseCell(dados){
+      if(dados.section!=='body')return;
+      const descartado=r.linhas[dados.row.index].info.situacao==='descartado';
+      dados.cell.styles.fillColor=descartado?[243,244,246]:[252,228,228];
+      if(descartado)dados.cell.styles.textColor=[107,114,128];
+    }
+  });
+  const fimY=(doc.lastAutoTable?.finalY||25)+7;
+  doc.setFontSize(8.5);
+  doc.text(doc.splitTextToSize(RETRABALHO_REGRA,269),14,fimY);
+  await salvarPdfApp(doc,'retrabalho.pdf');
+}
+
 
 // ---- Autocomplete de equipamento (TAG/nome) ----
 // Pedido de Davidson (26/12/2026): nas Anotações a TAG tinha que puxar
@@ -3076,10 +3377,12 @@ async function baixarMatrizCriticidadePDF(){
 //   Ordens: atrasada(s)=6 (2 ou mais=10); aberta(s) sem atraso=3
 //     (3 ou mais=5); o componente vale no máximo 10
 //   Paradas recentes: corretivas dos últimos 30 dias: 1=1, 2=3, 3+=5
+//   Retrabalho recente (confirmado ou aguardando, aberto em 30 dias,
+//     descartado fora): 1=6, 2 ou mais=10; total com teto de 100
 // Faixas: 70+ vermelho (alta), 45-69 laranja, 25-44 amarelo, <25 verde.
 // Aparece resumido no Dashboard (5 primeiros) e completo em
 // Equipamentos > Visão > Prioridade. Clicar abre a ficha técnica.
-const PAINEL_PRIORIDADE_REGRA='Pontos (máx. 100): Criticidade A=25, B=15, C=5 · FMEA maior RPN 150+=20, 80–149=12, 1–79=5 · Corretiva aberta mais urgente P1=25, P2=18, P3=10, P4=4 · Plano vencido=15, vence em até 7 dias=8 · Ordens atrasadas=6 (2 ou mais=10), abertas=3 (3 ou mais=5), teto 10 · Paradas recentes (corretivas de 30 dias) 1=1, 2=3, 3 ou mais=5. Dado ausente vale 0. Faixas: 70+ alta (vermelho), 45–69 laranja, 25–44 amarelo, abaixo de 25 verde.';
+const PAINEL_PRIORIDADE_REGRA='Pontos (máx. 100): Criticidade A=25, B=15, C=5 · FMEA maior RPN 150+=20, 80–149=12, 1–79=5 · Corretiva aberta mais urgente P1=25, P2=18, P3=10, P4=4 · Plano vencido=15, vence em até 7 dias=8 · Ordens atrasadas=6 (2 ou mais=10), abertas=3 (3 ou mais=5), teto 10 · Paradas recentes (corretivas de 30 dias) 1=1, 2=3, 3 ou mais=5 · Retrabalho recente (confirmado ou aguardando confirmação, descartado fora) 1=6, 2 ou mais=10, com teto de 100 no total. Dado ausente vale 0. Faixas: 70+ alta (vermelho), 45–69 laranja, 25–44 amarelo, abaixo de 25 verde.';
 function painelPrioridadeFaixa(pontos){
   const n=Number(pontos)||0;
   if(n>=70)return {classe:'alta',rotulo:'ALTA'};
@@ -3100,6 +3403,7 @@ function painelPrioridadeDados(fontes,hojeISO){
   const limite30ISO=dataLocalISO(limite30);
   const aberta=o=>!['Concluída','Encerrada','Cancelada'].includes(o?.status);
   const ehCorretiva=o=>normalizarTextoEq(o?.tipo).includes('corretiva');
+  const mapaRetrabalho=retrabalhoMapa(ordens);
   const linhas=equipamentos.map(eq=>{
     const tagN=normalizarTextoEq(eq.tag);
     const letra=criticidadeLetraEq(eq);
@@ -3152,10 +3456,23 @@ function painelPrioridadeDados(fontes,hojeISO){
     }).length;
     detalhe.paradas=paradas>=3?5:(paradas===2?3:(paradas===1?1:0));
     if(paradas>0)motivos.push(`${paradas} corretiva(s) em 30 dias (+${detalhe.paradas})`);
-    const pontos=detalhe.criticidade+detalhe.fmea+detalhe.corretiva
-      +detalhe.plano+detalhe.ordens+detalhe.paradas;
+    // Retrabalho recente: mesma falha voltando em até 30 dias, aberto
+    // nos últimos 30 dias, confirmado ou aguardando (descartado fora).
+    const retrabalhos=ordensEq.filter(o=>{
+      const info=mapaRetrabalho.get(o.id);
+      if(!info||info.situacao==='descartado')return false;
+      const d=retrabalhoDataAbertura(o);
+      return d>=limite30ISO&&d<=hoje;
+    });
+    detalhe.retrabalho=retrabalhos.length>=2?10:(retrabalhos.length===1?6:0);
+    if(retrabalhos.length){
+      const menorDias=Math.min(...retrabalhos.map(o=>mapaRetrabalho.get(o.id).dias));
+      motivos.push(`Retrabalho: falha voltou em ${menorDias} dia(s)${retrabalhos.length>1?' ('+retrabalhos.length+' em 30 dias)':''} (+${detalhe.retrabalho})`);
+    }
+    const pontos=Math.min(100,detalhe.criticidade+detalhe.fmea+detalhe.corretiva
+      +detalhe.plano+detalhe.ordens+detalhe.paradas+detalhe.retrabalho);
     const faixa=painelPrioridadeFaixa(pontos);
-    const pendencia=detalhe.fmea+detalhe.corretiva+detalhe.plano+detalhe.ordens+detalhe.paradas;
+    const pendencia=detalhe.fmea+detalhe.corretiva+detalhe.plano+detalhe.ordens+detalhe.paradas+detalhe.retrabalho;
     return {
       id:eq.id,tag:String(eq.tag||'').toUpperCase(),
       equipamento:String(eq.nome||'').toUpperCase(),
@@ -3163,7 +3480,7 @@ function painelPrioridadeDados(fontes,hojeISO){
       letra,pontos,faixa:faixa.classe,faixaRotulo:faixa.rotulo,
       maiorRPN,classeCorretiva:topo?topo.pr.classe:'',
       ordensAtrasadas:atrasadas.length,ordensAbertas:abertasSemAtraso.length,
-      paradas30:paradas,detalhe,
+      paradas30:paradas,retrabalhos30:retrabalhos.length,detalhe,
       motivos:pendencia>0?motivos:[motivos[0],'Sem pendência crítica']
     };
   });
@@ -3213,11 +3530,11 @@ function painelPrioridadeHTML(lista,filtrados){
     <p class="painel-prio-sub">Onde atacar primeiro nesta semana — clique abre a ficha técnica. ${escapeHtml(PAINEL_PRIORIDADE_REGRA)}</p>
     <div class="painel-prio-lista">${visiveis.map(l=>painelPrioridadeLinhaHTML(l,linhas.indexOf(l)+1)).join('')}</div>`;
 }
-const PAINEL_PRIO_COLUNAS=['Posição','TAG','Equipamento','Área/Setor','Criticidade','Pontos','Faixa','Maior RPN (FMEA)','Corretiva aberta','Ordens atrasadas','Ordens abertas','Corretivas 30 dias','Motivos'];
+const PAINEL_PRIO_COLUNAS=['Posição','TAG','Equipamento','Área/Setor','Criticidade','Pontos','Faixa','Maior RPN (FMEA)','Corretiva aberta','Ordens atrasadas','Ordens abertas','Corretivas 30 dias','Retrabalhos 30 dias','Motivos'];
 function painelPrioridadeLinhaArray(l,posicao){
   return [posicao,l.tag,l.equipamento,l.area,l.letra,l.pontos,l.faixaRotulo,
     l.maiorRPN||'',l.classeCorretiva||'',l.ordensAtrasadas,l.ordensAbertas,l.paradas30,
-    l.motivos.join(' · ')];
+    l.retrabalhos30||0,l.motivos.join(' · ')];
 }
 async function baixarPainelPrioridadeExcel(){
   const {linhas,resumo}=painelPrioridadeDados();
@@ -3235,9 +3552,9 @@ async function baixarPainelPrioridadeExcel(){
   const wb=XLSX.utils.book_new();
   wb.Props={Title:'Painel de Prioridade dos Equipamentos',Subject:'',Author:'',Creator:'',Company:'',Keywords:'',Category:''};
   const ws=XLSX.utils.aoa_to_sheet(aoa);
-  ws['!cols']=[{wch:9},{wch:16},{wch:36},{wch:20},{wch:12},{wch:10},{wch:13},{wch:15},{wch:15},{wch:15},{wch:14},{wch:16},{wch:70}];
-  ws['!merges']=[{s:{r:0,c:0},e:{r:0,c:12}},{s:{r:1,c:0},e:{r:1,c:12}},{s:{r:aoa.length-1,c:0},e:{r:aoa.length-1,c:12}}];
-  ws['!autofilter']={ref:`A4:M${4+linhas.length}`};
+  ws['!cols']=[{wch:9},{wch:16},{wch:36},{wch:20},{wch:12},{wch:10},{wch:13},{wch:15},{wch:15},{wch:15},{wch:14},{wch:16},{wch:17},{wch:70}];
+  ws['!merges']=[{s:{r:0,c:0},e:{r:0,c:13}},{s:{r:1,c:0},e:{r:1,c:13}},{s:{r:aoa.length-1,c:0},e:{r:aoa.length-1,c:13}}];
+  ws['!autofilter']={ref:`A4:N${4+linhas.length}`};
   ws['!freeze']={xSplit:0,ySplit:4,topLeftCell:'A5',activePane:'bottomLeft',state:'frozen'};
   ws['!sheetViews']=[{showGridLines:false}];
   ws['!printTitleRows']='1:4';
@@ -3245,7 +3562,7 @@ async function baixarPainelPrioridadeExcel(){
   ws.sheetProperties={pageSetUpPr:{fitToPage:true}};
   const borda={top:{style:'thin',color:{rgb:'C9D2DE'}},bottom:{style:'thin',color:{rgb:'C9D2DE'}},left:{style:'thin',color:{rgb:'C9D2DE'}},right:{style:'thin',color:{rgb:'C9D2DE'}}};
   const coresFaixa={'alta':{forte:'C0392B',clara:'FCE4E4',texto:'FFFFFF'},'media-alta':{forte:'E67E22',clara:'FDEBD0',texto:'FFFFFF'},'media':{forte:'F1C40F',clara:'FFF6D6',texto:'1F2937'},'baixa':{forte:'27AE60',clara:'E2EFDA',texto:'FFFFFF'}};
-  const colsLetras='ABCDEFGHIJKLM'.split('');
+  const colsLetras='ABCDEFGHIJKLMN'.split('');
   colsLetras.forEach(col=>{
     const c1=ws[col+'1']; if(c1)c1.s={font:{name:'Calibri',sz:15,bold:true,color:{rgb:'FFFFFF'}},fill:{fgColor:{rgb:'1E3A5F'}},alignment:{vertical:'center'}};
     const c2=ws[col+'2']; if(c2)c2.s={font:{name:'Calibri',sz:11,bold:true,color:{rgb:'44546A'}},alignment:{vertical:'center'}};
@@ -3261,7 +3578,7 @@ async function baixarPainelPrioridadeExcel(){
         font:{name:'Calibri',sz:11,bold:ehPontos||ci===1,color:{rgb:ehPontos?cor.texto:'1F2937'}},
         fill:{fgColor:{rgb:ehPontos?cor.forte:cor.clara}},
         border:borda,
-        alignment:{vertical:'center',wrapText:ci===2||ci===3||ci===12,horizontal:(ci===2||ci===3||ci===12)?'left':'center'}
+        alignment:{vertical:'center',wrapText:ci===2||ci===3||ci===13,horizontal:(ci===2||ci===3||ci===13)?'left':'center'}
       };
     });
   });
@@ -3288,7 +3605,7 @@ async function baixarPainelPrioridadePDF(){
     theme:'grid',
     styles:{fontSize:7.5,cellPadding:1.5,valign:'middle'},
     headStyles:{fillColor:[30,58,95],textColor:[255,255,255],fontStyle:'bold',halign:'center'},
-    columnStyles:{0:{halign:'center',fontStyle:'bold'},1:{cellWidth:20,fontStyle:'bold'},2:{cellWidth:42},3:{cellWidth:26},4:{halign:'center'},5:{halign:'center',fontStyle:'bold'},6:{halign:'center'},7:{halign:'center'},8:{halign:'center'},9:{halign:'center'},10:{halign:'center'},11:{halign:'center'},12:{cellWidth:78}},
+    columnStyles:{0:{halign:'center',fontStyle:'bold'},1:{cellWidth:20,fontStyle:'bold'},2:{cellWidth:42},3:{cellWidth:26},4:{halign:'center'},5:{halign:'center',fontStyle:'bold'},6:{halign:'center'},7:{halign:'center'},8:{halign:'center'},9:{halign:'center'},10:{halign:'center'},11:{halign:'center'},12:{halign:'center'},13:{cellWidth:72}},
     didParseCell(dados){
       if(dados.section!=='body')return;
       const cor=coresFaixa[linhas[dados.row.index].faixa];
@@ -3382,6 +3699,14 @@ function fichaTecnicaDados(eq,fontes){
   });
   sobLigados.sort((a,b)=>a.codigo.localeCompare(b.codigo,'pt-BR',{numeric:true}));
   planosLigados.forEach(pl=>delete pl._p);
+  // Retrabalhos desta TAG (descartado fora): mesma falha voltando em
+  // até 30 dias, mais recentes primeiro.
+  const mapaRetrabalhoFicha=retrabalhoMapa(ordens);
+  const retrabalhos=ordensDoEq.map(o=>({ordem:o,info:mapaRetrabalhoFicha.get(o.id)||null}))
+    .filter(l=>l.info&&l.info.situacao!=='descartado')
+    .map(l=>({numero:String(l.ordem.numero||''),falha:l.info.falha,dias:l.info.dias,
+      deNumero:l.info.deNumero||'',situacao:l.info.situacao,
+      data:retrabalhoDataAbertura(l.ordem)?dataBRPlano(retrabalhoDataAbertura(l.ordem)):''}));
   const calc=calcularCriticidadeEq(eq);
   return {
     tag:String(eq.tag||''),nome:String(eq.nome||''),
@@ -3391,7 +3716,7 @@ function fichaTecnicaDados(eq,fontes){
     critOrigem:eq.criticidadeManual?'Manual':(calc?calc.pontos+' pontos na matriz':'Cadastro'),
     fabricanteModelo:String(eq.fabricanteModelo||''),ano:eq.ano?String(eq.ano):'',
     observacoes:String(eq.observacoes||''),
-    componentes,planos:planosLigados,ordens:ultimasOrdens,totalOrdens:ordensDoEq.length,
+    componentes,planos:planosLigados,ordens:ultimasOrdens,totalOrdens:ordensDoEq.length,retrabalhos,
     sobressalentes:sobLigados
   };
 }
@@ -3423,6 +3748,9 @@ function abrirFichaTecnica(id){
     ${fichaSecaoHTML('Últimas ordens'+(d.totalOrdens>d.ordens.length?` (${d.ordens.length} de ${d.totalOrdens})`:''),
       d.ordens.map(o=>`<span><strong>${escapeHtml(o.numero||'—')}</strong>${o.numeroExterno?' · Nº externo: '+escapeHtml(o.numeroExterno):''} &nbsp;•&nbsp; ${escapeHtml(o.descricao||'—')} &nbsp;•&nbsp; ${escapeHtml(o.status||'—')}${o.data?' <small>· '+escapeHtml(o.data)+'</small>':''}</span>`),
       'Nenhuma ordem de manutenção com esta TAG.')}
+    ${fichaSecaoHTML('Retrabalho (mesma falha voltando em até 30 dias)',
+      d.retrabalhos.map(r=>`<span><strong>${escapeHtml(r.numero||'—')}</strong> &nbsp;•&nbsp; ${escapeHtml(r.falha||'—')} <small>· voltou ${r.dias===0?'no mesmo dia':(r.dias===1?'1 dia':r.dias+' dias')} depois da ${escapeHtml(r.deNumero||'ordem anterior')}${r.data?' · '+escapeHtml(r.data):''} · ${r.situacao==='confirmado'?'confirmado':'aguardando confirmação'}</small></span><span class="retrabalho-etiqueta ${r.situacao}">RETRABALHO</span>`),
+      'Nenhum retrabalho detectado neste equipamento.')}
     ${fichaSecaoHTML('Sobressalentes ligados',
       d.sobressalentes.map(s=>`<span><strong>${escapeHtml(s.codigo)}</strong> · ${escapeHtml(s.descricao||'—')} &nbsp;•&nbsp; estoque ${escapeHtml(s.estoque)} ${escapeHtml(s.unidade)} <small>(mín. ${escapeHtml(s.minimo)}${s.local?' · '+escapeHtml(s.local):''} · ${escapeHtml(s.origem)})</small></span>`),
       'Nenhum sobressalente ligado. Ligue no cadastro da peça (Equipamento(s) ligado(s)) ou nas peças necessárias de um plano desta TAG.')}
@@ -3486,6 +3814,9 @@ async function baixarFichaTecnicaPDF(id){
     ['Ordem','Descrição','Status','Data'],
     d.ordens.map(o=>[o.numero+(o.numeroExterno?' (ext. '+o.numeroExterno+')':''),o.descricao,o.status,o.data||'—']),
     'Nenhuma ordem de manutenção com esta TAG.');
+  secao('Retrabalho (mesma falha voltando em até 30 dias)',['Ordem','Falha que voltou','Dias depois','Ordem anterior','Situação'],
+    d.retrabalhos.map(r=>[r.numero,r.falha,String(r.dias),r.deNumero,r.situacao==='confirmado'?'Confirmado':'Aguardando confirmação']),
+    'Nenhum retrabalho detectado neste equipamento.');
   secao('Sobressalentes ligados',['Código','Descrição','Estoque','Mínimo','Local'],
     d.sobressalentes.map(s=>[s.codigo,s.descricao,s.estoque+' '+s.unidade,s.minimo+' '+s.unidade,s.local||'—']),
     'Nenhum sobressalente ligado a este equipamento.');
@@ -3538,6 +3869,9 @@ function imprimirFichaTecnica(id){
     ['Ordem','Descrição','Status','Data'],
     d.ordens.map(o=>[o.numero+(o.numeroExterno?' (ext. '+o.numeroExterno+')':''),o.descricao,o.status,o.data||'—']),
     'Nenhuma ordem de manutenção com esta TAG.')}
+  ${tabela('Retrabalho (mesma falha voltando em até 30 dias)',['Ordem','Falha que voltou','Dias depois','Ordem anterior','Situação'],
+    d.retrabalhos.map(r=>[r.numero,r.falha,String(r.dias),r.deNumero,r.situacao==='confirmado'?'Confirmado':'Aguardando confirmação']),
+    'Nenhum retrabalho detectado neste equipamento.')}
   ${tabela('Sobressalentes ligados',['Código','Descrição','Estoque','Mínimo','Local'],
     d.sobressalentes.map(s=>[s.codigo,s.descricao,s.estoque+' '+s.unidade,s.minimo+' '+s.unidade,s.local||'—']),
     'Nenhum sobressalente ligado a este equipamento.')}
@@ -4916,6 +5250,7 @@ function verOrdemRapido(id){
     ])}
     ${vrSecao('Descrição do serviço',o.descricao?`<p class="vr-texto">${escapeHtml(descricaoSemChecklist(o.descricao)||o.descricao)}</p>`:'')}
     ${vrSecao('Falha / necessidade',o.falha?`<p class="vr-texto">${escapeHtml(o.falha)}</p>`:'')}
+    ${(()=>{const info=retrabalhoDaOrdem(o,lerOrdens());if(!info)return '';return vrSecao('Retrabalho',`<p class="vr-texto">${retrabalhoEtiquetaHTML(info,true)}${info.situacao!=='pendente'?` <button type="button" class="retrabalho-btn" onclick="desfazerRetrabalho('${o.id}')">Desfazer</button>`:''}<br>Mesma falha voltou ${info.dias===0?'no mesmo dia':(info.dias===1?'1 dia':info.dias+' dias')} depois da ordem ${escapeHtml(info.deNumero||'anterior')}${info.dataConclusaoAnterior?' encerrada/concluída em '+escapeHtml(dataBRPlano(info.dataConclusaoAnterior)):''}. Falha anterior: ${escapeHtml(info.falhaAnterior||'—')}.${info.situacao==='pendente'?' Confirme se foi retrabalho mesmo ou descarte (descartado não entra no percentual).':(info.situacao==='confirmado'?' Confirmado por você: entra no percentual.':' Descartado por você: não entra no percentual.')}</p>`);})()}
     ${vrSecao('Checklist',vrLista(checklistOrdem(o).map(i=>`${i.feito?'☑':'☐'} ${i.texto}${checklistMetaTexto(i)?' — '+checklistMetaTexto(i):''}`)))}
     ${vrSecao('Itens do sistema vinculados',itens.length?`<ul class="vr-lista">${itens.map(i=>`<li><strong>${escapeHtml(i.codigo)}</strong> — ${escapeHtml(i.descricao||'')} · ${escapeHtml(rotuloTipoVinculo(i.tipo))} · ${escapeHtml(fmtQtdEstoque(i.quantidade))} ${escapeHtml(i.unidade||'un')}</li>`).join('')}</ul>`:'')}
     ${vrSecao('Materiais / recursos',o.materiais?`<p class="vr-texto">${escapeHtml(o.materiais)}</p>`:'')}
@@ -6673,13 +7008,14 @@ function renderizarOrdens(){
  const elHH=document.getElementById('om-hh-equipes'); if(elHH)elHH.textContent=quebra(abertas,sub=>fmtHHDecimal(sub.reduce((s,o)=>s+hhTotalOrdem(o),0))+' HH');
  const equipFiltroOM=normalizarTextoEq(document.getElementById('om-filtro-equipamento')?.value||''); const tagFiltroOM=normalizarTextoEq(document.getElementById('om-filtro-tag')?.value||'');
  atualizarFiltroAreasEq('om-filtro-area'); const areaFiltroOM=document.getElementById('om-filtro-area')?.value||''; const listaEqOM=lerEquipamentos(); const critFiltroOM=document.getElementById('om-filtro-criticidade')?.value||''; const urgFiltroOM=document.getElementById('om-filtro-urgencia')?.value||''; const ordemFilaOM=document.getElementById('om-ordenar-fila')?.value||'';
- let filtradas=lista.filter(o=>registroNaAreaEq(o,areaFiltroOM,listaEqOM)&&registroNaCriticidadeEq(o,critFiltroOM,listaEqOM)&&(!equipFiltroOM||normalizarTextoEq(o.equipamento).includes(equipFiltroOM))&&(!tagFiltroOM||normalizarTextoEq(o.tag).includes(tagFiltroOM))&&(!status||(status==='concluidas-encerradas'?['Concluída','Encerrada'].includes(o.status):o.status===status))&&(!tipo||o.tipo===tipo)&&(!equipe||progEquipeOrdem(o)===equipe)&&(!vencimento||(vencimento==='vencidas'?ordemVencida(o,hojeISO):!ordemVencida(o,hojeISO)))&&(!urgFiltroOM||urgenciaEfetiva(o)===urgFiltroOM)&&(!busca||[o.numero,o.numeroExterno,o.equipamento,o.tag,o.descricao,o.setor,o.responsavel,planoOrdemTexto(o),progEquipeOrdem(o),urgenciaEfetiva(o)].some(x=>String(x||'').toLowerCase().includes(busca))));
+ let filtradas=lista.filter(o=>registroNaAreaEq(o,areaFiltroOM,listaEqOM)&&registroNaCriticidadeEq(o,critFiltroOM,listaEqOM)&&(!equipFiltroOM||normalizarTextoEq(o.equipamento).includes(equipFiltroOM))&&(!tagFiltroOM||normalizarTextoEq(o.tag).includes(tagFiltroOM))&&(!status||(status==='concluidas-encerradas'?['Concluída','Encerrada'].includes(o.status):o.status===status))&&(!tipo||o.tipo===tipo)&&(!equipe||progEquipeOrdem(o)===equipe)&&(!vencimento||(vencimento==='vencidas'?ordemVencida(o,hojeISO):!ordemVencida(o,hojeISO)))&&(!urgFiltroOM||urgenciaEfetiva(o)===urgFiltroOM)&&(!busca||[o.numero,o.numeroExterno,o.equipamento,o.tag,o.descricao,o.setor,o.responsavel,planoOrdemTexto(o),progEquipeOrdem(o),urgenciaEfetiva(o),o.retrabalhoConfirmacao].some(x=>String(x||'').toLowerCase().includes(busca))));
  if(vencimento==='vencidas')filtradas=filtradas.slice().sort((a,b)=>String(a.dataPrevista).localeCompare(String(b.dataPrevista)));
  // Fila priorizada: corretivas abertas na frente, por urgência x criticidade.
  if(ordemFilaOM==='fila')filtradas=ordenarFilaPrioridade(filtradas.filter(o=>o.tipo==='Corretiva'&&!['Concluída','Encerrada','Cancelada'].includes(o.status)),o=>o.tag,listaEqOM).concat(filtradas.filter(o=>!(o.tipo==='Corretiva'&&!['Concluída','Encerrada','Cancelada'].includes(o.status))));
  atualizarAlertaVencidas();
  const tbody=document.getElementById('om-tabela'); if(!filtradas.length){tbody.innerHTML=`<tr><td colspan="8" class="om-empty">Nenhuma ordem em ${escapeHtml(periodoRotulo())} para os filtros selecionados. Troque o mês no seletor do topo para ver outros meses.</td></tr>`;return;}
- renderizarLinhasEmLotes(tbody, filtradas, o=>{const eq=progEquipeOrdem(o);const q=qtdTecnicosOrdem(o);const venc=ordemVencida(o,hojeISO);const histRem=historicoRemarcacoesOrdem(o).length;return `<tr><td><strong>${escapeHtml(o.numero)}</strong>${o.numeroExterno?`<br><small class="text-muted">Nº externo: ${escapeHtml(o.numeroExterno)}</small>`:''}<br><small class="text-muted">${escapeHtml(o.dataAbertura||'')}</small></td><td>${escapeHtml(o.equipamento||'—')}<br><small class="text-muted">${escapeHtml(o.setor||'')}</small></td><td><span class="eq-tag">${escapeHtml(o.tag||'—')}</span>${(()=>{const eqO=eqMapaPorTag(listaEqOM).get(normalizarTextoEq(o.tag));return eqO?' '+etiquetaCriticidadeHTML(eqO,true):'';})()}</td><td><span class="pl-equipe ${classeEquipe(eq)}">${escapeHtml(eq)}</span>${o.responsavel&&normalizarTextoEq(o.responsavel)!==normalizarTextoEq(eq)?`<br><small class="text-muted">${escapeHtml(o.responsavel)}</small>`:''}</td><td>${escapeHtml(o.tipo)}${planoOrdemTexto(o)?`<br><small class="text-muted">Plano: <strong>${escapeHtml(planoOrdemTexto(o))}</strong></small>`:''}<br><span class="om-prioridade ${escapeHtml(o.prioridade)}">${escapeHtml(o.prioridade)}</span>${o.tipo==='Corretiva'?`<br>${etiquetaPrioridadeHTML(o,eqDaTag(o.tag,listaEqOM))}`:''}</td><td>${escapeHtml(o.dataPrevista?dataBRPlano(o.dataPrevista):'—')}${venc?`<br><span class="om-atraso">${diasAtrasoOrdem(o,hojeISO)} dia${diasAtrasoOrdem(o,hojeISO)===1?'':'s'} de atraso</span>`:''}${histRem?`<br><small class="text-muted">remarcada ${histRem}×</small>`:''}</td><td><span class="om-status" data-status="${escapeHtml(o.status)}">${escapeHtml(o.status)}</span>${anexosOrdem(o).length?`<br><span class="om-anexos-lista-cont" title="Anexos da ordem (fotos/desenhos)">📎 ${anexosOrdem(o).length} anexo${anexosOrdem(o).length>1?'s':''}</span>`:''}${(()=>{const ck=checklistProgresso(o);return ck.total?`<br><span class="om-check-progresso-lista" title="Checklist: ${ck.feitas} de ${ck.total} tarefas feitas">☑ ${ck.feitas}/${ck.total}</span><span class="om-check-mini"><span style="width:${ck.pct}%"></span></span>`:'';})()}</td><td><strong>${fmtHHDecimal(hhTotalOrdem(o))} HH</strong><br><small class="text-muted">${fmtHHDecimal(o.hhPrevista)}h x ${q} téc.</small></td><td><button class="om-icon-btn" title="Visualização rápida" onclick="verOrdemRapido('${o.id}')"><i class="fas fa-eye"></i></button>${venc?`<button class="om-icon-btn" title="Remarcar ordem vencida" onclick="abrirRemarcarVencidas('${o.id}')"><i class="fas fa-calendar-days"></i></button>`:''}<button class="om-icon-btn" title="Editar" onclick="novaOrdemManutencao('${o.id}')"><i class="fas fa-edit"></i></button><button class="om-icon-btn" title="Visualizar folha da ordem" onclick="visualizarOrdem('${o.id}')"><i class="fas fa-file-alt"></i></button><button class="om-icon-btn" title="Baixar ordem (PDF)" onclick="baixarOrdem('${o.id}')"><i class="fas fa-download"></i></button><button class="om-icon-btn" title="Excluir" onclick="excluirOrdem('${o.id}')"><i class="fas fa-trash"></i></button></td></tr>`;});
+ const mapaRetrabalhoOM=retrabalhoMapa(lerOrdens());
+ renderizarLinhasEmLotes(tbody, filtradas, o=>{const eq=progEquipeOrdem(o);const q=qtdTecnicosOrdem(o);const venc=ordemVencida(o,hojeISO);const histRem=historicoRemarcacoesOrdem(o).length;return `<tr><td><strong>${escapeHtml(o.numero)}</strong>${o.numeroExterno?`<br><small class="text-muted">Nº externo: ${escapeHtml(o.numeroExterno)}</small>`:''}<br><small class="text-muted">${escapeHtml(o.dataAbertura||'')}</small></td><td>${escapeHtml(o.equipamento||'—')}<br><small class="text-muted">${escapeHtml(o.setor||'')}</small></td><td><span class="eq-tag">${escapeHtml(o.tag||'—')}</span>${(()=>{const eqO=eqMapaPorTag(listaEqOM).get(normalizarTextoEq(o.tag));return eqO?' '+etiquetaCriticidadeHTML(eqO,true):'';})()}</td><td><span class="pl-equipe ${classeEquipe(eq)}">${escapeHtml(eq)}</span>${o.responsavel&&normalizarTextoEq(o.responsavel)!==normalizarTextoEq(eq)?`<br><small class="text-muted">${escapeHtml(o.responsavel)}</small>`:''}</td><td>${escapeHtml(o.tipo)}${planoOrdemTexto(o)?`<br><small class="text-muted">Plano: <strong>${escapeHtml(planoOrdemTexto(o))}</strong></small>`:''}<br><span class="om-prioridade ${escapeHtml(o.prioridade)}">${escapeHtml(o.prioridade)}</span>${o.tipo==='Corretiva'?`<br>${etiquetaPrioridadeHTML(o,eqDaTag(o.tag,listaEqOM))}`:''}${mapaRetrabalhoOM.has(o.id)?`<br>${retrabalhoEtiquetaHTML(mapaRetrabalhoOM.get(o.id),true)}`:''}</td><td>${escapeHtml(o.dataPrevista?dataBRPlano(o.dataPrevista):'—')}${venc?`<br><span class="om-atraso">${diasAtrasoOrdem(o,hojeISO)} dia${diasAtrasoOrdem(o,hojeISO)===1?'':'s'} de atraso</span>`:''}${histRem?`<br><small class="text-muted">remarcada ${histRem}×</small>`:''}</td><td><span class="om-status" data-status="${escapeHtml(o.status)}">${escapeHtml(o.status)}</span>${anexosOrdem(o).length?`<br><span class="om-anexos-lista-cont" title="Anexos da ordem (fotos/desenhos)">📎 ${anexosOrdem(o).length} anexo${anexosOrdem(o).length>1?'s':''}</span>`:''}${(()=>{const ck=checklistProgresso(o);return ck.total?`<br><span class="om-check-progresso-lista" title="Checklist: ${ck.feitas} de ${ck.total} tarefas feitas">☑ ${ck.feitas}/${ck.total}</span><span class="om-check-mini"><span style="width:${ck.pct}%"></span></span>`:'';})()}</td><td><strong>${fmtHHDecimal(hhTotalOrdem(o))} HH</strong><br><small class="text-muted">${fmtHHDecimal(o.hhPrevista)}h x ${q} téc.</small></td><td><button class="om-icon-btn" title="Visualização rápida" onclick="verOrdemRapido('${o.id}')"><i class="fas fa-eye"></i></button>${venc?`<button class="om-icon-btn" title="Remarcar ordem vencida" onclick="abrirRemarcarVencidas('${o.id}')"><i class="fas fa-calendar-days"></i></button>`:''}<button class="om-icon-btn" title="Editar" onclick="novaOrdemManutencao('${o.id}')"><i class="fas fa-edit"></i></button><button class="om-icon-btn" title="Visualizar folha da ordem" onclick="visualizarOrdem('${o.id}')"><i class="fas fa-file-alt"></i></button><button class="om-icon-btn" title="Baixar ordem (PDF)" onclick="baixarOrdem('${o.id}')"><i class="fas fa-download"></i></button><button class="om-icon-btn" title="Excluir" onclick="excluirOrdem('${o.id}')"><i class="fas fa-trash"></i></button></td></tr>`;});
 }
 function excluirOrdem(id){if(!confirm('Excluir esta ordem de manutenção?'))return;const nova=lerOrdens().filter(o=>o.id!==id);if(salvarOrdens(nova))renderizarOrdens();}
 function folhaOrdemHTML(o){
@@ -6963,7 +7299,7 @@ async function baixarOrdem(id){
  await salvarPdfApp(doc,`ordem-${String(o.numero||'om').toLowerCase()}.pdf`);
  if(errosAnexos.length)alert(`A ordem foi baixada, mas ${errosAnexos.length} anexo(s) de imagem não puderam ser embutidos no PDF: ${errosAnexos.join(', ')}. Eles continuam salvos na ordem — abra pelo app.`);
 }
-async function exportarOrdensCSV(){const lista=ordensNoPeriodo(lerOrdens());if(!lista.length){alert(`Não existem ordens em ${periodoRotulo()} para exportar.`);return;}const cols=['numero','numeroExterno','dataAbertura','equipamento','tag','setor','tipo','plano','prioridade','urgencia','solicitante','responsavel','responsavelChapa','equipe','status','dataPrevista','hhPrevista','qtdTecnicos','hhTotal','hhRealizada','checklistProgresso','checklist','tecnicoNome','tecnicoChapa','tecnicosApontamento','descricao','falha','materiais','execucao'];const csv='\uFEFF'+[cols.join(';'),...lista.map(o=>{const ck=checklistProgresso(o);const linha={...o,urgencia:urgenciaEfetiva(o),plano:planoOrdemTexto(o),responsavelChapa:responsavelChapaOrdem(o),assinaturaExecutante:assinaturaOrdemTexto(o),equipe:progEquipeOrdem(o),qtdTecnicos:qtdTecnicosOrdem(o),hhTotal:hhTotalOrdem(o),tecnicosApontamento:textoTecnicosApontamento(o),checklistProgresso:ck.total?`${ck.feitas} de ${ck.total}`:'',checklist:checklistOrdem(o).map(i=>(i.feito?'☑ ':'☐ ')+i.texto).join(' | ')};return cols.map(k=>'"'+String(linha[k]??'').replace(/"/g,'""')+'"').join(';');})].join('\r\n');await salvarArquivoApp(new Blob([csvEmMaiusculas(csv)],{type:'text/csv;charset=utf-8;'}),'Ordens_Manutencao_PCM.csv');}
+async function exportarOrdensCSV(){const lista=ordensNoPeriodo(lerOrdens());if(!lista.length){alert(`Não existem ordens em ${periodoRotulo()} para exportar.`);return;}const cols=['numero','numeroExterno','dataAbertura','equipamento','tag','setor','tipo','plano','prioridade','urgencia','solicitante','responsavel','responsavelChapa','equipe','status','dataPrevista','hhPrevista','qtdTecnicos','hhTotal','hhRealizada','checklistProgresso','checklist','tecnicoNome','tecnicoChapa','tecnicosApontamento','descricao','falha','materiais','execucao','retrabalho','retrabalhoDias','retrabalhoOrdemAnterior','retrabalhoSituacao'];const mapaRetrCSV=retrabalhoMapa(lerOrdens());const csv='\uFEFF'+[cols.join(';'),...lista.map(o=>{const ck=checklistProgresso(o);const infoRetr=mapaRetrCSV.get(o.id);const linha={...o,retrabalho:infoRetr?'SIM':'NÃO',retrabalhoDias:infoRetr?infoRetr.dias:'',retrabalhoOrdemAnterior:infoRetr?infoRetr.deNumero:'',retrabalhoSituacao:infoRetr?(infoRetr.situacao==='confirmado'?'Confirmado':(infoRetr.situacao==='descartado'?'Descartado':'Aguardando confirmação')):'',urgencia:urgenciaEfetiva(o),plano:planoOrdemTexto(o),responsavelChapa:responsavelChapaOrdem(o),assinaturaExecutante:assinaturaOrdemTexto(o),equipe:progEquipeOrdem(o),qtdTecnicos:qtdTecnicosOrdem(o),hhTotal:hhTotalOrdem(o),tecnicosApontamento:textoTecnicosApontamento(o),checklistProgresso:ck.total?`${ck.feitas} de ${ck.total}`:'',checklist:checklistOrdem(o).map(i=>(i.feito?'☑ ':'☐ ')+i.texto).join(' | ')};return cols.map(k=>'"'+String(linha[k]??'').replace(/"/g,'""')+'"').join(';');})].join('\r\n');await salvarArquivoApp(new Blob([csvEmMaiusculas(csv)],{type:'text/csv;charset=utf-8;'}),'Ordens_Manutencao_PCM.csv');}
 
 
 // ==================== PROGRAMAÇÃO SEMANAL ====================
@@ -9273,7 +9609,7 @@ async function fazerBackupCompleto(opcoes){
   const onde=salvo.via==='pasta'
     ?`Salvo na pasta "${salvo.pasta}" como ${salvo.nome}.`
     :`Baixado como ${salvo.nome} (pasta de downloads deste aparelho).`;
-  alert(`Backup gerado. ${onde}\n\nCom ${dados.equipamentos.length} equipamentos, ${dados.planos.length} planos, ${dados.ordens.length} ordens (com ${dados.ordens.reduce((t,o)=>t+anexosOrdem(o).length,0)} anexos de foto/desenho), ${dados.sobressalentes.length} itens do sistema (${dados.sobressalentes.filter(ehSobressalente).length} sobressalentes, com narrativa), ${dados.ordens.reduce((t,o)=>t+itensVinculadosOrdem(o).length,0)} itens vinculados nas ordens, ${dados.tecnicos.length} técnicos (${dados.tecnicos.filter(tecnicoAtivo).length} ativos), a HH disponível da programação semanal, o histórico da programação do dia (${Object.keys(dados.programacaoDiaHistorico.dias).length} dia(s) salvo(s)), ${dados.anotacoes.length} anotações, ${dados.historico.length} registros de histórico, ${dados.analises.length} análises PCM, ${dados.fmea.length} modo(s) de falha do FMEA${dados.mapa52?' e as colunas do Mapa 52 Semanas':''}.`);
+  alert(`Backup gerado. ${onde}\n\nCom ${dados.equipamentos.length} equipamentos, ${dados.planos.length} planos, ${dados.ordens.length} ordens (com ${dados.ordens.reduce((t,o)=>t+anexosOrdem(o).length,0)} anexos de foto/desenho), ${dados.sobressalentes.length} itens do sistema (${dados.sobressalentes.filter(ehSobressalente).length} sobressalentes, com narrativa), ${dados.ordens.reduce((t,o)=>t+itensVinculadosOrdem(o).length,0)} itens vinculados nas ordens, ${dados.tecnicos.length} técnicos (${dados.tecnicos.filter(tecnicoAtivo).length} ativos), a HH disponível da programação semanal, o histórico da programação do dia (${Object.keys(dados.programacaoDiaHistorico.dias).length} dia(s) salvo(s)), ${dados.anotacoes.length} anotações, ${dados.historico.length} registros de histórico, ${dados.analises.length} análises PCM, ${dados.fmea.length} modo(s) de falha do FMEA, ${dados.ordens.filter(o=>o.retrabalhoConfirmacao).length} decisão(ões) de retrabalho (confirmado/descartado)${dados.mapa52?' e as colunas do Mapa 52 Semanas':''}.`);
   return dados;
 }
 
@@ -9352,7 +9688,18 @@ function restaurarBackupCompleto(event){
     let modo='juntar';
     if(!juntar){ if(confirm('Substituir TODOS os dados atuais pelos do backup?')) modo='substituir'; else return; }
     const mesclar=(atuais,novos)=>{const ids=new Set(atuais.map(x=>x.id));return [...atuais,...novos.filter(x=>!ids.has(x.id))];};
-    const ordens=modo==='substituir'?dados.ordens:mesclar(lerOrdens(),dados.ordens);
+    let ordens=modo==='substituir'?dados.ordens:mesclar(lerOrdens(),dados.ordens);
+    if(modo!=='substituir'){
+      // Juntar não sobrescreve a ordem, mas completa a decisão de
+      // retrabalho (confirmado/descartado) se ela só existe no backup.
+      const porIdBackup=new Map((dados.ordens||[]).map(o=>[o.id,o]));
+      ordens=ordens.map(o=>{
+        const b=porIdBackup.get(o.id);
+        return b&&!o.retrabalhoConfirmacao&&b.retrabalhoConfirmacao
+          ?{...o,retrabalhoConfirmacao:b.retrabalhoConfirmacao,retrabalhoInfo:b.retrabalhoInfo}
+          :o;
+      });
+    }
     const equipBackup=Array.isArray(dados.equipamentos)?dados.equipamentos:[];
     let equip;
     if(modo==='substituir'){ equip=equipBackup; }
@@ -10690,6 +11037,10 @@ function planilhaCompletaAbas(){
   const anotacoes=lerListaLocalStorage(`pcm_anotacoes_${usuarioAtual}`);
   const analises=lerAnalises();
   const fmeaTodos=fmeaDados(null).linhas;
+  const mapaRetrabalhoPC=retrabalhoMapa(ordens);
+  const retrabalhoPC=o=>{const info=mapaRetrabalhoPC.get(o.id);return info
+    ?['SIM',info.dias,info.deNumero||'',info.situacao==='confirmado'?'Confirmado':(info.situacao==='descartado'?'Descartado (fora do %)':'Aguardando confirmação')]
+    :['NÃO','','',''];};
   const indicadores=lerListaLocalStorage(`historicoMetricas_${usuarioAtual}`);
   let mapa52=null;
   try{ const m=JSON.parse(localStorage.getItem('pcmProMapa52')||'null'); mapa52=m?dadosEmMaiusculas(m):null; }catch(e){}
@@ -10782,7 +11133,7 @@ function planilhaCompletaAbas(){
     ['Esta planilha traz TUDO que está salvo no app neste aparelho, uma aba por parte, sem filtro de período:'],
     ['Equipamentos: '+equipamentos.length+' · Sobressalentes/Itens: '+itens.length+' ('+itens.filter(ehSobressalente).length+' sobressalentes, '+(itens.length-itens.filter(ehSobressalente).length)+' só catálogo) · Movimentações de estoque: '+movs.length],
     ['Planos: '+planos.length+' · Ordens (todas, inclusive concluídas/encerradas/canceladas): '+ordens.length+' · Apontamentos de técnicos: '+apontamentos.length+' · Técnicos: '+tecnicos.length],
-    ['Programação do Dia: '+linhasPd.length+' linha(s) em '+diasSalvos.length+' dia(s) salvo(s) (+ dia aberto, se houver) · Anotações: '+anotacoes.length+' · Análises PCM: '+analises.length+' · FMEA (modos de falha): '+fmeaTodos.length+' · Indicadores salvos: '+indicadores.length],
+    ['Programação do Dia: '+linhasPd.length+' linha(s) em '+diasSalvos.length+' dia(s) salvo(s) (+ dia aberto, se houver) · Anotações: '+anotacoes.length+' · Análises PCM: '+analises.length+' · FMEA (modos de falha): '+fmeaTodos.length+' · Retrabalhos detectados: '+[...mapaRetrabalhoPC.values()].filter(i=>i.situacao!=='descartado').length+' · Indicadores salvos: '+indicadores.length],
     [''],
     ['Para que serve: enxergar, conferir, filtrar e guardar os dados fora do app — por exemplo, numa empresa sem software nenhum, depois de muito tempo usando o PCM Pro.'],
     ['Ela NÃO substitui o backup completo (JSON), que continua sendo o arquivo para restaurar tudo no app, e não leva senha/login nem o conteúdo dos anexos das ordens (na aba Ordens vai só a lista de anexos).'],
@@ -10800,8 +11151,8 @@ function planilhaCompletaAbas(){
       ...movs.map(m=>[pcData(m.data),m.codigo||'',m.tipo||'',impNumExport(m.quantidade),impNumExport(efeitoMovEstoque(m)),m.motivo||'',m.om||'',pcDataHora(m.criadaEm)])]},
     {nome:'Planos',linhas:[['Código do plano','Equipamento','TAG','Equipe','Descrição','FT (dias)','HH prevista (h)','HH prevista (tempo)','Data da última manutenção','Próxima manutenção','Situação','Tarefas / Checklist','Peças necessárias','Criado em','Atualizado em'],
       ...planos.map(p=>{const st=planoStatus(p);return [p.codigo||'',p.equipamento||'',p.tag||'',p.equipe||'',p.descricao||'',impNumExport(p.ft),impNumExport(p.hhPrevista),pcTempoHoras(p.hhPrevista),pcData(p.ultimaData),st.proxima?dataBRPlano(st.proxima):'',st.rotulo,String(p.tarefas||''),String(p.pecasNecessarias||''),pcDataHora(p.criadaEm),pcDataHora(p.atualizadaEm)];})]},
-    {nome:'Ordens',linhas:[['Número interno (PCM Pro)','Número externo','Data de abertura','Equipamento','TAG','Setor','Tipo','Plano','Prioridade','Urgência','Prioridade calculada','Solicitante','Responsável/Equipe','Chapa do responsável','Status','Data prevista','HH prevista (h)','HH prevista (tempo)','Qtd. técnicos','HH total prevista (h)','HH total prevista (tempo)','HH realizada (h)','HH realizada (tempo)','Técnicos apontados (chapa - nome: horas)','Descrição do serviço','Falha/Necessidade','Materiais/Recursos','Checklist','Itens vinculados','Anexos (lista)','Início','Término','Serviço executado','Observação da atividade','Execução confirmada','Criada em','Atualizada em'],
-      ...ordens.map(o=>[o.numero||'',o.numeroExterno||'',pcData(o.dataAbertura),o.equipamento||'',o.tag||'',o.setor||'',o.tipo||'',planoOrdemTexto(o),o.prioridade||'',urgenciaEfetiva(o),(()=>{const pr=prioridadeCalculada(o,eqDaTag(o.tag));return pr.classe+' ('+pr.pontos+' pts · '+pr.letra+')';})(),o.solicitante||'',o.responsavel||progEquipeOrdem(o),responsavelChapaOrdem(o),o.status||'',pcData(o.dataPrevista),impNumExport(o.hhPrevista),pcTempoHoras(o.hhPrevista),qtdTecnicosOrdem(o),impNumExport(hhTotalOrdem(o)),pcTempoHoras(hhTotalOrdem(o)),impNumExport(o.hhRealizada),pcTempoHoras(o.hhRealizada),textoTecnicosApontamento(o),descricaoSemChecklist(o.descricao||''),o.falha||'',o.materiais||'',checklistOrdem(o).map(i=>(i.feito?'☑ ':'☐ ')+i.texto+(checklistMetaTexto(i)?' ('+checklistMetaTexto(i)+')':'')).join('\n'),itensVinculadosOrdem(o).map(i=>`${i.codigo} x ${fmtQtdEstoque(i.quantidade)} ${i.unidade} — ${i.descricao} (${rotuloTipoVinculo(i.tipo)})`).join('\n'),anexosOrdem(o).map(a=>[a.tipo,a.nome,a.legenda,fmtTamanhoArquivo(a.tamanho)].filter(Boolean).join(' · ')).join('\n'),pcDataHora(o.dataHoraInicio),pcDataHora(o.dataHoraFim),o.execucao||'',o.observacaoAtividade||'',pcSimNao(!!o.assinaturaConfirmada),pcDataHora(o.criadaEm),pcDataHora(o.atualizadaEm)])]},
+    {nome:'Ordens',linhas:[['Número interno (PCM Pro)','Número externo','Data de abertura','Equipamento','TAG','Setor','Tipo','Plano','Prioridade','Urgência','Prioridade calculada','Solicitante','Responsável/Equipe','Chapa do responsável','Status','Data prevista','HH prevista (h)','HH prevista (tempo)','Qtd. técnicos','HH total prevista (h)','HH total prevista (tempo)','HH realizada (h)','HH realizada (tempo)','Técnicos apontados (chapa - nome: horas)','Descrição do serviço','Falha/Necessidade','Materiais/Recursos','Checklist','Itens vinculados','Anexos (lista)','Início','Término','Serviço executado','Observação da atividade','Execução confirmada','Criada em','Atualizada em','Retrabalho','Retrabalho (dias depois)','Ordem anterior do retrabalho','Situação do retrabalho'],
+      ...ordens.map(o=>[o.numero||'',o.numeroExterno||'',pcData(o.dataAbertura),o.equipamento||'',o.tag||'',o.setor||'',o.tipo||'',planoOrdemTexto(o),o.prioridade||'',urgenciaEfetiva(o),(()=>{const pr=prioridadeCalculada(o,eqDaTag(o.tag));return pr.classe+' ('+pr.pontos+' pts · '+pr.letra+')';})(),o.solicitante||'',o.responsavel||progEquipeOrdem(o),responsavelChapaOrdem(o),o.status||'',pcData(o.dataPrevista),impNumExport(o.hhPrevista),pcTempoHoras(o.hhPrevista),qtdTecnicosOrdem(o),impNumExport(hhTotalOrdem(o)),pcTempoHoras(hhTotalOrdem(o)),impNumExport(o.hhRealizada),pcTempoHoras(o.hhRealizada),textoTecnicosApontamento(o),descricaoSemChecklist(o.descricao||''),o.falha||'',o.materiais||'',checklistOrdem(o).map(i=>(i.feito?'☑ ':'☐ ')+i.texto+(checklistMetaTexto(i)?' ('+checklistMetaTexto(i)+')':'')).join('\n'),itensVinculadosOrdem(o).map(i=>`${i.codigo} x ${fmtQtdEstoque(i.quantidade)} ${i.unidade} — ${i.descricao} (${rotuloTipoVinculo(i.tipo)})`).join('\n'),anexosOrdem(o).map(a=>[a.tipo,a.nome,a.legenda,fmtTamanhoArquivo(a.tamanho)].filter(Boolean).join(' · ')).join('\n'),pcDataHora(o.dataHoraInicio),pcDataHora(o.dataHoraFim),o.execucao||'',o.observacaoAtividade||'',pcSimNao(!!o.assinaturaConfirmada),pcDataHora(o.criadaEm),pcDataHora(o.atualizadaEm),...retrabalhoPC(o)])]},
     {nome:'Apontamentos Técnicos',linhas:[['Ordem (interno)','Número externo','Data de abertura','Equipamento','TAG','Status da ordem','Nº do técnico na atividade','Técnico','Chapa','Horas dele (h)','Horas dele (tempo)','Início','Término','HH realizada da ordem (h)','HH realizada da ordem (tempo)'],...apontamentos]},
     {nome:'Técnicos',linhas:[['Nome','Chapa','Equipe','Função','Turno','Telefone','Situação','Criado em','Atualizado em'],
       ...tecnicos.map(t=>[t.nome||'',t.chapa||'',equipeValidaPlano(t.equipe),t.funcao||'',t.turno||'',t.telefone||'',tecnicoAtivo(t)?'Ativo':'Inativo',pcDataHora(t.criadaEm),pcDataHora(t.atualizadaEm)])]},
