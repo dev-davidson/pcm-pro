@@ -578,12 +578,14 @@ carregarAnotacoes();
 iniciarRelogio();
 iniciarHeaderRelogio();
 if(typeof atualizarBackupUI==='function')atualizarBackupUI();
+if(typeof verificarPopupBackup==='function')verificarPopupBackup();
 if(typeof agendarAjusteTopbar==='function')agendarAjusteTopbar();
 }
 
 function sair() {
 if (!confirm('Deseja encerrar sua sessão? Seus históricos e anotações serão preservados neste navegador.')) return;
 usuarioAtual = '';
+if(typeof fecharPopupBackup==='function')fecharPopupBackup();
 localStorage.removeItem('pcm_usuario_atual');
 document.getElementById('tela-login').style.display = 'flex';
 document.getElementById('dashboard-principal').style.display = 'none';
@@ -9603,7 +9605,7 @@ async function fazerBackupCompleto(opcoes){
   const blob=new Blob([JSON.stringify(dados,null,2)],{type:'application/json;charset=utf-8;'});
   const salvo=await salvarArquivoBackup(blob,nomeArquivoBackup());
   dados.arquivoBackup=salvo;
-  const m=lerBackupMeta();m.ultimoBackup=new Date().toISOString();m.ultimoBackupArquivo=salvo.nome;m.ultimoBackupPasta=salvo.pasta||'';delete m.adiarAte;delete m.adiarAteData;delete backupBannerDispensadoSessao[usuarioAtual];delete m.dadosAlteradosEm;delete m.dadosAlteradosOrigem;salvarBackupMeta(m);
+  const m=lerBackupMeta();m.ultimoBackup=new Date().toISOString();m.ultimoBackupArquivo=salvo.nome;m.ultimoBackupPasta=salvo.pasta||'';m.ultimoBackupOrigem=(opcoes&&opcoes.origem)||'manual';delete m.adiarAte;delete m.adiarAteData;delete m.lembretePopupAdiadoAte;delete m.lembretePopupDispensadoData;delete backupBannerDispensadoSessao[usuarioAtual];delete m.dadosAlteradosEm;delete m.dadosAlteradosOrigem;salvarBackupMeta(m);
   atualizarBackupUI();
   if(opcoes&&opcoes.silencioso)return dados;
   const onde=salvo.via==='pasta'
@@ -9621,7 +9623,7 @@ async function fazerBackupCompleto(opcoes){
 // sobem pelo Excel), mantém login/sessão e volta o período ao mês atual.
 async function abrirZerarApp(){
   if(!usuarioAtual){alert('Entre no sistema para zerar o app.');return;}
-  const backup=await fazerBackupCompleto({silencioso:true});
+  const backup=await fazerBackupCompleto({silencioso:true,origem:'automatico-zerar'});
   if(!backup)return;
   const corpo=`
     <div class="zerar-aviso">
@@ -9866,6 +9868,133 @@ function adiarBackup(){
   salvarBackupMeta(m);
   atualizarBackupUI();
 }
+// ===== Popup diário de backup (pedido de Davidson, 26/12/2026) =====
+// Todo dia no horário configurado (padrão 16:50, horário do aparelho),
+// se o app estiver aberto e ainda não tiver sido feito backup HOJE
+// (manual ou automático — importar/zerar também registram), aparece o
+// popup "Hora do backup". Abrir o app depois do horário, sem backup
+// hoje, também mostra uma vez. "Lembrar depois" volta em 30 minutos;
+// "Hoje não" (ou fechar no X/Esc/clicando fora) dispensa só hoje.
+// Não trava o uso: é uma janela suspensa dispensável, e a configuração
+// (ligar/desligar e horário) fica no card Backup completo.
+function backupPopupHorarioValido(v){
+  return /^([01]\d|2[0-3]):[0-5]\d$/.test(String(v||''));
+}
+function backupPopupConfig(meta){
+  const m=meta||{};
+  return {
+    ativo:m.lembretePopupAtivo!==false,
+    horario:backupPopupHorarioValido(m.lembretePopupHorario)?m.lembretePopupHorario:'16:50'
+  };
+}
+function backupFeitoHoje(meta,agora){
+  if(!meta||!meta.ultimoBackup)return false;
+  const ultimo=new Date(meta.ultimoBackup);
+  if(Number.isNaN(ultimo.getTime()))return false;
+  return dataLocalISO(ultimo)===dataLocalISO(new Date(agora||Date.now()));
+}
+function backupPopupDeveMostrar(meta,agora){
+  const instante=agora||Date.now();
+  const cfg=backupPopupConfig(meta);
+  if(!cfg.ativo)return false;
+  if(backupFeitoHoje(meta,instante))return false;
+  const hoje=dataLocalISO(new Date(instante));
+  if(meta&&meta.lembretePopupDispensadoData===hoje)return false;
+  if(meta&&meta.lembretePopupAdiadoAte){
+    const t=new Date(meta.lembretePopupAdiadoAte).getTime();
+    if(Number.isFinite(t)&&t>instante)return false;
+  }
+  const [h,min]=cfg.horario.split(':').map(Number);
+  const limite=new Date(instante);limite.setHours(h,min,0,0);
+  return instante>=limite.getTime();
+}
+let backupPopupElementoAnterior=null;
+function fecharPopupBackup(){
+  const modal=document.getElementById('backup-popup-modal');
+  if(modal)modal.remove();
+  if(backupPopupElementoAnterior&&document.contains(backupPopupElementoAnterior)){
+    backupPopupElementoAnterior.focus({preventScroll:true});
+  }
+  backupPopupElementoAnterior=null;
+}
+function dispensarPopupBackupHoje(){
+  if(!usuarioAtual){fecharPopupBackup();return;}
+  const m=lerBackupMeta();
+  m.lembretePopupDispensadoData=dataLocalISO();
+  delete m.lembretePopupAdiadoAte;
+  salvarBackupMeta(m);
+  fecharPopupBackup();
+}
+function adiarPopupBackup(){
+  if(!usuarioAtual){fecharPopupBackup();return;}
+  const m=lerBackupMeta();
+  m.lembretePopupAdiadoAte=new Date(Date.now()+30*60000).toISOString();
+  delete m.lembretePopupDispensadoData;
+  salvarBackupMeta(m);
+  fecharPopupBackup();
+}
+async function fazerBackupDoPopup(){
+  fecharPopupBackup();
+  await fazerBackupCompleto();
+}
+function mostrarPopupBackup(){
+  if(!usuarioAtual||document.getElementById('backup-popup-modal'))return false;
+  const m=lerBackupMeta();
+  const cfg=backupPopupConfig(m);
+  const ultimo=m.ultimoBackup?new Date(m.ultimoBackup).toLocaleString('pt-BR'):'nunca';
+  backupPopupElementoAnterior=document.activeElement;
+  const modal=document.createElement('div');
+  modal.id='backup-popup-modal';
+  modal.className='item-detalhe-modal backup-popup-modal';
+  modal.setAttribute('role','dialog');
+  modal.setAttribute('aria-modal','true');
+  modal.setAttribute('aria-labelledby','backup-popup-titulo');
+  modal.innerHTML=`<section class="item-detalhe-janela backup-popup-janela">
+    <div class="item-detalhe-topo"><h3 id="backup-popup-titulo">💾 Hora do backup</h3>
+    <button type="button" class="item-detalhe-fechar" aria-label="Fechar e não lembrar hoje" title="Hoje não" onclick="dispensarPopupBackupHoje()"><i class="fas fa-times"></i></button></div>
+    <div class="item-detalhe-corpo backup-popup-corpo">
+      <p>Ainda não foi feito backup hoje. Último backup: <strong>${ultimo}</strong>.</p>
+      <p class="backup-popup-nota">O backup completo (JSON) guarda tudo do app e restaura em outro computador. Lembrete das ${cfg.horario} — dá para mudar ou desligar em Configurações e Importação, no card Backup completo.</p>
+      <div class="backup-popup-acoes">
+        <button type="button" class="btn btn-success" onclick="fazerBackupDoPopup()">Fazer backup agora</button>
+        <button type="button" class="btn btn-outline-light" onclick="adiarPopupBackup()">Lembrar depois (30 min)</button>
+        <button type="button" class="btn btn-outline-secondary" onclick="dispensarPopupBackupHoje()">Hoje não</button>
+      </div>
+    </div></section>`;
+  modal.addEventListener('click',event=>{if(event.target===modal)dispensarPopupBackupHoje();});
+  modal.addEventListener('keydown',event=>{if(event.key==='Escape')dispensarPopupBackupHoje();});
+  document.body.appendChild(modal);
+  modal.querySelector('.btn-success')?.focus({preventScroll:true});
+  return true;
+}
+function verificarPopupBackup(){
+  if(!usuarioAtual)return false;
+  if(document.getElementById('backup-popup-modal'))return false;
+  if(!backupPopupDeveMostrar(lerBackupMeta(),Date.now()))return false;
+  return mostrarPopupBackup();
+}
+function salvarPopupBackupConfig(){
+  if(!usuarioAtual)return;
+  const ativoEl=document.getElementById('backup-popup-ativo');
+  const horarioEl=document.getElementById('backup-popup-horario');
+  const m=lerBackupMeta();
+  m.lembretePopupAtivo=ativoEl?!!ativoEl.checked:true;
+  m.lembretePopupHorario=horarioEl&&backupPopupHorarioValido(horarioEl.value)?horarioEl.value:'16:50';
+  // Mudou a configuração: vale já hoje, sem dispensa/adiamento antigos.
+  delete m.lembretePopupDispensadoData;
+  delete m.lembretePopupAdiadoAte;
+  salvarBackupMeta(m);
+  atualizarBackupUI();
+  verificarPopupBackup();
+}
+function sincronizarPopupBackupConfigUI(m){
+  const cfg=backupPopupConfig(m);
+  const ativoEl=document.getElementById('backup-popup-ativo');
+  const horarioEl=document.getElementById('backup-popup-horario');
+  if(ativoEl&&document.activeElement!==ativoEl)ativoEl.checked=cfg.ativo;
+  if(horarioEl&&document.activeElement!==horarioEl)horarioEl.value=cfg.horario;
+  if(horarioEl)horarioEl.disabled=!cfg.ativo;
+}
 function atualizarBackupUI(){
   const banner=document.getElementById('backup-banner');
   const ultimoEl=document.getElementById('backup-ultimo');
@@ -9873,6 +10002,7 @@ function atualizarBackupUI(){
   if(!usuarioAtual){if(banner)banner.style.display='none';return;}
   const m=lerBackupMeta();const intervalo=(m.intervaloDias===undefined?7:Number(m.intervaloDias));
   if(sel)sel.value=String(intervalo);
+  sincronizarPopupBackupConfigUI(m);
   if(typeof atualizarPastaBackupUI==='function')atualizarPastaBackupUI();
   if(ultimoEl)ultimoEl.textContent=m.ultimoBackup?new Date(m.ultimoBackup).toLocaleString('pt-BR'):'nunca';
   if(!banner)return;
@@ -9900,7 +10030,13 @@ function atualizarBackupUI(){
   banner.style.display='flex';
 }
 setInterval(atualizarBackupUI,60000);
-document.addEventListener('DOMContentLoaded',()=>setTimeout(atualizarBackupUI,500));
+// Popup diário: confere a cada 30s (pega o horário sem pesar), ao abrir
+// o app (depois do horário, sem backup hoje, mostra uma vez) e ao
+// voltar para a aba/janela.
+setInterval(verificarPopupBackup,30000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)verificarPopupBackup();});
+window.addEventListener('focus',verificarPopupBackup);
+document.addEventListener('DOMContentLoaded',()=>setTimeout(()=>{atualizarBackupUI();verificarPopupBackup();},500));
 
 // ==================== DASHBOARD EXECUTIVO (CÓDIGO PYTHON) ====================
 async function copiarCodigoDashboardExecutivo(){
@@ -11317,7 +11453,7 @@ function impCancelarPrevia(){ impPreviaAtual=null; impRenderizarPrevia(null); }
 async function impConfirmarImportacao(){
   if(!impPreviaAtual||!impPreviaAtual.totalValidos) return;
   if(!confirm(`Importar ${impPreviaAtual.totalValidos} registro(s) da planilha?\n\nAntes de gravar, o app baixa o backup completo (JSON) dos dados atuais. Guarde esse arquivo: é ele que permite voltar atrás.\n\nOK = baixar backup e importar\nCancelar = não importar`)) return;
-  await fazerBackupCompleto();
+  await fazerBackupCompleto({origem:'automatico-importacao'});
   const resumo=impAplicarPrevia(impPreviaAtual);
   impPreviaAtual=null;
   if(!resumo){ impRenderizarPrevia(null,'Não consegui gravar a importação (espaço do navegador?). Seus dados anteriores continuam como estavam; confira e tente de novo.'); return; }

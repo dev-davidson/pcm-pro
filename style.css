@@ -1467,6 +1467,16 @@ label,
 .backup-banner .btn-outline-secondary:hover{color:#fff;background:#1f2937;border-color:#6b7280}
 .backup-banner .backup-acoes{display:flex;gap:8px;flex-wrap:wrap}
 @media(max-width:640px){.backup-banner{margin:12px 12px 0}}
+/* Popup diário de backup (16:50 por padrão) */
+.backup-popup-modal{z-index:3200}
+.backup-popup-janela{width:min(520px,100%)}
+.backup-popup-corpo p{margin:0 0 10px;color:#e5e7eb}
+.backup-popup-nota{color:#94a3b8!important;font-size:.92rem}
+.backup-popup-acoes{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.backup-popup-acoes .btn{flex:1 1 auto}
+.backup-popup-config{display:flex;align-items:center;gap:8px;margin:4px 0 8px;cursor:pointer}
+.backup-popup-config input{width:18px;height:18px;accent-color:#22c55e;cursor:pointer}
+#backup-popup-horario:disabled{opacity:.45}
 
 /* Botão Sair logo abaixo do menu, azul com hover mais claro */
 .sidebar{justify-content:flex-start}
