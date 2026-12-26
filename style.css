@@ -2477,3 +2477,11 @@ html,body{overflow-x:clip}
 .eq-arvore-ficha{background:none;border:1px solid #334155;border-radius:8px;color:#7db3ff;padding:4px 10px;cursor:pointer;white-space:nowrap;font-size:.82rem}
 .eq-arvore-ficha:hover{border-color:#3b82f6;color:#bfdbfe}
 @media (max-width:640px){.ficha-acoes{grid-template-columns:1fr}.ficha-letra{flex-basis:46px;width:46px;height:46px;font-size:1.35rem}}
+
+/* Priorização de corretivas: urgência x criticidade (P1-P4) */
+.prio-etiqueta{display:inline-block;border-radius:8px;padding:2px 8px;font-size:.72rem;font-weight:800;letter-spacing:.02em;color:#0a0a0a;vertical-align:middle}
+.prio-P1{background:#e65050}.prio-P2{background:#f08c3c}.prio-P3{background:#f0b43c}.prio-P4{background:#5ac878}
+.anotacao-campos{display:grid;grid-template-columns:1fr 220px;gap:12px;margin-top:12px}
+.anotacao-campos label{font-size:.85rem;font-weight:650}
+.anotacao-regra{color:#9db4d4;font-size:.85rem;margin:10px 0 0}
+@media (max-width:640px){.anotacao-campos{grid-template-columns:1fr}}
