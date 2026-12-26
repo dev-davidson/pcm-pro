@@ -2591,3 +2591,9 @@ html,body{overflow-x:clip}
 .taxa-falhas-linha strong{color:#f8fafc;white-space:nowrap}
 .taxa-falhas-nota{color:#94a3b8;display:block;margin-top:10px}
 @media(max-width:480px){.taxa-falhas-cards{grid-template-columns:1fr}}
+
+/* Crédito discreto abaixo do botão Sair */
+.credito-desenvolvedor{margin:10px 2px 0;font-size:.78rem;color:#8b98a9;text-align:center;letter-spacing:.02em}
+/* Listas longas: o navegador pula layout/pintura do que está fora da tela */
+.eq-arvore-no,.painel-prio-linha{content-visibility:auto;contain-intrinsic-size:auto 52px}
+.painel-prio-mais{display:block;margin:14px auto 4px}

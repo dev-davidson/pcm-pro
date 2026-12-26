@@ -499,7 +499,7 @@ return [];
 function renderizarLinhasEmLotes(tbody, itens, montarLinha) {
 const token = (tbody._loteToken || 0) + 1;
 tbody._loteToken = token;
-const PRIMEIRAS = 120, LOTE = 400;
+const PRIMEIRAS = 60, LOTE = 150;
 tbody.innerHTML = itens.slice(0, PRIMEIRAS).map(montarLinha).join('');
 let i = PRIMEIRAS;
 const passo = () => {
@@ -511,6 +511,14 @@ if (i < itens.length) requestAnimationFrame(passo);
 if (i < itens.length) requestAnimationFrame(passo);
 }
 
+// Busca/filtro digitando: espera a digitação parar (180 ms) antes de
+// redesenhar a lista — com milhares de registros, redesenhar a cada
+// tecla travava o tablet. O resultado final é o mesmo filtro.
+const rendersAgendados=new Map();
+function agendarRenderizacao(chave,fn){
+  clearTimeout(rendersAgendados.get(chave));
+  rendersAgendados.set(chave,setTimeout(()=>{rendersAgendados.delete(chave);fn();},180));
+}
 function salvarLocalStorage(chave, valor) {
 try {
 localStorage.setItem(chave, JSON.stringify(dadosEmMaiusculas(valor)));
@@ -1328,6 +1336,7 @@ function atualizarDashboardOrdens(){
   if(!area)return;
   if(!usuarioAtual){area.innerHTML='';return;}
   const c=dashOrdensCalculos(lerOrdens(),dataLocalISO());
+  const painelPrioridadeTotalEq=lerEquipamentos().length;
   if(!c.totalOrdens&&!c.hhMes.qtd){
     area.innerHTML=painelPrioridadeDashboardHTML()+taxaFalhasPainelHTML(taxaFalhasResumo())+`<div class="dash-ordens-vazio">Nenhuma ordem em ${escapeHtml(c.rotuloPeriodo)}. Lance ou importe ordens deste período, ou troque o mês no seletor do topo do app (vários meses ou Todos os meses) para ver os outros meses. Nada foi apagado: é só o filtro do período.</div>`;
     return;
@@ -1365,8 +1374,8 @@ function atualizarDashboardOrdens(){
     </div>
     <div class="dash-ordens-card">
       <span class="dash-ordens-rotulo">Criticidade dos equipamentos</span>
-      <strong>${(()=>{const eqs=lerEquipamentos();const n=l=>eqs.filter(e=>criticidadeLetraEq(e)===l).length;return `A: ${n('A')} · B: ${n('B')} · C: ${n('C')}`;})()}</strong>
-      <small>${lerEquipamentos().length} equipamento(s) cadastrado(s) · A crítico, B importante, C baixo impacto</small>
+      <strong>${(()=>{const eqs=lerEquipamentos();const cont={A:0,B:0,C:0};eqs.forEach(e=>cont[criticidadeLetraEq(e)]++);return `A: ${cont.A} · B: ${cont.B} · C: ${cont.C}`;})()}</strong>
+      <small>${painelPrioridadeTotalEq} equipamento(s) cadastrado(s) · A crítico, B importante, C baixo impacto</small>
     </div>
     <div class="dash-ordens-card">
       <span class="dash-ordens-rotulo">Idade média das abertas</span>
@@ -2837,8 +2846,21 @@ async function baixarRetrabalhoPDF(){
 // Vale nas Anotações (lançar e alterar) e nos formulários com
 // Equipamento/TAG separados (ordem, plano, análise): selecionar um
 // lado preenche o outro. Texto livre continua valendo.
+let eqAutoCache={bruto:null,itens:null};
+function eqAutoItens(){
+  let bruto=''; try{bruto=localStorage.getItem(chaveEquipamentos())||'';}catch(e){}
+  if(eqAutoCache.bruto===bruto&&eqAutoCache.itens)return eqAutoCache.itens;
+  const itens=lerEquipamentos().filter(e=>e&&(e.tag||e.nome))
+    .map(e=>({e,tag:normalizarTextoEq(e.tag),nome:normalizarTextoEq(e.nome),area:normalizarTextoEq(e.area)}));
+  itens.forEach(x=>x.tudo=x.tag+' '+x.nome+' '+x.area);
+  eqAutoCache={bruto,itens};
+  return itens;
+}
 function buscarEquipamentosAutocomplete(termo,listaEq,limite){
-  const lista=(listaEq||lerEquipamentos()).filter(e=>e&&(e.tag||e.nome));
+  const itens=listaEq
+    ? listaEq.filter(e=>e&&(e.tag||e.nome)).map(e=>{const tag=normalizarTextoEq(e.tag),nome=normalizarTextoEq(e.nome),area=normalizarTextoEq(e.area);return{e,tag,nome,area,tudo:tag+' '+nome+' '+area};})
+    : eqAutoItens();
+  const lista=itens.map(x=>x.e);
   const t=normalizarTextoEq(termo);
   const max=limite||12;
   if(!t){
@@ -2846,9 +2868,7 @@ function buscarEquipamentosAutocomplete(termo,listaEq,limite){
   }
   const palavras=t.split(/\s+/).filter(Boolean);
   const pontuados=[];
-  lista.forEach(e=>{
-    const tag=normalizarTextoEq(e.tag), nome=normalizarTextoEq(e.nome), area=normalizarTextoEq(e.area);
-    const tudo=tag+' '+nome+' '+area;
+  itens.forEach(({e,tag,nome,tudo})=>{
     if(!palavras.every(w=>tudo.includes(w)))return;
     let pontos=0;
     if(tag===t)pontos+=100; else if(tag.startsWith(t))pontos+=60; else if(tag.includes(t))pontos+=40;
@@ -2862,7 +2882,8 @@ function buscarEquipamentosAutocomplete(termo,listaEq,limite){
 function eqAutoSelecionado(campo){
   const v=normalizarTextoEq(campo?.value);
   if(!v)return null;
-  return lerEquipamentos().find(e=>normalizarTextoEq(e.tag)===v||normalizarTextoEq(e.nome)===v)||null;
+  const achado=eqAutoItens().find(x=>x.tag===v||x.nome===v);
+  return achado?achado.e:null;
 }
 function anexarAutocompleteEquipamento(campo,modo){
   if(!campo||campo.dataset.eqAuto)return campo;
@@ -2964,7 +2985,25 @@ if(typeof document!=='undefined'){
 // Equipamento -> componentes. O componente aponta o pai pela TAG
 // (paiTag, opcional); sem pai é raiz da área. Área vazia no componente
 // herda a do pai. Ciclo nunca entra: form, importação e leitura quebram.
-function eqMapaPorTag(lista){ return new Map((lista||[]).map(e=>[normalizarTextoEq(e.tag),e])); }
+// Índice por TAG reaproveitado enquanto a lista for a mesma (WeakMap):
+// antes, cada consulta reconstruía o mapa com os 1.651 equipamentos —
+// numa tela só isso acontecia milhares de vezes e travava o clique.
+const eqIndices=new WeakMap();
+function eqIndice(lista){
+  const arr=Array.isArray(lista)?lista:[];
+  let idx=eqIndices.get(arr);
+  if(!idx){
+    idx={porTag:new Map(arr.map(e=>[normalizarTextoEq(e&&e.tag),e])),areaMemo:new Map(),areas:null};
+    eqIndices.set(arr,idx);
+  }
+  return idx;
+}
+function eqMapaPorTag(lista){ return eqIndice(lista).porTag; }
+function eqAreasDisponiveis(lista){
+  const idx=eqIndice(lista);
+  if(!idx.areas)idx.areas=[...new Set((lista||[]).map(e=>eqAreaEfetiva(e,lista)).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+  return idx.areas;
+}
 function eqPaiDe(eq,porTag){
   const paiTag=normalizarTextoEq(eq?.paiTag);
   if(!paiTag||paiTag===normalizarTextoEq(eq?.tag)) return null;
@@ -2981,8 +3020,12 @@ function eqAncestrais(eq,lista){
 }
 function eqAreaEfetiva(eq,lista){
   if(String(eq?.area||'').trim()) return String(eq.area).trim();
+  const idx=eqIndice(lista), chave=normalizarTextoEq(eq?.tag);
+  if(chave&&idx.areaMemo.has(chave))return idx.areaMemo.get(chave);
   const anc=eqAncestrais(eq,lista).find(a=>String(a.area||'').trim());
-  return anc?String(anc.area).trim():'';
+  const area=anc?String(anc.area).trim():'';
+  if(chave)idx.areaMemo.set(chave,area);
+  return area;
 }
 function eqDescendentesTags(tag,lista){
   const filhos=new Map();
@@ -3075,7 +3118,7 @@ function atualizarFiltroAreasEq(idSelect){
   const sel=document.getElementById(idSelect); if(!sel) return;
   const atual=sel.value||'';
   const lista=lerEquipamentos();
-  const areas=[...new Set(lista.map(e=>eqAreaEfetiva(e,lista)).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+  const areas=eqAreasDisponiveis(lista);
   sel.innerHTML='<option value="">Todas as áreas</option>'+areas.map(a=>`<option ${a===atual?'selected':''}>${escapeHtml(a)}</option>`).join('');
   if(atual&&!areas.includes(atual)) sel.value='';
 }
@@ -3094,20 +3137,25 @@ function renderizarEquipamentos(){
   const critFiltro = document.getElementById('eq-filtro-criticidade')?.value || '';
   // Áreas disponíveis no filtro, preservando a seleção atual
   if(areaSel){
-    const areas = [...new Set(lista.map(e => eqAreaEfetiva(e,lista)).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+    const areas = eqAreasDisponiveis(lista);
     areaSel.innerHTML = '<option value="">Todas as áreas</option>' + areas.map(a=>`<option ${a===areaFiltro?'selected':''}>${escapeHtml(a)}</option>`).join('');
   }
   const ordensPeriodo = ordensNoPeriodo(lerOrdens());
-  const ordensPorEq = new Map(lista.map(e => [e.id, ordensDoEquipamento(e, ordensPeriodo).length]));
+  // Contagem em uma passada só (antes: varria as 641 ordens para cada
+  // um dos 1.651 equipamentos).
+  const ordensPorTag=new Map();
+  ordensPeriodo.forEach(o=>{const t=normalizarTextoEq(o.tag);if(t)ordensPorTag.set(t,(ordensPorTag.get(t)||0)+1);});
+  const ordensPorEq = new Map(lista.map(e => [e.id, ordensPorTag.get(normalizarTextoEq(e.tag))||0]));
   const setTxt = (id,v)=>{ const el=document.getElementById(id); if(el) el.textContent=v; };
   setTxt('eq-total', lista.length);
   setTxt('eq-total-alta', lista.filter(e=>criticidadeEfetivaEq(e)==='Alta').length);
   setTxt('eq-total-areas', new Set(lista.map(e=>normalizarTextoEq(e.area)).filter(Boolean)).size);
   setTxt('eq-total-com-ordens', lista.filter(e=>(ordensPorEq.get(e.id)||0)>0).length);
   const filtrados = lista
-    .filter(e => (!areaFiltro || eqAreaEfetiva(e,lista)===areaFiltro)
+    .filter(e => { const areaEfetiva=eqAreaEfetiva(e,lista);
+      return (!areaFiltro || areaEfetiva===areaFiltro)
       && (!critFiltro || criticidadeEfetivaEq(e)===critFiltro)
-      && (!busca || [e.tag,e.nome,e.area,eqAreaEfetiva(e,lista),e.paiTag,e.fabricanteModelo,e.observacoes].some(x=>normalizarTextoEq(x).includes(busca))))
+      && (!busca || [e.tag,e.nome,e.area,areaEfetiva,e.paiTag,e.fabricanteModelo,e.observacoes].some(x=>normalizarTextoEq(x).includes(busca))); })
     .sort((a,b)=>String(a.tag||'').localeCompare(String(b.tag||''),'pt-BR',{numeric:true}));
   const btnLista=document.getElementById('eq-visao-lista'), btnArvore=document.getElementById('eq-visao-arvore'), btnPrioridade=document.getElementById('eq-visao-prioridade');
   if(btnLista)btnLista.classList.toggle('eq-visao-ativa',eqVisaoAtual==='lista');
@@ -3499,6 +3547,15 @@ function painelPrioridadeDados(fontes,hojeISO){
   const aberta=o=>!['Concluída','Encerrada','Cancelada'].includes(o?.status);
   const ehCorretiva=o=>normalizarTextoEq(o?.tipo).includes('corretiva');
   const mapaRetrabalho=retrabalhoMapa(ordens);
+  // Agrupa ordens/planos/anotações/FMEA por TAG em uma passada só.
+  // Antes cada equipamento varria todas as ordens, planos, anotações
+  // e FMEA (1.651 x 641+154) e o Dashboard levava segundos.
+  const agruparPorTag=(itens,tagDe)=>{const m=new Map();(itens||[]).forEach(x=>{const t=normalizarTextoEq(tagDe(x));if(!t)return;if(!m.has(t))m.set(t,[]);m.get(t).push(x);});return m;};
+  const ordensPorTagPrio=agruparPorTag(ordens,o=>o.tag);
+  const planosPorTagPrio=agruparPorTag(planos,p=>p.tag);
+  const anotacoesPorTagPrio=agruparPorTag((anotacoes||[]).filter(a=>!a?.concluida),a=>anotacaoTagEfetiva(a,equipamentos));
+  const fmeaPorTagPrio=agruparPorTag(fmea,f=>f.tag);
+  const fmeaPorIdPrio=agruparPorTag(fmea,f=>f.equipamentoId);
   const linhas=equipamentos.map(eq=>{
     const tagN=normalizarTextoEq(eq.tag);
     const letra=criticidadeLetraEq(eq);
@@ -3508,15 +3565,15 @@ function painelPrioridadeDados(fontes,hojeISO){
     detalhe.criticidade={A:25,B:15,C:5}[letra];
     motivos.push(`Criticidade ${letra} (+${detalhe.criticidade})`);
     // FMEA: maior RPN
-    const maiorRPN=fmeaDoEquipamento(eq,fmea).reduce((m,x)=>Math.max(m,fmeaRPN(x)),0);
+    const maiorRPN=[...(fmeaPorTagPrio.get(tagN)||[]),...(fmeaPorIdPrio.get(normalizarTextoEq(eq.id))||[])]
+      .reduce((m,x)=>Math.max(m,fmeaRPN(x)),0);
     detalhe.fmea=maiorRPN>=150?20:(maiorRPN>=80?12:(maiorRPN>0?5:0));
     if(maiorRPN>0)motivos.push(`RPN ${maiorRPN} (+${detalhe.fmea})`);
     // Corretiva aberta mais urgente: ordem corretiva aberta ou anotação aberta
-    const ordensEq=ordens.filter(o=>tagN&&normalizarTextoEq(o.tag)===tagN);
+    const ordensEq=tagN?(ordensPorTagPrio.get(tagN)||[]):[];
     const candidatas=[
       ...ordensEq.filter(o=>aberta(o)&&ehCorretiva(o)).map(o=>({item:o,origem:'ordem'})),
-      ...anotacoes.filter(a=>!a?.concluida&&normalizarTextoEq(anotacaoTagEfetiva(a,equipamentos))===tagN)
-        .map(a=>({item:a,origem:'anotação'}))
+      ...(anotacoesPorTagPrio.get(tagN)||[]).map(a=>({item:a,origem:'anotação'}))
     ].map(c=>({...c,pr:prioridadeCalculada(c.item,eq)}))
       .sort((a,b)=>b.pr.pontos-a.pr.pontos);
     const topo=candidatas[0]||null;
@@ -3524,7 +3581,7 @@ function painelPrioridadeDados(fontes,hojeISO){
     if(topo)motivos.push(`Corretiva ${topo.pr.classe} aberta (${topo.origem} · ${topo.pr.urgencia.toLowerCase()}) (+${detalhe.corretiva})`);
     // Plano vencido / vencendo (o pior plano da TAG)
     let planoPts=0, planoMotivo='';
-    planos.filter(p=>tagN&&normalizarTextoEq(p.tag)===tagN).forEach(p=>{
+    (tagN?(planosPorTagPrio.get(tagN)||[]):[]).forEach(p=>{
       const proxima=planoProximaData(p);
       if(!proxima)return;
       const dias=Math.round((proxima-hojeData)/86400000);
@@ -3614,16 +3671,22 @@ function irParaPainelPrioridade(){
   eqVisaoAtual='prioridade';
   alternarPagina('equipamentos');
 }
+let painelPrioLimite=100;
+function mostrarMaisPainelPrioridade(){ painelPrioLimite+=200; renderizarEquipamentos(); }
 function painelPrioridadeHTML(lista,filtrados){
   if(!lista.length)return '<p class="om-empty">Nenhum equipamento cadastrado. Clique em “Novo equipamento” ou importe a lista da planta.</p>';
   const ids=new Set((filtrados||lista).map(e=>e.id));
   const {linhas,resumo}=painelPrioridadeDados();
   const visiveis=linhas.filter(l=>ids.has(l.id));
   if(!visiveis.length)return '<p class="om-empty">Nenhum equipamento encontrado para os filtros selecionados.</p>';
+  const posicaoPorId=new Map(linhas.map((l,i)=>[l.id,i+1]));
+  const exibidas=visiveis.slice(0,painelPrioLimite);
+  const mais=visiveis.length>exibidas.length
+    ?`<button type="button" class="btn btn-outline-light painel-prio-mais" onclick="mostrarMaisPainelPrioridade()">Mostrar mais (${exibidas.length} de ${visiveis.length})</button>`:'';
   return `<div class="painel-prio-cab"><h4>Prioridade dos equipamentos</h4>
     <span class="painel-prio-resumo">${resumo.total} equipamento(s) · alta: ${resumo.alta} · média-alta: ${resumo.mediaAlta} · média: ${resumo.media} · baixa: ${resumo.baixa}</span></div>
     <p class="painel-prio-sub">Onde atacar primeiro nesta semana — clique abre a ficha técnica. ${escapeHtml(PAINEL_PRIORIDADE_REGRA)}</p>
-    <div class="painel-prio-lista">${visiveis.map(l=>painelPrioridadeLinhaHTML(l,linhas.indexOf(l)+1)).join('')}</div>`;
+    <div class="painel-prio-lista">${exibidas.map(l=>painelPrioridadeLinhaHTML(l,posicaoPorId.get(l.id))).join('')}</div>${mais}`;
 }
 const PAINEL_PRIO_COLUNAS=['Posição','TAG','Equipamento','Área/Setor','Criticidade','Pontos','Faixa','Maior RPN (FMEA)','Corretiva aberta','Ordens atrasadas','Ordens abertas','Corretivas 30 dias','Retrabalhos 30 dias','Motivos'];
 function painelPrioridadeLinhaArray(l,posicao){
