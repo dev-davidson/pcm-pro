@@ -5695,10 +5695,37 @@ function progUsarCadastroTecnicos(equipe){
 }
 function progSalvarHHData(equipe,dataISO,valor){progSalvarDia(equipe,dataISO,'horas',valor);}
 function progEquipeOrdem(o){
-  const resp=normalizarTextoEq(o.responsavel);
+  const resp=normalizarTextoEq(o?.responsavel);
   if(resp.includes('eletr'))return 'Elétrica';
   if(resp.includes('mecan'))return 'Mecânica';
-  if(o.planoId){const p=lerPlanos().find(x=>x.id===o.planoId);if(p)return equipeValidaPlano(p.equipe);}
+  // Responsável/técnico do CADASTRO manda na equipe: ordem com técnico
+  // apontado cadastrado (Mecânica/Elétrica) não fica "Sem equipe".
+  // Texto livre sem cadastro continua sem equipe — nada é inventado.
+  const cadastro=lerTecnicos();
+  const equipeDoCadastro=t=>{
+    const n=normalizarTextoEq(t?.equipe);
+    return n.startsWith('eletr')?'Elétrica':(n.startsWith('mecan')?'Mecânica':null);
+  };
+  const acharNoCadastro=(id,nome,chapa)=>{
+    if(id){const porId=cadastro.find(t=>String(t.id)===String(id));if(porId)return porId;}
+    const chapaN=normalizarTextoEq(chapa),nomeN=normalizarTextoEq(nome);
+    if(chapaN){const porChapa=cadastro.find(t=>normalizarTextoEq(t.chapa)===chapaN);if(porChapa)return porChapa;}
+    if(nomeN)return cadastro.find(t=>normalizarTextoEq(t.nome)===nomeN
+      ||normalizarTextoEq(rotuloTecnico(t))===nomeN)||null;
+    return null;
+  };
+  const apontados=typeof tecnicosApontamentoOrdem==='function'?tecnicosApontamentoOrdem(o):[];
+  const candidatos=[
+    [o?.responsavelTecnicoId,o?.responsavel,o?.responsavelChapa],
+    [o?.tecnicoId,o?.tecnicoNome,o?.tecnicoChapa],
+    [o?.tecnico2Id,o?.tecnico2Nome,o?.tecnico2Chapa],
+    ...apontados.map(t=>[t.id,t.nome,t.chapa])
+  ];
+  for(const [id,nome,chapa] of candidatos){
+    const equipe=equipeDoCadastro(acharNoCadastro(id,nome,chapa));
+    if(equipe)return equipe;
+  }
+  if(o?.planoId){const p=lerPlanos().find(x=>x.id===o.planoId);if(p)return equipeValidaPlano(p.equipe);}
   return 'Sem equipe';
 }
 function progOrdensFiltradas(){
@@ -6126,7 +6153,7 @@ function salvarProgramacaoDia(){
   if(ok&&typeof marcarDadosAlterados==='function')marcarDadosAlterados('programacao-dia',true);
   return ok;
 }
-function pdLinhaPreenchida(l){ return !!(String(l?.ordem||'').trim()||String(l?.atividade||'').trim()); }
+function pdLinhaPreenchida(l){ return !!(String(l?.ordem||'').trim()||String(l?.atividade||'').trim()||String(l?.hh??'').trim()||String(l?.tecnico||'').trim()); }
 function pdLinhasPreenchidas(){ return pdEstadoAtual().linhas.filter(pdLinhaPreenchida); }
 function pdLinhasDoTipo(tipo,linhas){
   return (Array.isArray(linhas)?linhas:pdEstadoAtual().linhas)
@@ -6438,39 +6465,39 @@ function pdBaixarSemanaExcel(dados){
     // Reimportando, a coluna Tipo devolve cada linha à tabela certa.
     const linhas=[[dados.titulo],
       [`${dados.dias.length} dia(s) · ${dados.totalPreventivas} preventiva(s) · ${dados.totalCorretivas} corretiva(s) · HH total da semana: ${dados.totalTexto} (preventivas ${dados.hhPreventivasTexto} · corretivas ${dados.hhCorretivasTexto})`],[],
-      ['Data','Tipo','Ordem','Atividade','HH','Técnico']];
+      ['Data','#','Tipo','Ordem','Atividade','HH','Técnico']];
     const tiposLinha=['titulo','resumo','vazia','cabecalho'];
     dados.dias.forEach(d=>{
       d.secoes.forEach(secao=>{
         secao.linhas.forEach(l=>{
-          linhas.push([`${d.diaSemana} ${d.dataBR}`,secao.titulo.slice(0,-1),l.ordem,l.atividade,
+          linhas.push([`${d.diaSemana} ${d.dataBR}`,l.numero,secao.titulo.slice(0,-1),l.ordem,l.atividade,
             l.hh?Number(l.hh.replace(',','.')):'',l.tecnico]);
           tiposLinha.push('dado');
         });
-        linhas.push([`Subtotal ${secao.titulo} ${d.diaSemana} ${d.dataBR}`,'','','',
+        linhas.push([`Subtotal ${secao.titulo} ${d.diaSemana} ${d.dataBR}`,'','','','',
           Number(secao.subtotalTexto.replace(',','.'))||0,'']);
         tiposLinha.push('subtotal');
       });
-      linhas.push([`Subtotal ${d.diaSemana} ${d.dataBR}`,'','','',
+      linhas.push([`Subtotal ${d.diaSemana} ${d.dataBR}`,'','','','',
         Number(d.totalTexto.replace(',','.'))||0,'']);
       tiposLinha.push('subtotal-dia');
     });
-    linhas.push(['Total da semana','','','',Number(dados.totalTexto.replace(',','.'))||0,'']);
+    linhas.push(['Total da semana','','','','',Number(dados.totalTexto.replace(',','.'))||0,'']);
     tiposLinha.push('total');
     const wb=XLSX.utils.book_new();
     wb.Props={Title:dados.titulo,Subject:'',Author:'',Creator:'',Company:'',Keywords:'',Category:''};
     const ws=XLSX.utils.aoa_to_sheet(linhas);
-    ws['!cols']=[{wch:24},{wch:14},{wch:18},{wch:58},{wch:10},{wch:30}];
+    ws['!cols']=[{wch:24},{wch:6},{wch:14},{wch:18},{wch:54},{wch:10},{wch:30}];
     ws['!rows']=[{hpt:24},{hpt:16},{hpt:6},{hpt:20}];
-    ws['!merges']=[{s:{r:0,c:0},e:{r:0,c:5}},{s:{r:1,c:0},e:{r:1,c:5}}];
-    ws['!autofilter']={ref:`A4:F${linhas.length-1}`};
+    ws['!merges']=[{s:{r:0,c:0},e:{r:0,c:6}},{s:{r:1,c:0},e:{r:1,c:6}}];
+    ws['!autofilter']={ref:`A4:G${linhas.length-1}`};
     ws['!freeze']={xSplit:0,ySplit:4,topLeftCell:'A5',activePane:'bottomLeft',state:'frozen'};
     ws['!sheetViews']=[{showGridLines:false}];
     ws['!printTitleRows']='1:4';
     ws.pageSetup={orientation:'portrait',paperSize:9,fitToPage:true,fitToWidth:1,fitToHeight:0};
     ws.sheetProperties={pageSetUpPr:{fitToPage:true}};
     const borda={top:{style:'thin',color:{rgb:'C9D2DE'}},bottom:{style:'thin',color:{rgb:'C9D2DE'}},left:{style:'thin',color:{rgb:'C9D2DE'}},right:{style:'thin',color:{rgb:'C9D2DE'}}};
-    const cols=['A','B','C','D','E','F'];
+    const cols=['A','B','C','D','E','F','G'];
     let zebra=0;
     tiposLinha.forEach((tipoLinha,i)=>{
       const r=i+1;
@@ -6481,17 +6508,17 @@ function pdBaixarSemanaExcel(dados){
         else if(tipoLinha==='cabecalho')celula.s={font:{name:'Calibri',sz:11,bold:true,color:{rgb:'FFFFFF'}},fill:{fgColor:{rgb:'1E3A5F'}},alignment:{vertical:'center'},border:borda};
         else if(tipoLinha==='dado'){
           const fundo=zebra%2?'EEF2F7':'FFFFFF';
-          celula.s={font:{name:'Calibri',sz:11,bold:col==='C',color:{rgb:'1F2937'}},
+          celula.s={font:{name:'Calibri',sz:11,bold:col==='D',color:{rgb:'1F2937'}},
             fill:{fgColor:{rgb:fundo}},border:borda,
-            alignment:{vertical:'center',wrapText:col==='D',horizontal:col==='E'?'right':'left'}};
+            alignment:{vertical:'center',wrapText:col==='E',horizontal:col==='F'?'right':(col==='B'?'center':'left')}};
         }else if(tipoLinha==='subtotal'||tipoLinha==='subtotal-dia'||tipoLinha==='total'){
           celula.s={font:{name:'Calibri',sz:11,bold:true,color:{rgb:'1F2937'}},
             fill:{fgColor:{rgb:tipoLinha==='dado'?'FFFFFF':(tipoLinha==='subtotal'?'EEF2F7':'DBE5F1')}},border:borda,
-            alignment:{vertical:'center',horizontal:col==='E'?'right':'left'}};
+            alignment:{vertical:'center',horizontal:col==='F'?'right':'left'}};
         }
       });
       if(tipoLinha==='dado')zebra++;
-      if(ws['E'+r]&&tipoLinha!=='cabecalho')ws['E'+r].z='0,00';
+      if(ws['F'+r]&&tipoLinha!=='cabecalho')ws['F'+r].z='0,00';
     });
     XLSX.utils.book_append_sheet(wb,ws,'Semana');
     XLSX.writeFile(wb,`programacao-manutencao-semana-${dados.segunda}.xlsx`);
@@ -6530,21 +6557,21 @@ function baixarProgramacaoSemanaPDF(){
     d.secoes.forEach(secao=>{
       if(y>252){doc.addPage();y=16;}
       doc.setFont('helvetica','bold');doc.setFontSize(11);doc.setTextColor(30,58,95);
-      doc.text(secao.titulo,14,y+3);
+      doc.text(`${secao.titulo} (${secao.linhas.length})`,14,y+3);
       const corpo=secao.linhas.length
-        ?secao.linhas.map(l=>[l.ordem,l.atividade,l.hh,l.tecnico])
-        :[[{content:`Nenhuma ${secao.tipo} programada.`,colSpan:4,styles:{textColor:[100,116,139]}}]];
+        ?secao.linhas.map(l=>[l.numero,l.ordem,l.atividade,l.hh,l.tecnico])
+        :[[{content:`Nenhuma ${secao.tipo} programada.`,colSpan:5,styles:{textColor:[100,116,139]}}]];
       doc.autoTable({startY:y+5,
-        head:[['Ordem','Atividade','HH','Técnico']],
+        head:[['#','Ordem','Atividade','HH','Técnico']],
         body:[...corpo,
-          [{content:`Subtotal ${secao.titulo}`,colSpan:2,styles:{fontStyle:'bold',fillColor:[238,242,247]}},
+          [{content:`Subtotal ${secao.titulo}`,colSpan:3,styles:{fontStyle:'bold',fillColor:[238,242,247]}},
            {content:secao.subtotalTexto,styles:{fontStyle:'bold',halign:'right',fillColor:[238,242,247]}},
            {content:'',styles:{fillColor:[238,242,247]}}]],
         theme:'grid',
         styles:{font:'helvetica',fontSize:10,cellPadding:2.6,textColor:[31,41,55],lineColor:[201,210,222],valign:'middle'},
         headStyles:{fillColor:marinho,textColor:255,fontStyle:'bold'},
         alternateRowStyles:{fillColor:[238,242,247]},
-        columnStyles:{0:{cellWidth:30,fontStyle:'bold'},2:{cellWidth:18,halign:'right'},3:{cellWidth:46}},
+        columnStyles:{0:{cellWidth:10,halign:'center'},1:{cellWidth:28,fontStyle:'bold'},3:{cellWidth:18,halign:'right'},4:{cellWidth:44}},
         margin:{left:14,right:14,top:16,bottom:16}});
       y=(doc.lastAutoTable?.finalY||y)+7;
     });
@@ -7103,8 +7130,12 @@ function pdImportarColado(){
 }
 // ---- Saída NEUTRA para e-mail (sem marca do app) ----
 function pdSecoesSaida(linhas){
+  // Só existem as duas seções reais (Preventivas/Corretivas) — nada de
+  // seção "outras atividades" zerada. Linha vazia não entra nem conta:
+  // a numeração é sequencial só das linhas exibidas, por seção.
   return [['preventiva','Preventivas'],['corretiva','Corretivas']].map(([tipo,titulo])=>{
-    const doTipo=(linhas||[]).filter(l=>pdTipoLinha(l)===tipo);
+    const doTipo=(linhas||[]).filter(l=>pdLinhaPreenchida(l)&&pdTipoLinha(l)===tipo)
+      .map((l,i)=>({...l,numero:i+1}));
     const subtotal=pdSomarHHLinhas(doTipo);
     return {tipo,titulo,linhas:doTipo,subtotalHH:subtotal,subtotalTexto:pdHHTexto(subtotal)};
   });
@@ -7163,6 +7194,7 @@ function pdTabelaEmailHTML(dados,escuro){
   const linhaHTML=(l,i)=>{
     const fundo=zebra[i%2];
     return `<tr>`
+      +`<td bgcolor="${fundo}" align="center" style="${cel}background-color:${fundo};text-align:center;white-space:nowrap;">${escapeHtml(l.numero??(i+1))}</td>`
       +`<td bgcolor="${fundo}" style="${cel}background-color:${fundo};font-weight:bold;white-space:nowrap;">${escapeHtml(l.ordem)}</td>`
       +`<td bgcolor="${fundo}" style="${cel}background-color:${fundo};">${escapeHtml(l.atividade)}</td>`
       +`<td bgcolor="${fundo}" align="right" style="${cel}background-color:${fundo};text-align:right;white-space:nowrap;">${escapeHtml(l.hh)}</td>`
@@ -7171,23 +7203,23 @@ function pdTabelaEmailHTML(dados,escuro){
   const secaoHTML=secao=>{
     const corpo=secao.linhas.length
       ?secao.linhas.map(linhaHTML).join('')
-      :`<tr><td colspan="4" bgcolor="${zebra[0]}" style="${cel}background-color:${zebra[0]};color:${vazioTexto};">Nenhuma ${secao.tipo} programada.</td></tr>`;
-    return `<tr><td colspan="4" bgcolor="${secaoFundo}" style="${secaoCel}">${escapeHtml(secao.titulo.toUpperCase())}</td></tr>`
-      +`<tr><th bgcolor="${azul}" width="16%" style="${cab}">Ordem</th><th bgcolor="${azul}" style="${cab}">Atividade</th><th bgcolor="${azul}" width="10%" align="right" style="${cab}text-align:right;">HH</th><th bgcolor="${azul}" width="26%" style="${cab}">Técnico</th></tr>`
+      :`<tr><td colspan="5" bgcolor="${zebra[0]}" style="${cel}background-color:${zebra[0]};color:${vazioTexto};">Nenhuma ${secao.tipo} programada.</td></tr>`;
+    return `<tr><td colspan="5" bgcolor="${secaoFundo}" style="${secaoCel}">${escapeHtml(secao.titulo.toUpperCase())} (${secao.linhas.length})</td></tr>`
+      +`<tr><th bgcolor="${azul}" width="6%" align="center" style="${cab}text-align:center;">#</th><th bgcolor="${azul}" width="15%" style="${cab}">Ordem</th><th bgcolor="${azul}" style="${cab}">Atividade</th><th bgcolor="${azul}" width="10%" align="right" style="${cab}text-align:right;">HH</th><th bgcolor="${azul}" width="25%" style="${cab}">Técnico</th></tr>`
       +corpo
-      +`<tr><td colspan="2" bgcolor="${subFundo}" style="${subCel}">Subtotal ${escapeHtml(secao.titulo)}</td>`
+      +`<tr><td colspan="3" bgcolor="${subFundo}" style="${subCel}">Subtotal ${escapeHtml(secao.titulo)}</td>`
       +`<td bgcolor="${subFundo}" align="right" style="${subCel}text-align:right;">${escapeHtml(secao.subtotalTexto)}</td>`
       +`<td bgcolor="${subFundo}" style="${subCel}"></td></tr>`;
   };
   const [prev,corr]=dados.secoes;
   const resumo=`${prev.linhas.length} preventiva(s) &nbsp;·&nbsp; ${corr.linhas.length} corretiva(s) &nbsp;·&nbsp; HH total: ${escapeHtml(dados.totalTexto)}`;
   return `<table border="1" cellpadding="0" cellspacing="0" width="100%" style="border-collapse:collapse;border:1px solid ${borda};width:100%;max-width:920px;${fonte}">`
-    +`<colgroup><col style="width:16%"><col><col style="width:10%"><col style="width:26%"></colgroup>`
+    +`<colgroup><col style="width:6%"><col style="width:15%"><col><col style="width:10%"><col style="width:25%"></colgroup>`
     +`<tbody>`
-    +`<tr><td colspan="4" bgcolor="${azul}" style="${tituloCel}font-size:17px;font-weight:bold;">${escapeHtml(dados.titulo)}</td></tr>`
-    +`<tr><td colspan="4" bgcolor="${azul}" style="${tituloCel}border-top:none;padding-top:0;font-size:12px;color:${resumoTexto};">${resumo}</td></tr>`
+    +`<tr><td colspan="5" bgcolor="${azul}" style="${tituloCel}font-size:17px;font-weight:bold;">${escapeHtml(dados.titulo)}</td></tr>`
+    +`<tr><td colspan="5" bgcolor="${azul}" style="${tituloCel}border-top:none;padding-top:0;font-size:12px;color:${resumoTexto};">${resumo}</td></tr>`
     +dados.secoes.map(secaoHTML).join('')
-    +`<tr><td colspan="2" bgcolor="${secaoFundo}" style="${totalCel}">Total geral</td>`
+    +`<tr><td colspan="3" bgcolor="${secaoFundo}" style="${totalCel}">Total geral</td>`
     +`<td bgcolor="${secaoFundo}" align="right" style="${totalCel}text-align:right;">${escapeHtml(dados.totalTexto)}</td>`
     +`<td bgcolor="${secaoFundo}" style="${totalCel}"></td></tr>`
     +`</tbody></table>`;
@@ -7203,14 +7235,14 @@ function pdAtualizarPrevia(){
 function pdTabelaEmailTexto(dados){
   const partes=[dados.titulo,''];
   dados.secoes.forEach(secao=>{
-    partes.push(secao.titulo.toUpperCase());
-    partes.push(['Ordem','Atividade','HH','Técnico'].join('\t'));
+    partes.push(`${secao.titulo.toUpperCase()} (${secao.linhas.length})`);
+    partes.push(['#','Ordem','Atividade','HH','Técnico'].join('\t'));
     if(secao.linhas.length)
-      secao.linhas.forEach(l=>partes.push([l.ordem,l.atividade,l.hh,l.tecnico].join('\t')));
+      secao.linhas.forEach(l=>partes.push([l.numero,l.ordem,l.atividade,l.hh,l.tecnico].join('\t')));
     else partes.push(`Nenhuma ${secao.tipo} programada.`);
-    partes.push([`Subtotal ${secao.titulo}`,'',secao.subtotalTexto,''].join('\t'),'');
+    partes.push([`Subtotal ${secao.titulo}`,'','',secao.subtotalTexto,''].join('\t'),'');
   });
-  partes.push(['Total geral','',dados.totalTexto,''].join('\t'));
+  partes.push(['Total geral','','',dados.totalTexto,''].join('\t'));
   return partes.join('\n');
 }
 function pdCopiarSelecionandoPrevia(dados){
@@ -7292,27 +7324,27 @@ function baixarProgramacaoDiaExcel(){
   const [prev,corr]=dados.secoes;
   const linhas=[[dados.titulo],
     [`${prev.linhas.length} preventiva(s) · ${corr.linhas.length} corretiva(s) · HH total: ${dados.totalTexto}`],[],
-    ['Tipo','Ordem','Atividade','HH','Técnico']];
+    ['#','Tipo','Ordem','Atividade','HH','Técnico']];
   const tiposLinha=['titulo','resumo','vazia','cabecalho'];
   dados.secoes.forEach(secao=>{
     secao.linhas.forEach(l=>{
-      linhas.push([secao.titulo.slice(0,-1),l.ordem,l.atividade,
+      linhas.push([l.numero,secao.titulo.slice(0,-1),l.ordem,l.atividade,
         l.hh?Number(l.hh.replace(',','.')):'',l.tecnico]);
       tiposLinha.push('dado');
     });
-    linhas.push([`Subtotal ${secao.titulo}`,'','',
+    linhas.push([`Subtotal ${secao.titulo}`,'','','',
       Number(secao.subtotalTexto.replace(',','.'))||0,'']);
     tiposLinha.push('subtotal');
   });
-  linhas.push(['Total geral','','',Number(dados.totalTexto.replace(',','.'))||0,'']);
+  linhas.push(['Total geral','','','',Number(dados.totalTexto.replace(',','.'))||0,'']);
   tiposLinha.push('total');
   const wb=XLSX.utils.book_new();
   wb.Props={Title:dados.titulo,Subject:'',Author:'',Creator:'',Company:'',Keywords:'',Category:''};
   const ws=XLSX.utils.aoa_to_sheet(linhas);
-  ws['!cols']=[{wch:16},{wch:18},{wch:62},{wch:10},{wch:30}];
+  ws['!cols']=[{wch:6},{wch:16},{wch:18},{wch:58},{wch:10},{wch:30}];
   ws['!rows']=[{hpt:24},{hpt:16},{hpt:6},{hpt:20}];
-  ws['!merges']=[{s:{r:0,c:0},e:{r:0,c:4}},{s:{r:1,c:0},e:{r:1,c:4}}];
-  ws['!autofilter']={ref:`A4:E${linhas.length-1}`};
+  ws['!merges']=[{s:{r:0,c:0},e:{r:0,c:5}},{s:{r:1,c:0},e:{r:1,c:5}}];
+  ws['!autofilter']={ref:`A4:F${linhas.length-1}`};
   ws['!freeze']={xSplit:0,ySplit:4,topLeftCell:'A5',activePane:'bottomLeft',state:'frozen'};
   ws['!sheetViews']=[{showGridLines:false}];
   ws['!printTitleRows']='1:4';
@@ -7322,24 +7354,24 @@ function baixarProgramacaoDiaExcel(){
   let zebra=0;
   tiposLinha.forEach((tipoLinha,i)=>{
     const r=i+1;
-    ['A','B','C','D','E'].forEach(col=>{
+    ['A','B','C','D','E','F'].forEach(col=>{
       const celula=ws[col+r];if(!celula)return;
       if(tipoLinha==='titulo')celula.s={font:{name:'Calibri',sz:15,bold:true,color:{rgb:'FFFFFF'}},fill:{fgColor:{rgb:'1E3A5F'}},alignment:{vertical:'center'}};
       else if(tipoLinha==='resumo')celula.s={font:{name:'Calibri',sz:11,color:{rgb:'44546A'}},alignment:{vertical:'center'}};
-      else if(tipoLinha==='cabecalho')celula.s={font:{name:'Calibri',sz:11,bold:true,color:{rgb:'FFFFFF'}},fill:{fgColor:{rgb:'1E3A5F'}},alignment:{vertical:'center'},border:borda};
+      else if(tipoLinha==='cabecalho')celula.s={font:{name:'Calibri',sz:11,bold:true,color:{rgb:'FFFFFF'}},fill:{fgColor:{rgb:'1E3A5F'}},alignment:{vertical:'center',horizontal:col==='A'?'center':'left'},border:borda};
       else if(tipoLinha==='dado'){
         const fundo=zebra%2?'EEF2F7':'FFFFFF';
-        celula.s={font:{name:'Calibri',sz:11,bold:col==='B',color:{rgb:'1F2937'}},
+        celula.s={font:{name:'Calibri',sz:11,bold:col==='C',color:{rgb:'1F2937'}},
           fill:{fgColor:{rgb:fundo}},border:borda,
-          alignment:{vertical:'center',wrapText:col==='C',horizontal:col==='D'?'right':'left'}};
+          alignment:{vertical:'center',wrapText:col==='D',horizontal:col==='E'?'right':(col==='A'?'center':'left')}};
       }else{
         celula.s={font:{name:'Calibri',sz:11,bold:true,color:{rgb:'1F2937'}},
           fill:{fgColor:{rgb:tipoLinha==='subtotal'?'EEF2F7':'DBE5F1'}},border:borda,
-          alignment:{vertical:'center',horizontal:col==='D'?'right':'left'}};
+          alignment:{vertical:'center',horizontal:col==='E'?'right':'left'}};
       }
     });
     if(tipoLinha==='dado')zebra++;
-    if(ws['D'+r]&&tipoLinha!=='cabecalho')ws['D'+r].z='0,00';
+    if(ws['E'+r]&&tipoLinha!=='cabecalho')ws['E'+r].z='0,00';
   });
   XLSX.utils.book_append_sheet(wb,ws,'Programação');
   XLSX.writeFile(wb,`programacao-manutencao-${dados.dataISO}.xlsx`);
@@ -7427,21 +7459,21 @@ function baixarProgramacaoDiaPDF(){
   dados.secoes.forEach(secao=>{
     if(y>245){doc.addPage();y=16;}
     doc.setFont('helvetica','bold');doc.setFontSize(12);doc.setTextColor(30,58,95);
-    doc.text(secao.titulo,14,y);
+    doc.text(`${secao.titulo} (${secao.linhas.length})`,14,y);
     const corpo=secao.linhas.length
-      ?secao.linhas.map(l=>[l.ordem,l.atividade,l.hh,l.tecnico])
-      :[[{content:`Nenhuma ${secao.tipo} programada.`,colSpan:4,styles:{textColor:[100,116,139]}}]];
+      ?secao.linhas.map(l=>[l.numero,l.ordem,l.atividade,l.hh,l.tecnico])
+      :[[{content:`Nenhuma ${secao.tipo} programada.`,colSpan:5,styles:{textColor:[100,116,139]}}]];
     doc.autoTable({startY:y+2.5,
-      head:[['Ordem','Atividade','HH','Técnico']],
+      head:[['#','Ordem','Atividade','HH','Técnico']],
       body:[...corpo,
-        [{content:`Subtotal ${secao.titulo}`,colSpan:2,styles:{fontStyle:'bold',fillColor:[238,242,247]}},
+        [{content:`Subtotal ${secao.titulo}`,colSpan:3,styles:{fontStyle:'bold',fillColor:[238,242,247]}},
          {content:secao.subtotalTexto,styles:{fontStyle:'bold',halign:'right',fillColor:[238,242,247]}},
          {content:'',styles:{fillColor:[238,242,247]}}]],
       theme:'grid',
       styles:{font:'helvetica',fontSize:10,cellPadding:2.6,textColor:[31,41,55],lineColor:[201,210,222],valign:'middle'},
       headStyles:{fillColor:marinho,textColor:255,fontStyle:'bold'},
       alternateRowStyles:{fillColor:[238,242,247]},
-      columnStyles:{0:{cellWidth:30,fontStyle:'bold'},2:{cellWidth:18,halign:'right'},3:{cellWidth:46}},
+      columnStyles:{0:{cellWidth:10,halign:'center'},1:{cellWidth:28,fontStyle:'bold'},3:{cellWidth:18,halign:'right'},4:{cellWidth:44}},
       margin:{left:14,right:14,top:16,bottom:16},
       didDrawPage:(d)=>{
         doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(120,130,145);
@@ -8000,60 +8032,144 @@ document.addEventListener('DOMContentLoaded',()=>{
 
 // Colar última página do Dashboard Executivo nos Indicadores
 function preencherIndicadoresColados(){
-  const texto=document.getElementById('indicadores-colar').value||'';
+  const area=document.getElementById('indicadores-colar');
+  const textoBruto=area?area.value||'':'';
   const status=document.getElementById('indicadores-colar-status');
-  if(!texto.trim()){status.textContent='Cole a última página primeiro.';status.style.color='#dc2626';return;}
-  const norm=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  const avisar=(msg,cor)=>{ if(status){status.textContent=msg;status.style.color=cor;} };
+  if(!textoBruto.trim()){avisar('Cole a última página primeiro.','#dc2626');return false;}
+  const norm=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
+  // Rótulos conhecidos (última página do Dashboard Executivo e texto
+  // simples rotulado). A lista também serve para separar o texto quando
+  // a colagem chega numa linha só: cada rótulo conhecido abre uma linha.
+  const mapa=[
+    ['equipamento','Equipamento',['Equipamento'],'texto'],
+    ['data','Data',['Data'],'data'],
+    ['tempo_operacao','Tempo de Operação',['Tempo de Operação','Tempo de operação','Tempo operação','Horas de operação','Tempo trabalhado'],'tempo'],
+    ['falhas_mtbf','Total de Paradas (MTBF)',['Total de Paradas (MTBF)','Paradas (MTBF)','Total de falhas (MTBF)','Falhas (MTBF)'],'numero'],
+    ['tempo_reparo','Tempo de Reparo',['Tempo de Reparo','Tempo reparo','Horas de reparo'],'tempo'],
+    ['falhas_mttr','Total de Paradas (MTTR)',['Total de Paradas (MTTR)','Paradas (MTTR)','Total de falhas (MTTR)','Falhas (MTTR)','Total de reparos (MTTR)'],'numero'],
+    ['t','Tempo (t) para Confiabilidade',['Tempo (t) para Confiabilidade','Tempo para Confiabilidade','Tempo t para Confiabilidade'],'tempo'],
+    ['realizado','Preventiva Realizada',['Preventiva Realizada','Preventivas realizadas','Preventiva realizada'],'numero'],
+    ['programado','Preventiva Programada',['Preventiva Programada','Preventivas programadas','Preventiva programada'],'numero'],
+    ['hhExecutada','HH Serviços Executados',['HH Serviços Executados','HH executada','HH executadas'],'tempo'],
+    ['hhPlanejada','HH Serviços Planejados',['HH Serviços Planejados','HH planejada','HH planejadas'],'tempo'],
+    ['carga_horaria_os','Carga Horária Total',['Carga Horária Total','Carga horária'],'tempo'],
+    ['capacidade_horas','Capacidade Disponível',['Capacidade Disponível','Capacidade disponivel','Capacidade'],'tempo'],
+    ['os_atrasadas','OS Atrasadas',['OS Atrasadas','Ordens atrasadas'],'numero'],
+    ['total_os_backlog','Total de OS',['Total de OS','Total de ordens'],'numero']
+  ];
+  const rotulosGenericosParadas=['Total de Paradas','Número de paradas','Quantidade de paradas','Total de falhas','Número de falhas','Paradas','Falhas','Total de reparos','Número de reparos','Reparos'];
+  const todosRotulos=[...mapa.flatMap(m=>m[2]),...rotulosGenericosParadas]
+    .sort((a,b)=>norm(b).length-norm(a).length);
+  // Preserva as quebras de linha da colagem (maiúsculas não apaga \n) e,
+  // se tudo vier numa linha só, quebra antes de cada rótulo conhecido.
+  let texto=String(textoBruto).replace(/\r\n?/g,'\n');
+  todosRotulos.forEach(rotulo=>{
+    const escapado=rotulo.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+    texto=texto.replace(new RegExp('([^\\n])\\s+('+escapado+'\\s*(?::|\\||\\t))','gi'),'$1\n$2');
+  });
   const linhas=texto.split('\n').map(l=>l.trim()).filter(Boolean);
-  const achar=(rotulos)=>{
+  const ehRotuloConhecido=linha=>{
+    const nl=norm(linha).replace(/^[-•*\d.)\s]+/,'');
+    return todosRotulos.some(r=>{
+      const nr=norm(r);
+      return nl===nr||nl.startsWith(nr+':')||nl.startsWith(nr+'|')||nl.startsWith(nr+' ');
+    });
+  };
+  const achar=(rotulos,excluirParenteses)=>{
     for(let i=0;i<linhas.length;i++){
-      const linha=linhas[i];const nl=norm(linha);
-      for(const r of rotulos){
-        if(nl.startsWith(norm(r))){
-          let resto=linha.slice(r.length).replace(/^[\s:\t|]+/,'').trim();
-          if(resto && /\d/.test(resto))return resto;
-          // PDF copiado pode quebrar: valor na linha seguinte
-          for(let j=i+1;j<Math.min(i+3,linhas.length);j++){
-            if(/\d/.test(linhas[j]))return linhas[j].trim();
-          }
-          return resto||null;
+      const linha=linhas[i].replace(/^[-•*]\s*/,'');
+      const nl=norm(linha);
+      for(const rotulo of rotulos){
+        const nr=norm(rotulo);
+        if(!(nl===nr||nl.startsWith(nr+':')||nl.startsWith(nr+'|')||nl.startsWith(nr+'\t')||nl.startsWith(nr+' ')))continue;
+        if(excluirParenteses&&nl.slice(nr.length).trim().startsWith('('))continue;
+        let resto=linha.slice(rotulo.length).replace(/^[\s:\t|=-]+/,'').trim();
+        if(resto)return resto;
+        // Valor na linha seguinte (PDF copiado pode quebrar assim).
+        for(let j=i+1;j<Math.min(i+3,linhas.length);j++){
+          if(ehRotuloConhecido(linhas[j]))break;
+          if(linhas[j].trim())return linhas[j].trim();
         }
+        return null;
       }
     }
     return null;
   };
-  const tempo=v=>{if(!v)return null;const m=v.match(/\d+\s*:\s*\d{1,2}|\d+(?:[.,]\d+)?\s*min|\d+(?:[.,]\d+)?/);return m?m[0].replace(/\s+/g,''):null;};
-  const numero=v=>{if(!v)return null;const m=v.match(/\d+(?:[.,]\d+)?/);return m?m[0].replace(',','.'):null;};
-  const mapa=[
-    ['equipamento',['Equipamento'],v=>v.split(/\t|\s{2,}|O Dashboard é do período/)[0].trim()],
-    ['tempo_operacao',['Tempo de Operação'],tempo],
-    ['falhas_mtbf',['Total de Paradas (MTBF)'],numero],
-    ['tempo_reparo',['Tempo de Reparo'],tempo],
-    ['falhas_mttr',['Total de Paradas (MTTR)'],numero],
-    ['t',['Tempo (t) para Confiabilidade'],tempo],
-    ['realizado',['Preventiva Realizada'],numero],
-    ['programado',['Preventiva Programada'],numero],
-    ['hhExecutada',['HH Serviços Executados'],tempo],
-    ['hhPlanejada',['HH Serviços Planejados'],tempo],
-    ['carga_horaria_os',['Carga Horária Total'],tempo],
-    ['capacidade_horas',['Capacidade Disponível'],tempo],
-    ['os_atrasadas',['OS Atrasadas'],numero],
-    ['total_os_backlog',['Total de OS'],numero]
-  ];
-  let preenchidos=0;const faltando=[];
-  mapa.forEach(([id,rotulos,extrair])=>{
-    const bruto=achar(rotulos);
-    const valor=bruto!=null?extrair(bruto):null;
-    if(valor){document.getElementById(id).value=valor;preenchidos++;}
-    else faltando.push(rotulos[0]);
+  const extrairTempo=v=>{
+    if(!v)return null;
+    const m=String(v).match(/\d+\s*:\s*\d{1,2}|\d+(?:[.,]\d+)?\s*(?:min|h)\b|\d+(?:[.,]\d+)?/i);
+    return m?m[0].replace(/\s+/g,''):null;
+  };
+  const extrairNumero=v=>{
+    if(!v)return null;
+    const m=String(v).match(/-?\d+(?:[.,]\d+)?/);
+    return m?m[0].replace(',','.'):null;
+  };
+  const extrairTexto=v=>{
+    if(!v)return null;
+    const limpo=String(v).split(/\t|\||\s{2,}|O Dashboard é do período/i)[0].trim()
+      .replace(/[;,.]+$/,'').trim();
+    return limpo||null;
+  };
+  const extrairData=v=>{
+    if(!v)return null;
+    const m=String(v).match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+    if(!m)return null;
+    const iso=`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;
+    return pdDataValidaISO(iso)?iso:null;
+  };
+  const extratores={tempo:extrairTempo,numero:extrairNumero,texto:extrairTexto,data:extrairData};
+  const valores={};const faltando=[];
+  mapa.forEach(([id,rotuloPrincipal,rotulos,tipo])=>{
+    const bruto=achar(rotulos,false);
+    const valor=bruto!=null?extratores[tipo](bruto):null;
+    if(valor!==null&&valor!==undefined&&String(valor).trim()!=='')valores[id]=valor;
+    else faltando.push(rotuloPrincipal);
   });
-  const dataBruta=achar(['Data']);
-  if(dataBruta){const m=dataBruta.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);if(m){document.getElementById('data').value=`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;preenchidos++;}}
-  if(!preenchidos){status.textContent='Não reconheci os campos. Confira se colou a última página inteira.';status.style.color='#dc2626';return;}
-  status.textContent=`✓ ${preenchidos} campos preenchidos${faltando.length?'. Não reconheci: '+faltando.join(', '):''}. Calculando e salvando...`;
-  status.style.color=faltando.length?'#d97706':'#16a34a';
-  window.__colarIndicadores=true;calcularMetricas();window.__colarIndicadores=false;
-  status.textContent=`✓ ${preenchidos} campos preenchidos, calculados e salvos no histórico/Dashboard${faltando.length?'. Não reconheci: '+faltando.join(', '):''}.`;
+  // Texto simples com "Paradas: 4" / "Reparos: 4": vale para MTBF e MTTR
+  // quando os rótulos específicos (MTBF)/(MTTR) não vieram.
+  if(valores.falhas_mtbf===undefined||valores.falhas_mttr===undefined){
+    const generico=extrairNumero(achar(rotulosGenericosParadas,true));
+    if(generico!==null){
+      if(valores.falhas_mtbf===undefined)valores.falhas_mtbf=generico;
+      if(valores.falhas_mttr===undefined)valores.falhas_mttr=generico;
+      for(let i=faltando.length-1;i>=0;i--)
+        if(['Total de Paradas (MTBF)','Total de Paradas (MTTR)'].includes(faltando[i]))faltando.splice(i,1);
+    }
+  }
+  const preenchidos=Object.keys(valores).length;
+  const textoCampos=n=>n===1?'1 campo preenchido':`${n} campos preenchidos`;
+  // TRAVA: sem os campos essenciais de MTBF/MTTR com valor maior que
+  // zero, não calcula nem salva — e nem joga o texto nos campos (era
+  // assim que um cálculo vazio entrava no Histórico/Dashboard).
+  const essenciais=[
+    ['tempo_operacao','Tempo de Operação',v=>converterHorasMinutosParaMinutos(v)],
+    ['falhas_mtbf','Total de Paradas (MTBF)',v=>parseFloat(v)],
+    ['tempo_reparo','Tempo de Reparo',v=>converterHorasMinutosParaMinutos(v)],
+    ['falhas_mttr','Total de Paradas (MTTR)',v=>parseFloat(v)]
+  ];
+  const problemasEssenciais=essenciais
+    .filter(([id,,converter])=>{
+      const n=valores[id]===undefined?NaN:converter(valores[id]);
+      return !Number.isFinite(n)||n<=0;
+    })
+    .map(([,rotulo])=>rotulo);
+  if(problemasEssenciais.length){
+    avisar(`Não calculei nem salvei: reconheci ${textoCampos(preenchidos)}, mas faltam ou estão zerados: ${problemasEssenciais.join(', ')}. Confira a colagem (um rótulo por linha, ex.: "Tempo de Operação: 720:00") e tente de novo.`,'#dc2626');
+    return false;
+  }
+  Object.entries(valores).forEach(([id,valor])=>{
+    const el=document.getElementById(id);
+    if(el)el.value=valor;
+  });
+  avisar(`✓ ${textoCampos(preenchidos)}${faltando.length?'. Não reconheci: '+faltando.join(', '):''}. Calculando e salvando...`,
+    faltando.length?'#d97706':'#16a34a');
+  window.__colarIndicadores=true;
+  try{calcularMetricas();}finally{window.__colarIndicadores=false;}
+  avisar(`✓ ${textoCampos(preenchidos)}, calculados e salvos no histórico/Dashboard${faltando.length?'. Não reconheci: '+faltando.join(', '):''}.`,
+    faltando.length?'#d97706':'#16a34a');
+  return true;
 }
 
 // ==================== DOCUMENTAÇÃO (BUSCA) ====================
