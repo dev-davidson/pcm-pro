@@ -9925,6 +9925,9 @@ function backupPopupDeveMostrar(meta,agora,opcoes){
   const instante=agora||Date.now();
   const cfg=backupPopupConfig(meta);
   if(!cfg.ativo)return false;
+  // Confirmar horário é pedido explícito de teste: popup aparece na
+  // hora, independente de já ter backup hoje ou dispensa anterior.
+  if(opcoes&&opcoes.forcar)return true;
   if(backupFeitoHoje(meta,instante))return false;
   // Ao confirmar um horário que já passou (ou é agora), o popup aparece
   // na hora, independente de dispensa/adiamento anteriores.
@@ -10059,7 +10062,7 @@ function salvarPopupBackupConfig(confirmarHorario){
   atualizarBackupUI();
   // Horário confirmado já vencido/agora, sem backup hoje: popup
   // imediatamente, sem alerta segurando e sem depender do intervalo.
-  if(verificarPopupBackup({ignorarDispensa:true}))return;
+  if(confirmarHorario&&verificarPopupBackup({forcar:true}))return;
   if(confirmarHorario)alert(`Horário salvo: ${m.lembretePopupHorario}`);
   agendarPopupBackup();
 }
