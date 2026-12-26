@@ -7741,7 +7741,126 @@ function detectarDadosNovos(m){
   }
   return !!m.dadosAlteradosEm&&(!m.ultimoBackup||new Date(m.dadosAlteradosEm).getTime()>=limite);
 }
-function fazerBackupCompleto(opcoes){
+// Nome com dia E hora (pedido de Davidson, 26/12/2026): dois backups no
+// mesmo dia não se sobrepõem — ex.: backup-pcm-2026-12-26-0118.json.
+function nomeArquivoBackup(agora){
+  const d=agora instanceof Date?agora:new Date(agora||Date.now());
+  const p=n=>String(n).padStart(2,'0');
+  return `backup-pcm-${dataLocalISO(d)}-${p(d.getHours())}${p(d.getMinutes())}.json`;
+}
+// Pasta do backup lembrada neste aparelho (File System Access API):
+// na primeira vez o app pergunta em qual pasta salvar e guarda o acesso
+// (handle) no IndexedDB; nas próximas salva direto nela, sem cair em
+// Downloads. Onde a API não existe (celular/tablet, Safari, Firefox),
+// o backup continua baixando do jeito normal.
+function backupSuportaPasta(){return typeof window!=='undefined'&&typeof window.showDirectoryPicker==='function';}
+function backupIdb(){
+  return new Promise((resolve,reject)=>{
+    if(typeof indexedDB==='undefined'){reject(new Error('sem IndexedDB'));return;}
+    const req=indexedDB.open('pcm-pro-arquivos',1);
+    req.onupgradeneeded=()=>{req.result.createObjectStore('handles');};
+    req.onsuccess=()=>resolve(req.result);
+    req.onerror=()=>reject(req.error);
+  });
+}
+async function backupPastaGuardada(){
+  try{
+    const db=await backupIdb();
+    return await new Promise((resolve,reject)=>{
+      const req=db.transaction('handles','readonly').objectStore('handles').get(`pastaBackup_${usuarioAtual}`);
+      req.onsuccess=()=>resolve(req.result||null);
+      req.onerror=()=>reject(req.error);
+    });
+  }catch(e){return null;}
+}
+async function backupGuardarPasta(handle){
+  try{
+    const db=await backupIdb();
+    await new Promise((resolve,reject)=>{
+      const tx=db.transaction('handles','readwrite');
+      tx.objectStore('handles').put(handle,`pastaBackup_${usuarioAtual}`);
+      tx.oncomplete=()=>resolve(true);
+      tx.onerror=()=>reject(tx.error);
+    });
+    return true;
+  }catch(e){return false;}
+}
+async function backupPastaComPermissao(handle){
+  if(!handle)return null;
+  try{
+    const opcoes={mode:'readwrite'};
+    if(typeof handle.queryPermission==='function'&&(await handle.queryPermission(opcoes))==='granted')return handle;
+    // Permissão expirou (comum ao reabrir o navegador): pede uma vez.
+    if(typeof handle.requestPermission==='function'&&(await handle.requestPermission(opcoes))==='granted')return handle;
+  }catch(e){}
+  return null;
+}
+async function backupEscolherPasta(){
+  if(!backupSuportaPasta())return null;
+  try{
+    const handle=await window.showDirectoryPicker({id:'pcm-pro-backup',mode:'readwrite'});
+    if(handle)await backupGuardarPasta(handle);
+    return handle||null;
+  }catch(e){
+    // Cancelar a escolha não trava nada: quem chamou cai no download normal.
+    return null;
+  }
+}
+// Botão do card Backup completo: escolher/trocar a pasta sem fazer backup.
+async function escolherPastaBackup(){
+  if(!usuarioAtual){alert('Entre no sistema para escolher a pasta do backup.');return;}
+  if(!backupSuportaPasta()){
+    alert('Este aparelho/navegador não deixa o app escolher a pasta do backup (é limitação dele, comum no celular e no tablet). Aqui o backup continua baixando para a pasta de downloads do aparelho; no computador (Chrome/Edge) dá para escolher a pasta e o app lembra dela.');
+    return;
+  }
+  const handle=await backupEscolherPasta();
+  if(handle){
+    atualizarPastaBackupUI();
+    alert(`Pasta do backup definida: "${handle.name}". Os próximos backups salvam direto nela, sem perguntar de novo.`);
+  }
+}
+async function atualizarPastaBackupUI(){
+  const el=document.getElementById('backup-pasta');
+  if(!el)return;
+  if(!backupSuportaPasta()){
+    el.textContent='Neste aparelho o backup baixa para a pasta de downloads (o navegador não deixa escolher pasta aqui).';
+    return;
+  }
+  const handle=usuarioAtual?await backupPastaGuardada():null;
+  el.textContent=handle
+    ?`Pasta do backup: "${handle.name}" (o app lembra dela neste aparelho).`
+    :'Pasta do backup: ainda não escolhida — no próximo backup o app pergunta onde salvar e lembra da pasta.';
+}
+// Grava o arquivo na pasta lembrada/escolhida; sem pasta, sem permissão
+// ou cancelando a escolha, baixa do jeito normal. Nunca lança erro para
+// quem chamou: importar/zerar seguem o fluxo com o backup baixado.
+async function salvarArquivoBackup(blob,nomeBase){
+  if(backupSuportaPasta()){
+    let pasta=await backupPastaComPermissao(await backupPastaGuardada());
+    if(!pasta)pasta=await backupEscolherPasta();
+    if(pasta){
+      try{
+        // Mesmo minuto de um backup anterior: sufixo -2, -3... em vez de sobrepor.
+        let nome=nomeBase;
+        for(let i=2;;i++){
+          try{await pasta.getFileHandle(nome,{create:false});}
+          catch(e){break;}
+          nome=nomeBase.replace(/\.json$/,`-${i}.json`);
+        }
+        const arquivo=await pasta.getFileHandle(nome,{create:true});
+        const gravador=await arquivo.createWritable();
+        await gravador.write(blob);
+        await gravador.close();
+        atualizarPastaBackupUI();
+        return {nome,pasta:pasta.name,via:'pasta'};
+      }catch(e){/* pasta sumiu/sem acesso: cai no download normal abaixo */}
+    }
+  }
+  const url=URL.createObjectURL(blob);const a=document.createElement('a');
+  a.href=url;a.download=nomeBase;a.click();setTimeout(()=>URL.revokeObjectURL(url),4000);
+  return {nome:nomeBase,pasta:null,via:'download'};
+}
+async function fazerBackupCompleto(opcoes){
   if(!usuarioAtual){alert('Entre no sistema para fazer backup.');return false;}
   const dados={app:'pcm-4.0-dashboard',versao:1,usuario:usuarioAtual,geradoEm:new Date().toISOString(),
     equipamentos:lerEquipamentos(),
@@ -7759,12 +7878,16 @@ function fazerBackupCompleto(opcoes){
     codigoCorretiva:codigoCorretiva(),
     mapa52:(()=>{try{const m=JSON.parse(localStorage.getItem('pcmProMapa52')||'null');return m?dadosEmMaiusculas(m):null;}catch(e){return null;}})()};
   const blob=new Blob([JSON.stringify(dados,null,2)],{type:'application/json;charset=utf-8;'});
-  const url=URL.createObjectURL(blob);const a=document.createElement('a');
-  a.href=url;a.download=`backup-pcm-${dataLocalISO()}.json`;a.click();URL.revokeObjectURL(url);
-  const m=lerBackupMeta();m.ultimoBackup=new Date().toISOString();delete m.adiarAte;delete m.adiarAteData;delete backupBannerDispensadoSessao[usuarioAtual];delete m.dadosAlteradosEm;delete m.dadosAlteradosOrigem;salvarBackupMeta(m);
+  const salvo=await salvarArquivoBackup(blob,nomeArquivoBackup());
+  dados.arquivoBackup=salvo;
+  const m=lerBackupMeta();m.ultimoBackup=new Date().toISOString();m.ultimoBackupArquivo=salvo.nome;m.ultimoBackupPasta=salvo.pasta||'';delete m.adiarAte;delete m.adiarAteData;delete backupBannerDispensadoSessao[usuarioAtual];delete m.dadosAlteradosEm;delete m.dadosAlteradosOrigem;salvarBackupMeta(m);
   atualizarBackupUI();
   if(opcoes&&opcoes.silencioso)return dados;
-  alert(`Backup gerado com ${dados.equipamentos.length} equipamentos, ${dados.planos.length} planos, ${dados.ordens.length} ordens (com ${dados.ordens.reduce((t,o)=>t+anexosOrdem(o).length,0)} anexos de foto/desenho), ${dados.sobressalentes.length} itens do sistema (${dados.sobressalentes.filter(ehSobressalente).length} sobressalentes, com narrativa), ${dados.ordens.reduce((t,o)=>t+itensVinculadosOrdem(o).length,0)} itens vinculados nas ordens, ${dados.tecnicos.length} técnicos (${dados.tecnicos.filter(tecnicoAtivo).length} ativos), a HH disponível da programação semanal, o histórico da programação do dia (${Object.keys(dados.programacaoDiaHistorico.dias).length} dia(s) salvo(s)), ${dados.anotacoes.length} anotações, ${dados.historico.length} registros de histórico, ${dados.analises.length} análises PCM${dados.mapa52?' e as colunas do Mapa 52 Semanas':''}.`);
+  const onde=salvo.via==='pasta'
+    ?`Salvo na pasta "${salvo.pasta}" como ${salvo.nome}.`
+    :`Baixado como ${salvo.nome} (pasta de downloads deste aparelho).`;
+  alert(`Backup gerado. ${onde}\n\nCom ${dados.equipamentos.length} equipamentos, ${dados.planos.length} planos, ${dados.ordens.length} ordens (com ${dados.ordens.reduce((t,o)=>t+anexosOrdem(o).length,0)} anexos de foto/desenho), ${dados.sobressalentes.length} itens do sistema (${dados.sobressalentes.filter(ehSobressalente).length} sobressalentes, com narrativa), ${dados.ordens.reduce((t,o)=>t+itensVinculadosOrdem(o).length,0)} itens vinculados nas ordens, ${dados.tecnicos.length} técnicos (${dados.tecnicos.filter(tecnicoAtivo).length} ativos), a HH disponível da programação semanal, o histórico da programação do dia (${Object.keys(dados.programacaoDiaHistorico.dias).length} dia(s) salvo(s)), ${dados.anotacoes.length} anotações, ${dados.historico.length} registros de histórico, ${dados.analises.length} análises PCM${dados.mapa52?' e as colunas do Mapa 52 Semanas':''}.`);
+  return dados;
 }
 
 // ==================== ZERAR APP PARA COMEÇAR ====================
@@ -7773,13 +7896,13 @@ function fazerBackupCompleto(opcoes){
 // exige digitar ZERAR para liberar o botão final. Cancelar não apaga nada.
 // Zera tudo do usuário atual (cadastros inclusive, pois os dados novos
 // sobem pelo Excel), mantém login/sessão e volta o período ao mês atual.
-function abrirZerarApp(){
+async function abrirZerarApp(){
   if(!usuarioAtual){alert('Entre no sistema para zerar o app.');return;}
-  const backup=fazerBackupCompleto({silencioso:true});
+  const backup=await fazerBackupCompleto({silencioso:true});
   if(!backup)return;
   const corpo=`
     <div class="zerar-aviso">
-      <p><strong>Backup completo baixado agora</strong> (backup-pcm-${dataLocalISO()}.json). Guarde esse arquivo: é ele que permite voltar atrás.</p>
+      <p><strong>Backup completo salvo agora</strong> (${backup.arquivoBackup&&backup.arquivoBackup.via==='pasta'?`na pasta "${backup.arquivoBackup.pasta}" como `:''}${backup.arquivoBackup?backup.arquivoBackup.nome:''}). Guarde esse arquivo: é ele que permite voltar atrás.</p>
       <p>Zerar apaga <strong>tudo</strong> deste usuário neste aparelho: ordens, planos, equipamentos, técnicos, itens/sobressalentes e movimentações de estoque, programação semanal e do dia (com o histórico de dias salvos), análises PCM, indicadores/histórico, anotações e colunas do Mapa 52 Semanas.</p>
       <p>O login continua aberto e o período volta ao mês atual. Depois é só importar os dados atualizados pelo Excel em <strong>Importar e exportar planilha</strong>.</p>
       <label for="zerar-confirmacao"><strong>Para confirmar, digite ZERAR:</strong></label>
@@ -8013,6 +8136,7 @@ function atualizarBackupUI(){
   if(!usuarioAtual){if(banner)banner.style.display='none';return;}
   const m=lerBackupMeta();const intervalo=(m.intervaloDias===undefined?7:Number(m.intervaloDias));
   if(sel)sel.value=String(intervalo);
+  if(typeof atualizarPastaBackupUI==='function')atualizarPastaBackupUI();
   if(ultimoEl)ultimoEl.textContent=m.ultimoBackup?new Date(m.ultimoBackup).toLocaleString('pt-BR'):'nunca';
   if(!banner)return;
   const agora=Date.now();
@@ -9410,10 +9534,10 @@ function impRenderizarPrevia(previa,erro){
   area.scrollIntoView({behavior:'smooth',block:'start'});
 }
 function impCancelarPrevia(){ impPreviaAtual=null; impRenderizarPrevia(null); }
-function impConfirmarImportacao(){
+async function impConfirmarImportacao(){
   if(!impPreviaAtual||!impPreviaAtual.totalValidos) return;
   if(!confirm(`Importar ${impPreviaAtual.totalValidos} registro(s) da planilha?\n\nAntes de gravar, o app baixa o backup completo (JSON) dos dados atuais. Guarde esse arquivo: é ele que permite voltar atrás.\n\nOK = baixar backup e importar\nCancelar = não importar`)) return;
-  fazerBackupCompleto();
+  await fazerBackupCompleto();
   const resumo=impAplicarPrevia(impPreviaAtual);
   impPreviaAtual=null;
   if(!resumo){ impRenderizarPrevia(null,'Não consegui gravar a importação (espaço do navegador?). Seus dados anteriores continuam como estavam; confira e tente de novo.'); return; }
