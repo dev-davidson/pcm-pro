@@ -54,7 +54,7 @@ Atualizada em 22/12/2026, a pedido de Davidson: para não perder nem esquecer co
 - Os dados são separados pelo nome digitado: equipamentos, planos, ordens, sobressalentes, programação, anotações e histórico ficam ligados a esse nome neste navegador/aparelho.
 - A sessão fica lembrada neste navegador; ao reabrir, o app pode entrar direto.
 - Sair encerra a sessão, mas não apaga os dados salvos.
-- **Atualizar app** (no login e em Configurações e Importação) força a busca da versão mais recente; o aviso automático de nova versão continua aparecendo quando houver atualização. Atualizar nunca apaga os dados salvos no aparelho; se já estiver na versão mais recente, o app avisa.
+- **Atualizar app** (no login e em Configurações e Importação) força a busca da versão mais recente; o aviso automático de nova versão aparece quando houver uma versão diferente da que está rodando — fechando o aviso ou atualizando, ele não volta para a mesma versão ao recarregar ou trocar de tela, só avisa de novo numa versão seguinte. Atualizar recarrega uma vez só e nunca apaga os dados salvos no aparelho; se já estiver na versão mais recente, o app avisa.
 
 ### Cuidados
 
@@ -422,7 +422,7 @@ Atualizada em 22/12/2026, a pedido de Davidson: para não perder nem esquecer co
 
 - O backup completo leva equipamentos, planos, ordens, técnicos, sobressalentes e movimentações de estoque, HH disponível da Programação Semanal, histórico da Programação do Dia (dias salvos), anotações, histórico de indicadores, análises PCM e colunas do Mapa 52 Semanas deste usuário.
 - Aviso de dados novos: ao criar, editar ou excluir técnicos, importar equipamentos, planos, ordens e sobressalentes, movimentar estoque, salvar indicadores, remarcar na Programação ou mexer no Mapa, aparece o banner no topo com Fazer backup agora e Lembrar amanhã, sem esperar o prazo do lembrete.
-- Lembrar amanhã adia o aviso até o dia seguinte; fazer o backup limpa o aviso. O aviso de dados novos aparece mesmo com o lembrete por tempo desligado.
+- Lembrar amanhã adia o aviso até o dia seguinte, para este usuário neste aparelho: no mesmo dia ele não volta ao trocar de tela, recarregar ou mexer em dados; no dia seguinte, o lembrete configurado e o último backup voltam a mandar. Fazer o backup limpa o aviso. O aviso de dados novos aparece mesmo com o lembrete por tempo desligado.
 - Restaurar juntando não duplica equipamento de mesma tag nem plano de mesmo código + TAG.
 - Exportar todos os dados baixa somente o histórico de indicadores em JSON; para levar tudo, use o backup completo.
 - Importar nunca apaga o que já existe: só adiciona ou atualiza — equipamento pela tag, plano por código + TAG, peça pelo código e ordem pelo número externo ou pelo número interno (PCM Pro). Na aba Ordens, a coluna Número da ordem (externo) é opcional (cabeçalhos antigos numero/om/ordem também são aceitos e caem nela): preenchida, o valor fica como número externo da ordem e reimportar o mesmo número atualiza sem duplicar (número externo repetido no arquivo é erro de linha); vazia, a ordem vive só pelo número interno OM-ano-0001, sempre gerado pelo app. A planilha exportada traz as duas colunas (externo e interno) para a revisão em lote atualizar sem duplicar. Célula vazia na planilha não apaga o que já está cadastrado.

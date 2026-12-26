@@ -100,8 +100,96 @@
   // aparece. Nunca apaga localStorage/dados do usuário: só mexe no
   // service worker e nos caches do app (pcm-pro-*).
   const UPDATE_MSG_KEY = 'pcm_pro_atualizacao_msg';
+  // O aviso de nova versão é por VERSÃO do service worker: fechar ou
+  // atualizar guarda a identidade daquela versão e ela não reaparece
+  // ao recarregar/trocar de tela. Só uma versão diferente avisa de novo.
+  const UPDATE_DISMISSED_KEY = 'pcm_pro_update_banner_dispensado_versao';
+  const UPDATE_HANDLED_KEY = 'pcm_pro_update_banner_atualizado_versao';
+  const UPDATE_RELOAD_KEY = 'pcm_pro_update_reload_versao';
   let updatingApp = false;
   let swRegistration = null;
+  let reloadAgendado = false;
+  let ativandoAtualizacao = false;
+  let identificandoBanner = false;
+
+  function recarregarUmaVez() {
+    if (reloadAgendado) return;
+    reloadAgendado = true;
+    window.location.reload();
+  }
+
+  function lerVersaoGuardada(chave) {
+    try { return localStorage.getItem(chave) || ''; } catch (e) { return ''; }
+  }
+
+  function guardarVersao(chave, versao) {
+    try { if (versao) localStorage.setItem(chave, versao); } catch (e) { /* sem armazenamento */ }
+  }
+
+  // Pergunta a versão ao service worker (ele responde o nome do cache).
+  // Worker antigo, sem essa resposta, cai na identidade "desconhecida":
+  // fechar o aviso dele também não faz o aviso voltar no reload, e a
+  // próxima versão (que já responde) volta a avisar normalmente.
+  function versaoWorker(worker) {
+    return new Promise((resolve) => {
+      if (!worker || typeof MessageChannel === 'undefined') { resolve(''); return; }
+      let pronto = false;
+      const canal = new MessageChannel();
+      const timer = setTimeout(() => { if (!pronto) { pronto = true; resolve(''); } }, 800);
+      canal.port1.onmessage = (event) => {
+        if (pronto) return;
+        pronto = true;
+        clearTimeout(timer);
+        resolve(event.data && event.data.version ? String(event.data.version) : '');
+      };
+      try {
+        worker.postMessage({ type: 'GET_VERSION' }, [canal.port2]);
+      } catch (e) {
+        clearTimeout(timer);
+        resolve('');
+      }
+    });
+  }
+
+  async function identificarAtualizacao(worker) {
+    const controller = ('serviceWorker' in navigator) ? navigator.serviceWorker.controller : null;
+    const versoes = await Promise.all([versaoWorker(worker), versaoWorker(controller)]);
+    return {
+      identidade: versoes[0] || ('desconhecida:' + ((worker && worker.scriptURL) || 'sw.js')),
+      versaoWaiting: versoes[0],
+      versaoController: versoes[1]
+    };
+  }
+
+  function bannerAtualizacaoSuprimido(identidade) {
+    return Boolean(identidade) &&
+      (identidade === lerVersaoGuardada(UPDATE_DISMISSED_KEY) ||
+       identidade === lerVersaoGuardada(UPDATE_HANDLED_KEY));
+  }
+
+  function removeUpdateBanner() {
+    const banner = document.getElementById('pwa-update-banner');
+    if (banner) banner.remove();
+  }
+
+  // Ativa a versão nova e recarrega UMA vez: pelo controllerchange,
+  // quando o worker novo assume, ou pelo prazo de segurança se esse
+  // evento não vier. A identidade fica guardada antes, então mesmo
+  // se algo travar o aviso daquela versão não volta em loop; o botão
+  // Atualizar app continua podendo tentar de novo, a pedido do usuário.
+  function ativarWorkerERecarregar(worker, identidade, mensagem) {
+    if (ativandoAtualizacao) return;
+    ativandoAtualizacao = true;
+    guardarVersao(UPDATE_HANDLED_KEY, identidade);
+    try { sessionStorage.setItem(UPDATE_RELOAD_KEY, identidade || ''); } catch (e) { /* sem armazenamento */ }
+    removeUpdateBanner();
+    if (mensagem) {
+      rememberUpdateMessage(mensagem);
+      setUpdateStatus(mensagem);
+    }
+    setTimeout(recarregarUmaVez, 1800);
+    try { worker.postMessage({ type: 'SKIP_WAITING' }); } catch (e) { /* recarrega pelo prazo */ }
+  }
 
   function updateButtons() {
     return Array.prototype.slice.call(document.querySelectorAll('[data-atualizar-app]'));
@@ -165,7 +253,7 @@
     setUpdateStatus(message);
     // Pequena espera para a mensagem aparecer; o controllerchange também
     // pode recarregar antes, quando o service worker novo assume.
-    setTimeout(() => window.location.reload(), 700);
+    setTimeout(recarregarUmaVez, 700);
   }
 
   async function atualizarApp() {
@@ -194,9 +282,10 @@
       }
 
       if (newWorker) {
-        // Ativa a versão nova; ao ativar, ela mesma apaga os caches antigos.
-        newWorker.postMessage({ type: 'SKIP_WAITING' });
-        reloadAfterUpdate('Nova versão encontrada. Atualizando o PCM Pro...');
+        // Ativa a versão nova; ao ativar, ela mesma apaga os caches
+        // antigos. Recarrega uma vez só, sem o aviso voltar depois.
+        const info = await identificarAtualizacao(newWorker);
+        ativarWorkerERecarregar(newWorker, info.identidade, 'Nova versão encontrada. Atualizando o PCM Pro...');
         return;
       }
 
@@ -247,30 +336,44 @@
         });
       }).catch(() => { /* o site continua funcionando sem o modo offline */ });
 
-      let refreshing = false;
       navigator.serviceWorker.addEventListener('controllerchange', () => {
-        // Na primeira instalação não recarrega: só troca de versão recarrega.
-        if (!hadController || refreshing) return;
-        refreshing = true;
-        window.location.reload();
+        // Na primeira instalação não recarrega: só troca de versão recarrega,
+        // e uma vez só (recarregarUmaVez trava qualquer repetição).
+        if (!hadController) return;
+        recarregarUmaVez();
       });
     });
   }
 
-  function showUpdateBanner(worker) {
-    if (document.getElementById('pwa-update-banner')) return;
-    const banner = document.createElement('div');
-    banner.id = 'pwa-update-banner';
-    banner.className = 'pwa-install-banner pwa-update-banner';
-    banner.innerHTML =
-      '<div class="pwa-install-text"><strong>Nova versão do PCM Pro</strong>' +
-      '<span>Atualize para usar a versão mais recente.</span></div>' +
-      '<button type="button" class="pwa-install-btn">Atualizar</button>' +
-      '<button type="button" class="pwa-install-close" aria-label="Depois">&times;</button>';
-    document.body.appendChild(banner);
-    banner.querySelector('.pwa-install-btn').addEventListener('click', () => {
-      worker.postMessage({ type: 'SKIP_WAITING' });
-    });
-    banner.querySelector('.pwa-install-close').addEventListener('click', () => banner.remove());
+  async function showUpdateBanner(worker) {
+    if (!worker || identificandoBanner || document.getElementById('pwa-update-banner')) return;
+    identificandoBanner = true;
+    try {
+      const info = await identificarAtualizacao(worker);
+      // Worker esperando com a MESMA versão da que já está rodando não
+      // é atualização: não avisa. Fechado/atualizado antes, idem.
+      if (info.versaoWaiting && info.versaoController &&
+          info.versaoWaiting === info.versaoController) return;
+      if (bannerAtualizacaoSuprimido(info.identidade)) return;
+      if (worker.state === 'redundant' || document.getElementById('pwa-update-banner')) return;
+      const banner = document.createElement('div');
+      banner.id = 'pwa-update-banner';
+      banner.className = 'pwa-install-banner pwa-update-banner';
+      banner.innerHTML =
+        '<div class="pwa-install-text"><strong>Nova versão do PCM Pro</strong>' +
+        '<span>Atualize para usar a versão mais recente.</span></div>' +
+        '<button type="button" class="pwa-install-btn">Atualizar</button>' +
+        '<button type="button" class="pwa-install-close" aria-label="Depois">&times;</button>';
+      document.body.appendChild(banner);
+      banner.querySelector('.pwa-install-btn').addEventListener('click', () => {
+        ativarWorkerERecarregar(worker, info.identidade, 'Nova versão encontrada. Atualizando o PCM Pro...');
+      });
+      banner.querySelector('.pwa-install-close').addEventListener('click', () => {
+        guardarVersao(UPDATE_DISMISSED_KEY, info.identidade);
+        banner.remove();
+      });
+    } finally {
+      identificandoBanner = false;
+    }
   }
 })();

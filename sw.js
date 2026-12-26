@@ -1,11 +1,11 @@
 /* PCM Pro — service worker (app instalável / offline) */
-const CACHE = 'pcm-pro-v128-20261225';
+const CACHE = 'pcm-pro-v129-20261225';
 const APP_SHELL = [
   './',
   './index.html',
-  './style.css?v=20261225equipe-nomeada',
-  './script.js?v=20261225equipe-nomeada',
-  './pwa.js?v=20261225equipe-nomeada',
+  './style.css?v=20261225banners',
+  './script.js?v=20261225banners',
+  './pwa.js?v=20261225banners',
   './manifest.webmanifest',
   './icon-192.png',
   './icon-512.png',
@@ -46,7 +46,13 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('message', (event) => {
-  if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();
+  if (!event.data) return;
+  if (event.data.type === 'SKIP_WAITING') self.skipWaiting();
+  // A página pergunta a versão para o aviso de nova versão ser por
+  // versão: fechado/atualizado, o aviso daquela versão não volta.
+  if (event.data.type === 'GET_VERSION' && event.ports && event.ports[0]) {
+    event.ports[0].postMessage({ type: 'VERSION', version: CACHE });
+  }
 });
 
 async function networkFirst(request) {

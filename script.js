@@ -7538,8 +7538,34 @@ function baixarProgramacaoDiaPDF(){
 // ==================== BACKUP COMPLETO ====================
 function chaveBackupMeta(){return `pcm_backup_meta_${usuarioAtual}`;}
 function lerBackupMeta(){try{return JSON.parse(localStorage.getItem(chaveBackupMeta())||'{}')||{};}catch(e){return {};}}
-function salvarBackupMeta(m){localStorage.setItem(chaveBackupMeta(),JSON.stringify(m));}
+function salvarBackupMeta(m){try{localStorage.setItem(chaveBackupMeta(),JSON.stringify(m));return true;}catch(e){return false;}}
 let backupSujoSuprimido=false;
+// "Lembrar amanhã": a dispensa vale por usuário até a DATA de amanhã
+// (horário local). No mesmo dia o banner não volta — nem trocando de
+// tela, nem se novos dados forem marcados depois da dispensa. A cópia
+// em memória cobre a sessão mesmo se a gravação no aparelho falhar ou
+// outra gravação do meta passar por cima; a cópia gravada cobre
+// fechar/reabrir o app. Amanhã, o lembrete configurado e o último
+// backup voltam a mandar normalmente.
+const backupBannerDispensadoSessao={};
+function backupAmanhaDataISO(agora){
+  const d=new Date(agora||Date.now());
+  d.setDate(d.getDate()+1);
+  return dataLocalISO(d);
+}
+function backupBannerAdiado(meta,agora,usuario){
+  const instante=agora||Date.now();
+  const hoje=dataLocalISO(new Date(instante));
+  const sessao=backupBannerDispensadoSessao[usuario||usuarioAtual];
+  if(sessao&&hoje<sessao)return true;
+  if(meta&&meta.adiarAteData)return hoje<String(meta.adiarAteData);
+  // Formato antigo: timestamp de quando o aviso pode voltar.
+  if(meta&&meta.adiarAte){
+    const t=new Date(meta.adiarAte).getTime();
+    return Number.isFinite(t)&&t>instante;
+  }
+  return false;
+}
 function marcarDadosAlterados(origem, silencioso){
   if(!usuarioAtual||backupSujoSuprimido)return;
   const m=lerBackupMeta();
@@ -7585,7 +7611,7 @@ function fazerBackupCompleto(opcoes){
   const blob=new Blob([JSON.stringify(dados,null,2)],{type:'application/json;charset=utf-8;'});
   const url=URL.createObjectURL(blob);const a=document.createElement('a');
   a.href=url;a.download=`backup-pcm-${dataLocalISO()}.json`;a.click();URL.revokeObjectURL(url);
-  const m=lerBackupMeta();m.ultimoBackup=new Date().toISOString();delete m.adiarAte;delete m.dadosAlteradosEm;delete m.dadosAlteradosOrigem;salvarBackupMeta(m);
+  const m=lerBackupMeta();m.ultimoBackup=new Date().toISOString();delete m.adiarAte;delete m.adiarAteData;delete backupBannerDispensadoSessao[usuarioAtual];delete m.dadosAlteradosEm;delete m.dadosAlteradosOrigem;salvarBackupMeta(m);
   atualizarBackupUI();
   if(opcoes&&opcoes.silencioso)return dados;
   alert(`Backup gerado com ${dados.equipamentos.length} equipamentos, ${dados.planos.length} planos, ${dados.ordens.length} ordens (com ${dados.ordens.reduce((t,o)=>t+anexosOrdem(o).length,0)} anexos de foto/desenho), ${dados.sobressalentes.length} itens do sistema (${dados.sobressalentes.filter(ehSobressalente).length} sobressalentes, com narrativa), ${dados.ordens.reduce((t,o)=>t+itensVinculadosOrdem(o).length,0)} itens vinculados nas ordens, ${dados.tecnicos.length} técnicos (${dados.tecnicos.filter(tecnicoAtivo).length} ativos), a HH disponível da programação semanal, o histórico da programação do dia (${Object.keys(dados.programacaoDiaHistorico.dias).length} dia(s) salvo(s)), ${dados.anotacoes.length} anotações, ${dados.historico.length} registros de histórico, ${dados.analises.length} análises PCM${dados.mapa52?' e as colunas do Mapa 52 Semanas':''}.`);
@@ -7641,7 +7667,7 @@ function confirmarZerarApp(){
   // Mantém o registro do backup recém-baixado e o intervalo escolhido,
   // sem aviso de dados novos sobre a base vazia.
   const meta=lerBackupMeta();
-  delete meta.dadosAlteradosEm;delete meta.dadosAlteradosOrigem;delete meta.adiarAte;
+  delete meta.dadosAlteradosEm;delete meta.dadosAlteradosOrigem;delete meta.adiarAte;delete meta.adiarAteData;delete backupBannerDispensadoSessao[usuarioAtual];
   salvarBackupMeta(meta);
   backupSujoSuprimido=false;
   fecharVisualizacaoRapida();
@@ -7818,7 +7844,18 @@ function restaurarBackupCompleto(event){
   reader.readAsText(file);
 }
 function salvarIntervaloBackup(v){const m=lerBackupMeta();m.intervaloDias=Number(v);salvarBackupMeta(m);atualizarBackupUI();}
-function adiarBackup(){const m=lerBackupMeta();const d=new Date();d.setDate(d.getDate()+1);m.adiarAte=d.toISOString();salvarBackupMeta(m);atualizarBackupUI();}
+function adiarBackup(){
+  if(!usuarioAtual)return;
+  const amanha=backupAmanhaDataISO();
+  backupBannerDispensadoSessao[usuarioAtual]=amanha;
+  const m=lerBackupMeta();
+  m.adiarAteData=amanha;
+  // Compatibilidade com o formato antigo: início do dia de amanhã (local).
+  const inicio=new Date();inicio.setDate(inicio.getDate()+1);inicio.setHours(0,0,0,0);
+  m.adiarAte=inicio.toISOString();
+  salvarBackupMeta(m);
+  atualizarBackupUI();
+}
 function atualizarBackupUI(){
   const banner=document.getElementById('backup-banner');
   const ultimoEl=document.getElementById('backup-ultimo');
@@ -7829,7 +7866,14 @@ function atualizarBackupUI(){
   if(ultimoEl)ultimoEl.textContent=m.ultimoBackup?new Date(m.ultimoBackup).toLocaleString('pt-BR'):'nunca';
   if(!banner)return;
   const agora=Date.now();
-  if(m.adiarAte&&new Date(m.adiarAte).getTime()>agora){banner.style.display='none';return;}
+  if(backupBannerAdiado(m,agora,usuarioAtual)){banner.style.display='none';return;}
+  // Dispensa vencida: limpa uma vez para o lembrete voltar a valer
+  // pelo intervalo configurado / último backup / dados novos.
+  if(m.adiarAte||m.adiarAteData){
+    delete m.adiarAte;delete m.adiarAteData;
+    delete backupBannerDispensadoSessao[usuarioAtual];
+    salvarBackupMeta(m);
+  }
   const dadosNovos=detectarDadosNovos(m);
   const dias=m.ultimoBackup?Math.floor((agora-new Date(m.ultimoBackup).getTime())/86400000):null;
   let texto=null;
