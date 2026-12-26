@@ -2432,3 +2432,18 @@ html,body{overflow-x:clip}
 .pg-progdia .pg-extra-titulo{color:#93c5fd}
 .pg-progdia-total{font-weight:800;color:#f8fafc;margin-top:3px}
 .pg-progdia small{color:#94a3b8}
+
+/* Árvore estrutural de equipamentos (PLANTA -> Área -> Equipamento -> componentes) */
+.eq-visao-ativa{background:#1d4ed8!important;border-color:#3b82f6!important;color:#fff!important;font-weight:700}
+.eq-arvore{padding:6px 2px}
+.eq-arvore-planta{font-weight:800;color:#f8fafc;letter-spacing:.04em;padding:10px 14px;margin-bottom:8px;background:#141a24;border:1px solid #334155;border-radius:12px}
+.eq-arvore-linha{display:flex;align-items:center;gap:10px;padding:11px 14px;margin:6px 0;background:#141a24;border:1px solid #2b3648;border-radius:12px;cursor:pointer;color:#e5e7eb}
+.eq-arvore-linha:hover{border-color:#3b82f6}
+.eq-arvore-area-linha{margin-left:34px}
+.eq-arvore-area-nome{font-weight:800;color:#7db3ff;letter-spacing:.03em}
+.eq-arvore-nome{font-weight:600;color:#f1f5f9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.eq-arvore-tag{margin-left:auto;color:#94a3b8;font-size:.85rem;white-space:nowrap}
+.eq-arvore-ordens{color:#7db3ff;font-size:.8rem;white-space:nowrap}
+.eq-arvore-seta{background:none;border:0;color:#7db3ff;font-size:.8rem;width:22px;flex:0 0 22px;padding:2px 0;cursor:pointer;text-align:center}
+.eq-arvore-sem-filho{cursor:default}
+@media (max-width:640px){.eq-arvore-linha{padding:10px}.eq-arvore-area-linha{margin-left:14px}}

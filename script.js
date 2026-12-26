@@ -2313,6 +2313,132 @@ function criticidadeValidaEq(v){
   if(n.startsWith('baix') || n === 'b' || n === '3') return 'Baixa';
   return 'Média';
 }
+
+// ---- Árvore estrutural (literatura PCM): PLANTA -> Área/Setor ->
+// Equipamento -> componentes. O componente aponta o pai pela TAG
+// (paiTag, opcional); sem pai é raiz da área. Área vazia no componente
+// herda a do pai. Ciclo nunca entra: form, importação e leitura quebram.
+function eqMapaPorTag(lista){ return new Map((lista||[]).map(e=>[normalizarTextoEq(e.tag),e])); }
+function eqPaiDe(eq,porTag){
+  const paiTag=normalizarTextoEq(eq?.paiTag);
+  if(!paiTag||paiTag===normalizarTextoEq(eq?.tag)) return null;
+  return porTag.get(paiTag)||null;
+}
+function eqAncestrais(eq,lista){
+  const porTag=eqMapaPorTag(lista); const saida=[]; const vistos=new Set([normalizarTextoEq(eq?.tag)]);
+  let atual=eqPaiDe(eq,porTag);
+  while(atual&&!vistos.has(normalizarTextoEq(atual.tag))){
+    saida.push(atual); vistos.add(normalizarTextoEq(atual.tag));
+    atual=eqPaiDe(atual,porTag);
+  }
+  return saida;
+}
+function eqAreaEfetiva(eq,lista){
+  if(String(eq?.area||'').trim()) return String(eq.area).trim();
+  const anc=eqAncestrais(eq,lista).find(a=>String(a.area||'').trim());
+  return anc?String(anc.area).trim():'';
+}
+function eqDescendentesTags(tag,lista){
+  const filhos=new Map();
+  (lista||[]).forEach(e=>{ const pai=normalizarTextoEq(e.paiTag); if(pai){ if(!filhos.has(pai))filhos.set(pai,[]); filhos.get(pai).push(e); } });
+  const saida=new Set(); const fila=[normalizarTextoEq(tag)];
+  while(fila.length){ const atual=fila.shift(); (filhos.get(atual)||[]).forEach(f=>{ const t=normalizarTextoEq(f.tag); if(!saida.has(t)){saida.add(t);fila.push(t);} }); }
+  return saida;
+}
+function eqCriaCiclo(tag,paiTag,lista){
+  const t=normalizarTextoEq(tag), pai=normalizarTextoEq(paiTag);
+  if(!pai) return false;
+  if(pai===t) return true;
+  return eqDescendentesTags(tag,lista).has(pai);
+}
+// Monta a árvore pura (testável): raízes agrupadas por área efetiva,
+// SEM ÁREA por último; pai inexistente/self/ciclo vira raiz, ninguém some.
+function montarArvoreEquipamentos(lista){
+  const itens=(lista||[]).filter(e=>e&&String(e.tag||'').trim());
+  const porTag=eqMapaPorTag(itens);
+  const paiValido=new Map();
+  itens.forEach(e=>{ const pai=eqPaiDe(e,porTag); paiValido.set(normalizarTextoEq(e.tag),pai?normalizarTextoEq(pai.tag):''); });
+  // Quebra ciclos: seguindo os pais, se voltar ao início, solta o elo.
+  itens.forEach(e=>{
+    const inicio=normalizarTextoEq(e.tag); const vistos=new Set(); let atual=inicio;
+    while(paiValido.get(atual)){
+      if(vistos.has(atual)){ paiValido.set(inicio,''); break; }
+      vistos.add(atual); atual=paiValido.get(atual);
+      if(atual===inicio){ paiValido.set(inicio,''); break; }
+    }
+  });
+  const nos=new Map(itens.map(e=>[normalizarTextoEq(e.tag),{eq:e,filhos:[]}]));
+  const raizes=[];
+  itens.forEach(e=>{
+    const pai=paiValido.get(normalizarTextoEq(e.tag));
+    if(pai&&nos.has(pai)) nos.get(pai).filhos.push(nos.get(normalizarTextoEq(e.tag)));
+    else raizes.push(nos.get(normalizarTextoEq(e.tag)));
+  });
+  const ordenar=arr=>arr.sort((a,b)=>String(a.eq.tag||'').localeCompare(String(b.eq.tag||''),'pt-BR',{numeric:true}));
+  nos.forEach(no=>ordenar(no.filhos));
+  const grupos=new Map();
+  raizes.forEach(no=>{
+    const area=eqAreaEfetiva(no.eq,itens)||'SEM ÁREA';
+    if(!grupos.has(area))grupos.set(area,[]);
+    grupos.get(area).push(no);
+  });
+  return [...grupos.entries()]
+    .sort((a,b)=>(a[0]==='SEM ÁREA')-(b[0]==='SEM ÁREA')||a[0].localeCompare(b[0],'pt-BR'))
+    .map(([area,listaRaizes])=>({area,raizes:ordenar(listaRaizes)}));
+}
+let eqVisaoAtual='lista';
+const eqArvoreFechados=new Set();
+function definirVisaoEquipamentos(visao){ eqVisaoAtual=visao==='arvore'?'arvore':'lista'; renderizarEquipamentos(); }
+function alternarNoArvore(chave){ if(eqArvoreFechados.has(chave))eqArvoreFechados.delete(chave); else eqArvoreFechados.add(chave); renderizarEquipamentos(); }
+function eqNoArvoreHTML(no,nivel,ordensPorEq){
+  const e=no.eq; const chave='eq:'+normalizarTextoEq(e.tag);
+  const fechado=eqArvoreFechados.has(chave);
+  const seta=no.filhos.length?`<button type="button" class="eq-arvore-seta" aria-label="${fechado?'Abrir':'Fechar'} ${escapeHtml(e.tag)}" onclick="event.stopPropagation();alternarNoArvore('${chave.replace(/'/g,"\\'")}')">${fechado?'▶':'▼'}</button>`:'<span class="eq-arvore-seta eq-arvore-sem-filho"></span>';
+  const filhos=(!fechado&&no.filhos.length)?no.filhos.map(f=>eqNoArvoreHTML(f,nivel+1,ordensPorEq)).join(''):'';
+  return `<div class="eq-arvore-no" style="margin-left:${Math.min(nivel,8)*34}px">
+    <div class="eq-arvore-linha" role="button" tabindex="0" title="Abrir cadastro" onclick="novoEquipamento('${e.id}')" onkeydown="if(event.key==='Enter')novoEquipamento('${e.id}')">
+      ${seta}<span class="eq-arvore-nome">${escapeHtml(e.nome||e.tag)}</span>
+      <span class="eq-arvore-tag">${escapeHtml(e.tag)}</span>
+      ${ordensPorEq.get(e.id)?`<span class="eq-arvore-ordens">${ordensPorEq.get(e.id)} ordem(ns)</span>`:''}
+    </div>${filhos}</div>`;
+}
+function eqArvoreHTML(lista,filtrados,ordensPorEq){
+  if(!lista.length) return '<p class="om-empty">Nenhum equipamento cadastrado. Clique em “Novo equipamento” ou importe a lista da planta.</p>';
+  // Com filtro/busca, mostra quem casou + os ancestrais (contexto da árvore).
+  const manter=new Set();
+  filtrados.forEach(e=>{ manter.add(normalizarTextoEq(e.tag)); eqAncestrais(e,lista).forEach(a=>manter.add(normalizarTextoEq(a.tag))); });
+  const visiveis=lista.filter(e=>manter.has(normalizarTextoEq(e.tag)));
+  if(!visiveis.length) return '<p class="om-empty">Nenhum equipamento encontrado para os filtros selecionados.</p>';
+  const grupos=montarArvoreEquipamentos(visiveis);
+  const contar=no=>1+no.filhos.reduce((t,f)=>t+contar(f),0);
+  return `<div class="eq-arvore-planta"><i class="fas fa-industry"></i> PLANTA</div>`+grupos.map(g=>{
+    const chave='area:'+normalizarTextoEq(g.area); const fechado=eqArvoreFechados.has(chave);
+    const total=g.raizes.reduce((t,no)=>t+contar(no),0);
+    return `<div class="eq-arvore-area">
+      <div class="eq-arvore-linha eq-arvore-area-linha" role="button" tabindex="0" onclick="alternarNoArvore('${chave.replace(/'/g,"\\'")}')" onkeydown="if(event.key==='Enter')alternarNoArvore('${chave.replace(/'/g,"\\'")}')">
+        <span class="eq-arvore-seta">${fechado?'▶':'▼'}</span><span class="eq-arvore-area-nome">${escapeHtml(g.area)}</span>
+        <span class="eq-arvore-tag">${g.area==='SEM ÁREA'?total+' equipamento(s)':'ÁREA'}</span>
+      </div>${fechado?'':g.raizes.map(no=>eqNoArvoreHTML(no,1,ordensPorEq)).join('')}
+    </div>`;
+  }).join('');
+}
+// Filtro por área (Ordens/Planos): área vem do cadastro do equipamento
+// (pela TAG, herdando do pai); sem cadastro, vale o setor da ordem.
+function atualizarFiltroAreasEq(idSelect){
+  const sel=document.getElementById(idSelect); if(!sel) return;
+  const atual=sel.value||'';
+  const lista=lerEquipamentos();
+  const areas=[...new Set(lista.map(e=>eqAreaEfetiva(e,lista)).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+  sel.innerHTML='<option value="">Todas as áreas</option>'+areas.map(a=>`<option ${a===atual?'selected':''}>${escapeHtml(a)}</option>`).join('');
+  if(atual&&!areas.includes(atual)) sel.value='';
+}
+function registroNaAreaEq(reg,areaFiltro,listaEq){
+  if(!areaFiltro) return true;
+  const lista=listaEq||lerEquipamentos();
+  const eq=eqMapaPorTag(lista).get(normalizarTextoEq(reg?.tag));
+  const area=eq?eqAreaEfetiva(eq,lista):String(reg?.setor||'').trim();
+  return normalizarTextoEq(area)===normalizarTextoEq(areaFiltro);
+}
 function renderizarEquipamentos(){
   const lista = lerEquipamentos();
   const busca = normalizarTextoEq(document.getElementById('eq-busca')?.value || '');
@@ -2321,7 +2447,7 @@ function renderizarEquipamentos(){
   const critFiltro = document.getElementById('eq-filtro-criticidade')?.value || '';
   // Áreas disponíveis no filtro, preservando a seleção atual
   if(areaSel){
-    const areas = [...new Set(lista.map(e => String(e.area || '').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+    const areas = [...new Set(lista.map(e => eqAreaEfetiva(e,lista)).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
     areaSel.innerHTML = '<option value="">Todas as áreas</option>' + areas.map(a=>`<option ${a===areaFiltro?'selected':''}>${escapeHtml(a)}</option>`).join('');
   }
   const ordensPeriodo = ordensNoPeriodo(lerOrdens());
@@ -2332,10 +2458,17 @@ function renderizarEquipamentos(){
   setTxt('eq-total-areas', new Set(lista.map(e=>normalizarTextoEq(e.area)).filter(Boolean)).size);
   setTxt('eq-total-com-ordens', lista.filter(e=>(ordensPorEq.get(e.id)||0)>0).length);
   const filtrados = lista
-    .filter(e => (!areaFiltro || String(e.area||'').trim()===areaFiltro)
+    .filter(e => (!areaFiltro || eqAreaEfetiva(e,lista)===areaFiltro)
       && (!critFiltro || e.criticidade===critFiltro)
-      && (!busca || [e.tag,e.nome,e.area,e.fabricanteModelo,e.observacoes].some(x=>normalizarTextoEq(x).includes(busca))))
+      && (!busca || [e.tag,e.nome,e.area,eqAreaEfetiva(e,lista),e.paiTag,e.fabricanteModelo,e.observacoes].some(x=>normalizarTextoEq(x).includes(busca))))
     .sort((a,b)=>String(a.tag||'').localeCompare(String(b.tag||''),'pt-BR',{numeric:true}));
+  const btnLista=document.getElementById('eq-visao-lista'), btnArvore=document.getElementById('eq-visao-arvore');
+  if(btnLista)btnLista.classList.toggle('eq-visao-ativa',eqVisaoAtual==='lista');
+  if(btnArvore)btnArvore.classList.toggle('eq-visao-ativa',eqVisaoAtual==='arvore');
+  const wrapLista=document.getElementById('eq-lista-wrap'), wrapArvore=document.getElementById('eq-arvore-wrap');
+  if(wrapLista)wrapLista.style.display=eqVisaoAtual==='lista'?'':'none';
+  if(wrapArvore){ wrapArvore.style.display=eqVisaoAtual==='arvore'?'':'none';
+    if(eqVisaoAtual==='arvore')wrapArvore.innerHTML=eqArvoreHTML(lista,filtrados,ordensPorEq); }
   const tbody = document.getElementById('eq-tabela');
   if(!tbody) return;
   if(!filtrados.length){
@@ -2345,7 +2478,7 @@ function renderizarEquipamentos(){
   renderizarLinhasEmLotes(tbody, filtrados, e=>`<tr>
     <td><span class="eq-tag">${escapeHtml(e.tag)}</span></td>
     <td>${escapeHtml(e.nome || '—')}${e.fabricanteModelo?`<br><small class="text-muted">${escapeHtml(e.fabricanteModelo)}${e.ano?' · '+escapeHtml(e.ano):''}</small>`:''}</td>
-    <td>${escapeHtml(e.area || '—')}</td>
+    <td>${escapeHtml(eqAreaEfetiva(e,lista) || '—')}${e.paiTag?`<br><small class="text-muted">↳ pai: ${escapeHtml(e.paiTag)}</small>`:''}</td>
     <td><span class="eq-criticidade ${escapeHtml(e.criticidade || 'Média')}">${escapeHtml(e.criticidade || 'Média')}</span></td>
     <td>${ordensPorEq.get(e.id) || 0}</td>
     <td><button class="om-icon-btn" title="Visualização rápida" onclick="verEquipamentoRapido('${e.id}')"><i class="fas fa-eye"></i></button><button class="om-icon-btn" title="Histórico de ordens" onclick="abrirEquipamento('${e.id}')"><i class="fas fa-history"></i></button><button class="om-icon-btn" title="Editar" onclick="novoEquipamento('${e.id}')"><i class="fas fa-edit"></i></button><button class="om-icon-btn" title="Excluir" onclick="excluirEquipamento('${e.id}')"><i class="fas fa-trash"></i></button></td>
@@ -2376,6 +2509,11 @@ function novoEquipamento(id=null){
   fecharFormEquipamento();
   const atual = id ? lerEquipamentos().find(e=>e.id===id) : null;
   const v = (k)=>escapeHtml(atual?.[k] ?? '');
+  const todosEq=lerEquipamentos();
+  const descendentes=atual?eqDescendentesTags(atual.tag,todosEq):new Set();
+  const opcoesPai=todosEq.filter(e=>e.id!==atual?.id&&!descendentes.has(normalizarTextoEq(e.tag)))
+    .sort((a,b)=>String(a.tag||'').localeCompare(String(b.tag||''),'pt-BR',{numeric:true}))
+    .map(e=>`<option value="${escapeHtml(e.tag)}" ${normalizarTextoEq(atual?.paiTag)===normalizarTextoEq(e.tag)?'selected':''}>${escapeHtml(e.tag)}${e.nome?' — '+escapeHtml(e.nome):''}</option>`).join('');
   formEquipamentoEstado={overflowAnterior:document.body.style.overflow||'',scrollX:window.scrollX||0,scrollY:window.scrollY||0,elementoAnterior:document.activeElement||null};
   const modal=document.createElement('div');
   modal.id='eq-form-modal';
@@ -2387,7 +2525,8 @@ function novoEquipamento(id=null){
   <form id="form-eq" onsubmit="salvarEquipamento(event, ${atual?`'${atual.id}'`:'null'})"><div class="om-form-grid">
   <div><label>Tag / Código *</label><input class="form-control" name="tag" value="${v('tag')}" required maxlength="60" placeholder="Ex.: PR-01"></div>
   <div class="om-span-2"><label>Nome / Descrição</label><input class="form-control" name="nome" value="${v('nome')}" maxlength="160" placeholder="Ex.: Prensa Hidráulica 100t"></div>
-  <div><label>Área / Local</label><input class="form-control" name="area" value="${v('area')}" maxlength="100" placeholder="Ex.: Prensas"></div>
+  <div><label>Área / Setor</label><input class="form-control" name="area" value="${v('area')}" maxlength="100" placeholder="Ex.: Utilidades" list="eq-areas"><datalist id="eq-areas">${[...new Set(todosEq.map(e=>String(e.area||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR')).map(a=>`<option value="${escapeHtml(a)}"></option>`).join('')}</datalist></div>
+  <div><label>Equipamento-pai (árvore)</label><select class="form-control" name="paiTag"><option value="">Sem pai — raiz da área</option>${opcoesPai}</select></div>
   <div><label>Criticidade</label><select class="form-control" name="criticidade">${['Alta','Média','Baixa'].map(x=>`<option ${((atual?.criticidade||'Média')===x)?'selected':''}>${x}</option>`).join('')}</select></div>
   <div><label>Fabricante / Modelo</label><input class="form-control" name="fabricanteModelo" value="${v('fabricanteModelo')}" maxlength="120" placeholder="Opcional"></div>
   <div><label>Ano</label><input class="form-control" name="ano" type="number" min="1900" max="2100" step="1" value="${v('ano')}" placeholder="Opcional"></div>
@@ -2405,6 +2544,8 @@ function salvarEquipamento(event,id){
   dados.tag = String(dados.tag || '').trim();
   if(!dados.tag){ alert('Informe a tag/código do equipamento.'); return; }
   ['nome','area','fabricanteModelo','observacoes'].forEach(k=>{ dados[k]=String(dados[k]||'').trim(); });
+  dados.area=maiusculasTexto(dados.area);
+  dados.paiTag=maiusculasTexto(String(dados.paiTag||'').trim());
   dados.criticidade = criticidadeValidaEq(dados.criticidade);
   dados.ano = dados.ano ? Number(dados.ano) : '';
   if(dados.ano !== '' && (!Number.isInteger(dados.ano) || dados.ano < 1900 || dados.ano > 2100)){ alert('Confira o ano do equipamento.'); return; }
@@ -2412,6 +2553,11 @@ function salvarEquipamento(event,id){
   const tagNorm = normalizarTextoEq(dados.tag);
   const duplicado = lista.find(e => normalizarTextoEq(e.tag)===tagNorm && e.id!==id);
   if(duplicado){ alert(`Já existe um equipamento com a tag “${duplicado.tag}”. A tag precisa ser única.`); return; }
+  if(dados.paiTag){
+    if(normalizarTextoEq(dados.paiTag)===tagNorm){ alert('O equipamento não pode ser pai dele mesmo.'); return; }
+    if(!lista.some(e=>normalizarTextoEq(e.tag)===normalizarTextoEq(dados.paiTag))){ alert(`Equipamento-pai “${dados.paiTag}” não está cadastrado. Cadastre o pai primeiro ou deixe sem pai.`); return; }
+    if(eqCriaCiclo(dados.tag,dados.paiTag,lista)){ alert('Esse pai criaria um ciclo na árvore (um componente não pode ser pai do próprio equipamento).'); return; }
+  }
   const agora = new Date().toISOString();
   if(id){
     const i = lista.findIndex(e=>e.id===id);
@@ -2426,9 +2572,11 @@ function excluirEquipamento(id){
   const eq = lerEquipamentos().find(e=>e.id===id);
   if(!eq) return;
   const nOrdens = ordensDoEquipamento(eq).length;
-  const aviso = nOrdens ? `\n\nEle tem ${nOrdens} ordem(ns) no histórico — as ordens NÃO serão excluídas, só o cadastro.` : '';
+  const filhosEq=lerEquipamentos().filter(e=>normalizarTextoEq(e.paiTag)===normalizarTextoEq(eq.tag));
+  const aviso = (nOrdens ? `\n\nEle tem ${nOrdens} ordem(ns) no histórico — as ordens NÃO serão excluídas, só o cadastro.` : '')
+    + (filhosEq.length ? `\n\nEle tem ${filhosEq.length} componente(s) na árvore — eles NÃO serão excluídos; ficam sem pai (raiz da área).` : '');
   if(!confirm(`Excluir o equipamento ${eq.tag}${eq.nome?' — '+eq.nome:''}?${aviso}`)) return;
-  if(salvarEquipamentos(lerEquipamentos().filter(e=>e.id!==id))){
+  if(salvarEquipamentos(lerEquipamentos().filter(e=>e.id!==id).map(e=>normalizarTextoEq(e.paiTag)===normalizarTextoEq(eq.tag)?{...e,paiTag:''}:e))){
     document.getElementById('eq-detalhe-area').innerHTML='';
     renderizarEquipamentos();
   }
@@ -2454,7 +2602,7 @@ function abrirEquipamento(id){
       <span><button class="btn btn-sm btn-outline-light" onclick="novoEquipamento('${eq.id}')"><i class="fas fa-edit"></i> Editar</button>
       <button class="btn btn-sm btn-outline-light" onclick="document.getElementById('eq-detalhe-area').innerHTML=''">Fechar</button></span>
     </div>
-    <p class="text-muted mb-2">Área/local: <strong>${escapeHtml(eq.area||'—')}</strong> · Criticidade: <span class="eq-criticidade ${escapeHtml(eq.criticidade||'Média')}">${escapeHtml(eq.criticidade||'Média')}</span>${eq.fabricanteModelo?' · Fabricante/modelo: <strong>'+escapeHtml(eq.fabricanteModelo)+'</strong>':''}${eq.ano?' · Ano: <strong>'+escapeHtml(eq.ano)+'</strong>':''}</p>
+    <p class="text-muted mb-2">Área/setor: <strong>${escapeHtml(eqAreaEfetiva(eq,lerEquipamentos())||'—')}</strong>${eq.paiTag?' · Equipamento-pai: <strong>'+escapeHtml(eq.paiTag)+'</strong>':''} · Criticidade: <span class="eq-criticidade ${escapeHtml(eq.criticidade||'Média')}">${escapeHtml(eq.criticidade||'Média')}</span>${eq.fabricanteModelo?' · Fabricante/modelo: <strong>'+escapeHtml(eq.fabricanteModelo)+'</strong>':''}${eq.ano?' · Ano: <strong>'+escapeHtml(eq.ano)+'</strong>':''}</p>
     ${eq.observacoes?`<p class="mb-3">${escapeHtml(eq.observacoes)}</p>`:''}
     <h4 class="mb-2">Histórico de ordens (${ordens.length})</h4>
     <div class="table-responsive"><table class="table table-hover align-middle"><thead><tr><th>Ordem</th><th>Descrição</th><th>Tipo</th><th>Status</th><th>Data prevista</th></tr></thead><tbody>${linhas}</tbody></table></div>
@@ -2465,7 +2613,7 @@ function abrirImportarEquipamentos(){
   fecharFormEquipamento();
   const area = document.getElementById('eq-form-area');
   area.innerHTML = `<section class="om-form eq-importar" id="eq-importar"><div class="d-flex justify-content-between align-items-center flex-wrap gap-2"><h3><i class="fas fa-file-import"></i> Importar equipamentos</h3><button class="btn btn-sm btn-outline-light" onclick="fecharFormEquipamento()">Fechar</button></div>
-  <p class="text-muted">Cole uma linha por equipamento, no formato <strong>tag;nome;área;criticidade</strong> (aceita também tabulação, como ao colar do Excel, e colunas extras <strong>;fabricante/modelo;ano;observações</strong>). Tag que já existe é atualizada; linha sem tag é ignorada.</p>
+  <p class="text-muted">Cole uma linha por equipamento, no formato <strong>tag;nome;área;criticidade</strong> (aceita também tabulação, como ao colar do Excel, e colunas extras <strong>;fabricante/modelo;ano;observações;pai (TAG)</strong>). Tag que já existe é atualizada; linha sem tag é ignorada.</p>
   <textarea id="eq-importar-texto" class="form-control" rows="9" placeholder="PR-01;Prensa Hidráulica 100t;Prensas;Alta&#10;CM-02;Compressor de ar;Utilidades;Média&#10;BT-03;Bomba de transferência;Utilidades;Baixa"></textarea>
   <div class="om-actions mt-2"><button class="btn btn-primary" onclick="importarEquipamentos()"><i class="fas fa-file-import"></i> Importar agora</button><button class="btn btn-outline-light" onclick="fecharFormEquipamento()">Cancelar</button></div></section>`;
   area.scrollIntoView({behavior:'smooth',block:'start'});
@@ -2492,7 +2640,8 @@ function importarEquipamentos(){
       criticidade: criticidadeValidaEq(cols[3] || 'Média'),
       fabricanteModelo: cols[4] || '',
       ano: cols[5] && Number.isFinite(Number(cols[5])) ? Number(cols[5]) : '',
-      observacoes: cols.slice(6).join('; ') || ''
+      observacoes: cols[6] || '',
+      paiTag: cols[7] || ''
     };
     const existente = porTag.get(normalizarTextoEq(tag));
     if(existente){
@@ -2505,6 +2654,10 @@ function importarEquipamentos(){
       novos++;
     }
   });
+  // Pai inexistente/ciclo no colar: ignora o elo, não trava a importação.
+  lista.forEach(e=>{
+    if(e.paiTag&&(!porTag.has(normalizarTextoEq(e.paiTag))||eqCriaCiclo(e.tag,e.paiTag,lista))) e.paiTag='';
+  });
   if(salvarEquipamentos(lista)){
     fecharFormEquipamento();
     renderizarEquipamentos();
@@ -2514,7 +2667,7 @@ function importarEquipamentos(){
 async function exportarEquipamentosCSV(){
   const lista = lerEquipamentos().slice().sort((a,b)=>String(a.tag||'').localeCompare(String(b.tag||''),'pt-BR',{numeric:true}));
   if(!lista.length){ alert('Não existem equipamentos para exportar.'); return; }
-  const cols = ['tag','nome','area','criticidade','fabricanteModelo','ano','observacoes'];
+  const cols = ['tag','nome','area','paiTag','criticidade','fabricanteModelo','ano','observacoes'];
   const csv = '\uFEFF' + [cols.join(';'), ...lista.map(e=>cols.map(k=>'"'+String(e[k] ?? '').replace(/"/g,'""')+'"').join(';'))].join('\r\n');
   await salvarArquivoApp(new Blob([csvEmMaiusculas(csv)],{type:'text/csv;charset=utf-8;'}),'Equipamentos_PCM.csv');
 }
@@ -2886,6 +3039,9 @@ function renderizarPlanos(){
   const statusFiltro=document.getElementById('pl-filtro-status')?.value||'';
   const equipFiltro=normalizarTextoEq(document.getElementById('pl-filtro-equipamento')?.value||'');
   const tagFiltro=normalizarTextoEq(document.getElementById('pl-filtro-tag')?.value||'');
+  atualizarFiltroAreasEq('pl-filtro-area');
+  const areaFiltroPl=document.getElementById('pl-filtro-area')?.value||'';
+  const listaEqPl=lerEquipamentos();
   const comStatus=lista.map(p=>({p,st:planoStatus(p)}));
   const setTxt=(id,v)=>{const el=document.getElementById(id);if(el)el.textContent=v;};
   setTxt('pl-total',lista.length);
@@ -2898,6 +3054,7 @@ function renderizarPlanos(){
       &&(!statusFiltro||st.classe===statusFiltro)
       &&(!equipFiltro||normalizarTextoEq(p.equipamento).includes(equipFiltro))
       &&(!tagFiltro||normalizarTextoEq(p.tag).includes(tagFiltro))
+      &&registroNaAreaEq(p,areaFiltroPl,listaEqPl)
       &&(!busca||[p.codigo,p.equipamento,p.tag,p.descricao,p.tarefas].some(x=>normalizarTextoEq(x).includes(busca))))
     .sort((a,b)=>ordemClasse[a.st.classe]-ordemClasse[b.st.classe]
       ||((a.st.proxima?a.st.proxima.getTime():Infinity)-(b.st.proxima?b.st.proxima.getTime():Infinity))
@@ -3638,7 +3795,8 @@ function verEquipamentoRapido(id){
     ${vrGrade([
       ['Tag / código',vrTexto(e.tag)],
       ['Nome / descrição',vrTexto(e.nome)],
-      ['Área / local',vrTexto(e.area)],
+      ['Área / setor',vrTexto(eqAreaEfetiva(e,lerEquipamentos()))],
+      ['Equipamento-pai',vrTexto(e.paiTag)],
       ['Criticidade',`<span class="eq-criticidade ${escapeHtml(e.criticidade||'Média')}">${escapeHtml(e.criticidade||'Média')}</span>`],
       ['Fabricante / modelo',vrTexto(e.fabricanteModelo)],
       ['Ano',vrTexto(e.ano)],
@@ -5298,7 +5456,8 @@ function renderizarOrdens(){
  document.getElementById('om-hh-abertas').textContent=fmtHHDecimal(abertas.reduce((s,o)=>s+hhTotalOrdem(o),0));
  const elHH=document.getElementById('om-hh-equipes'); if(elHH)elHH.textContent=quebra(abertas,sub=>fmtHHDecimal(sub.reduce((s,o)=>s+hhTotalOrdem(o),0))+' HH');
  const equipFiltroOM=normalizarTextoEq(document.getElementById('om-filtro-equipamento')?.value||''); const tagFiltroOM=normalizarTextoEq(document.getElementById('om-filtro-tag')?.value||'');
- let filtradas=lista.filter(o=>(!equipFiltroOM||normalizarTextoEq(o.equipamento).includes(equipFiltroOM))&&(!tagFiltroOM||normalizarTextoEq(o.tag).includes(tagFiltroOM))&&(!status||(status==='concluidas-encerradas'?['Concluída','Encerrada'].includes(o.status):o.status===status))&&(!tipo||o.tipo===tipo)&&(!equipe||progEquipeOrdem(o)===equipe)&&(!vencimento||(vencimento==='vencidas'?ordemVencida(o,hojeISO):!ordemVencida(o,hojeISO)))&&(!busca||[o.numero,o.numeroExterno,o.equipamento,o.tag,o.descricao,o.setor,o.responsavel,planoOrdemTexto(o),progEquipeOrdem(o)].some(x=>String(x||'').toLowerCase().includes(busca))));
+ atualizarFiltroAreasEq('om-filtro-area'); const areaFiltroOM=document.getElementById('om-filtro-area')?.value||''; const listaEqOM=lerEquipamentos();
+ let filtradas=lista.filter(o=>registroNaAreaEq(o,areaFiltroOM,listaEqOM)&&(!equipFiltroOM||normalizarTextoEq(o.equipamento).includes(equipFiltroOM))&&(!tagFiltroOM||normalizarTextoEq(o.tag).includes(tagFiltroOM))&&(!status||(status==='concluidas-encerradas'?['Concluída','Encerrada'].includes(o.status):o.status===status))&&(!tipo||o.tipo===tipo)&&(!equipe||progEquipeOrdem(o)===equipe)&&(!vencimento||(vencimento==='vencidas'?ordemVencida(o,hojeISO):!ordemVencida(o,hojeISO)))&&(!busca||[o.numero,o.numeroExterno,o.equipamento,o.tag,o.descricao,o.setor,o.responsavel,planoOrdemTexto(o),progEquipeOrdem(o)].some(x=>String(x||'').toLowerCase().includes(busca))));
  if(vencimento==='vencidas')filtradas=filtradas.slice().sort((a,b)=>String(a.dataPrevista).localeCompare(String(b.dataPrevista)));
  atualizarAlertaVencidas();
  const tbody=document.getElementById('om-tabela'); if(!filtradas.length){tbody.innerHTML=`<tr><td colspan="8" class="om-empty">Nenhuma ordem em ${escapeHtml(periodoRotulo())} para os filtros selecionados. Troque o mês no seletor do topo para ver outros meses.</td></tr>`;return;}
@@ -8640,14 +8799,16 @@ const IMP_ABAS = {
   equipamentos: { rotulo: 'Equipamentos', colunas: [
     ['tag','TAG *',['tag','codigo','tag codigo']],
     ['nome','Nome',['nome','nome descricao','descricao','equipamento']],
-    ['area','Área/Local',['area local','area','local','setor']],
+    ['area','Área/Setor',['area setor','area local','area','local','setor']],
+    ['paiTag','Pai (TAG)',['pai tag','equipamento pai','tag pai','pai']],
     ['criticidade','Criticidade',['criticidade']],
     ['fabricanteModelo','Fabricante/Modelo',['fabricante modelo','fabricante','modelo']],
     ['ano','Ano',['ano']],
     ['observacoes','Observações',['observacoes','obs']]
   ], exemplos: [
-    ['EXEMPLO-PR-01','Prensa Hidráulica','Utilidades','Alta','Fabricante X / Modelo Y',2018,'Apagar esta linha de exemplo'],
-    ['EXEMPLO-COMP-01','Compressor de Ar','Casa de Máquinas','Média','',2020,'Apagar esta linha de exemplo']
+    ['EXEMPLO-PR-01','Prensa Hidráulica','Produção','','Alta','Fabricante X / Modelo Y',2018,'Apagar esta linha de exemplo'],
+    ['EXEMPLO-PR-01-MOT','Motor da Prensa','','EXEMPLO-PR-01','Média','',2018,'Componente do EXEMPLO-PR-01 — apagar esta linha de exemplo'],
+    ['EXEMPLO-COMP-01','Compressor de Ar','Casa de Máquinas','','Média','',2020,'Apagar esta linha de exemplo']
   ]},
   // Aba unica de itens: sobressalente sim = com estoque; nao = so catalogo
   // (Itens do sistema, para pedido de compra). Narrativa e a descricao
@@ -8817,7 +8978,7 @@ function impLinhasParaRegistros(aba,linhas){
 // ---- Validação por aba: devolve {validos:[{dados,existente}], erros:[], exemplos:n}
 function impValidarEquipamentos(regs){
   const existentes=new Map(lerEquipamentos().map(e=>[normalizarTextoEq(e.tag),e]));
-  const vistos=new Set(); const validos=[]; const erros=[]; let exemplos=0;
+  const vistos=new Set(); const validos=[]; const erros=[]; const avisos=[]; let exemplos=0;
   regs.forEach(r=>{
     if(impEhExemplo(r._valores)){exemplos++;return;}
     const tag=impTexto(r.tag);
@@ -8834,12 +8995,33 @@ function impValidarEquipamentos(regs){
     if(critBruta&&!['alta','media','baixa','a','b','c','1','2','3'].some(x=>impNorm(critBruta).startsWith(x))){
       erros.push(`Linha ${r._linha}: criticidade inválida (“${critBruta}”) — use Alta, Média ou Baixa.`);return;
     }
-    validos.push({existente:existentes.get(chave)||null,dados:{
-      tag,nome:impTexto(r.nome),area:impTexto(r.area),
+    validos.push({existente:existentes.get(chave)||null,_linha:r._linha,dados:{
+      tag,nome:impTexto(r.nome),area:impTexto(r.area),paiTag:impTexto(r.paiTag),
       criticidade:critBruta?criticidadeValidaEq(critBruta):'',
       fabricanteModelo:impTexto(r.fabricanteModelo),ano,observacoes:impTexto(r.observacoes)}});
   });
-  return {validos,erros,exemplos};
+  // Árvore: pai pode estar no app ou na própria planilha. Pai inexistente,
+  // ele mesmo ou ciclo = aviso e elo ignorado (célula vazia não apaga o
+  // pai já cadastrado); o equipamento entra normalmente.
+  const tagsConhecidas=new Set([...existentes.keys(),...validos.map(v=>normalizarTextoEq(v.dados.tag))]);
+  const paiProposto=new Map([...existentes.values()].map(e=>[normalizarTextoEq(e.tag),normalizarTextoEq(e.paiTag)]));
+  validos.forEach(v=>{
+    const pai=normalizarTextoEq(v.dados.paiTag);
+    if(!pai) return;
+    if(pai===normalizarTextoEq(v.dados.tag)){ avisos.push(`Linha ${v._linha}: equipamento não pode ser pai dele mesmo — elo ignorado.`); v.dados.paiTag=''; return; }
+    if(!tagsConhecidas.has(pai)){ avisos.push(`Linha ${v._linha}: pai “${v.dados.paiTag}” não encontrado no app nem na planilha — elo ignorado, equipamento importado sem pai.`); v.dados.paiTag=''; return; }
+    const anterior=paiProposto.get(normalizarTextoEq(v.dados.tag))||'';
+    paiProposto.set(normalizarTextoEq(v.dados.tag),pai);
+    let atual=pai; const vistosCiclo=new Set();
+    while(atual&&paiProposto.get(atual)){
+      if(atual===normalizarTextoEq(v.dados.tag)||vistosCiclo.has(atual)){
+        avisos.push(`Linha ${v._linha}: pai “${v.dados.paiTag}” criaria ciclo na árvore — elo ignorado.`);
+        v.dados.paiTag=''; paiProposto.set(normalizarTextoEq(v.dados.tag),anterior); break;
+      }
+      vistosCiclo.add(atual); atual=paiProposto.get(atual);
+    }
+  });
+  return {validos,erros,exemplos,avisos};
 }
 function impValidarPlanos(regs){
   const existentes=new Map(lerPlanos().map(p=>[chavePlanoEquip(p),p]));
@@ -9002,7 +9184,7 @@ function impMesesDosRegistros(previa){
 }
 function impAnalisarPlanilha(abas){
   // abas: {equipamentos: matriz, planos: matriz, ...} -> prévia (sem gravar)
-  const previa={abas:{},totalValidos:0,totalErros:0,totalExemplos:0};
+  const previa={abas:{},totalValidos:0,totalErros:0,totalExemplos:0,totalAvisos:0};
   Object.keys(IMP_ABAS).forEach(aba=>{
     const linhas=abas[aba];
     if(!linhas||!linhas.length){previa.abas[aba]=null;return;}
@@ -9015,6 +9197,7 @@ function impAnalisarPlanilha(abas){
     previa.totalValidos+=previa.abas[aba].validos.length;
     previa.totalErros+=previa.abas[aba].erros.length;
     previa.totalExemplos+=previa.abas[aba].exemplos;
+    previa.totalAvisos+=(previa.abas[aba].avisos||[]).length;
   });
   previa.meses=impMesesDosRegistros(previa);
   return previa;
@@ -9036,7 +9219,7 @@ function impAplicarPrevia(previa){
     previa.abas.equipamentos.validos.forEach(({dados,existente})=>{
       const i=existente?lista.findIndex(e=>e.id===existente.id):-1;
       if(i>=0){lista[i]={...impMesclar(lista[i],dados),atualizadaEm:agora};atualizados++;}
-      else{lista.unshift({id:idNovo('eq'),nome:'',area:'',criticidade:'Média',fabricanteModelo:'',ano:'',observacoes:'',...impMesclar({},dados),criadaEm:agora,atualizadaEm:agora});novos++;}
+      else{lista.unshift({id:idNovo('eq'),nome:'',area:'',paiTag:'',criticidade:'Média',fabricanteModelo:'',ano:'',observacoes:'',...impMesclar({},dados),criadaEm:agora,atualizadaEm:agora});novos++;}
     });
     if(!salvarEquipamentos(lista)) return null;
     resumo.equipamentos={novos,atualizados};
@@ -9129,7 +9312,7 @@ function impModeloAbas(){
     ['Ordem recomendada: 1) Equipamentos  2) Sobressalentes/Itens (aba única)  3) Planos  4) Ordens (opcional).'],
     ['Na importação, o app mostra prévia com novos, atualizações e erros antes de gravar; importar não apaga o que já existe — atualiza pela TAG/código; e baixa o backup completo antes de gravar.'],
     [''],
-    ['Equipamentos: só a TAG é obrigatória. Criticidade: Alta, Média ou Baixa.'],
+    ['Equipamentos: só a TAG é obrigatória. Criticidade: Alta, Média ou Baixa. Árvore estrutural: Área/Setor agrupa a planta e Pai (TAG) liga o componente ao equipamento-pai (ex.: motor dentro da prensa) — os dois são opcionais; componente sem área herda a área do pai. Pai que não existe vira aviso na prévia e o equipamento entra sem pai.'],
     ['Planos: código + TAG + FT (dias) são a chave. Equipamento (nome) e TAG (código) vão em colunas separadas, como no ERP — nas abas Planos e Ordens. Planilha antiga com os dois juntos numa coluna só continua importando: o app separa. Quem manda na periodicidade é o FT. Tarefas/checklist: uma tarefa por linha dentro da célula (Alt+Enter). Peças necessárias: uma por linha no formato CODIGO;QUANTIDADE.'],
     ['Sobressalentes (aba única de itens): código e descrição obrigatórios. Narrativa completa = modelo, fator de redução, código do fabricante, marca e especificação, para comprar sem erro. Sobressalente sim = fica em estoque (preencha estoque/mínimo/local); não = só catálogo em Itens do sistema, para pedido de compra (estoque pode ficar vazio). Equipamentos ligados: TAGs separadas por vírgula.'],
     ['Técnicos NÃO entram nesta planilha: o cadastro de técnicos é só no app, na página Técnicos (nome e chapa em campos separados). Ele vai no backup completo, não na planilha de importação/exportação.'],
@@ -9190,7 +9373,7 @@ function impExportarAbas(){
     ['Datas em dd/mm/aaaa. Tarefas/checklist: uma por linha dentro da célula (Alt+Enter). Peças necessárias: uma por linha no formato CODIGO;QUANTIDADE. Não mude o nome das abas nem das colunas.']
   ];
   const cab=aba=>IMP_ABAS[aba].colunas.map(c=>c[1]);
-  const equipamentos=lerEquipamentos().map(e=>[e.tag||'',e.nome||'',e.area||'',e.criticidade||'',e.fabricanteModelo||'',impNumExport(e.ano),e.observacoes||'']);
+  const equipamentos=lerEquipamentos().map(e=>[e.tag||'',e.nome||'',e.area||'',e.paiTag||'',e.criticidade||'',e.fabricanteModelo||'',impNumExport(e.ano),e.observacoes||'']);
   const sobressalentes=lerSobressalentes().map(p=>[p.codigo||'',p.descricao||'',p.narrativa||'',ehSobressalente(p)?'sim':'nao',p.marca||'',p.unidade||'un',impNumExport(p.estoque),impNumExport(p.minimo),p.local||'',p.equipamentos||'',p.fornecedor||'',impNumExport(p.preco),p.observacoes||'']);
   const planos=lerPlanos().filter(p=>planoNoPeriodo(p)).map(p=>[p.codigo||'',p.equipamento||'',p.tag||'',p.equipe||'',p.descricao||'',impNumExport(p.ft),impNumExport(p.hhPrevista),impDataBR(p.ultimaData),String(p.tarefas||''),String(p.pecasNecessarias||'')]);
   const fechadas=['Concluída','Encerrada','Cancelada'];
@@ -9367,8 +9550,8 @@ function planilhaCompletaAbas(){
   ];
   const abas=[
     {nome:'Instruções',linhas:resumo},
-    {nome:'Equipamentos',linhas:[['TAG','Equipamento','Área/Local','Criticidade','Fabricante/Modelo','Ano','Observações','Criado em','Atualizado em'],
-      ...equipamentos.map(e=>[e.tag||'',e.nome||'',e.area||'',e.criticidade||'',e.fabricanteModelo||'',impNumExport(e.ano),e.observacoes||'',pcDataHora(e.criadaEm),pcDataHora(e.atualizadaEm)])]},
+    {nome:'Equipamentos',linhas:[['TAG','Equipamento','Área/Setor','Pai (TAG)','Criticidade','Fabricante/Modelo','Ano','Observações','Criado em','Atualizado em'],
+      ...equipamentos.map(e=>[e.tag||'',e.nome||'',e.area||'',e.paiTag||'',e.criticidade||'',e.fabricanteModelo||'',impNumExport(e.ano),e.observacoes||'',pcDataHora(e.criadaEm),pcDataHora(e.atualizadaEm)])]},
     {nome:'Sobressalentes e Itens',linhas:[['Código','Descrição','Narrativa completa','Sobressalente','Marca/Fabricante','Unidade','Estoque atual','Estoque mínimo','Local guardado','Equipamentos (TAGs)','Fornecedor','Preço estimado (R$)','Valor em estoque (R$)','Situação','Comprar (sugerido)','Observações','Criado em','Atualizado em'],
       ...itens.map(p=>[p.codigo||'',p.descricao||'',p.narrativa||'',pcSimNao(ehSobressalente(p)),p.marca||'',p.unidade||'un',impNumExport(p.estoque),impNumExport(p.minimo),p.local||'',p.equipamentos||'',p.fornecedor||'',impNumExport(p.preco),ehSobressalente(p)?impNumExport(numEstoque(p.estoque)*numEstoque(p.preco)):'',ehSobressalente(p)?statusPeca(p).rotulo:'Só catálogo',ehSobressalente(p)?impNumExport(qtdSugeridaCompra(p)):'',p.observacoes||'',pcDataHora(p.criadaEm),pcDataHora(p.atualizadaEm)])]},
     {nome:'Movimentações Estoque',linhas:[['Data','Código','Tipo','Quantidade','Efeito no estoque','Motivo','Ordem (OM)','Registrado em'],
@@ -9514,6 +9697,7 @@ function impRenderizarPrevia(previa,erro){
     return `<tr><td><strong>${IMP_ABAS[aba].rotulo}</strong></td><td>${novos} novo(s)</td><td>${atualizam} atualiza(m)</td><td>${r.erros.length?`<span class="imp-erro-txt">${r.erros.length} erro(s)</span>`:'—'}</td><td>${r.exemplos?r.exemplos+' exemplo(s) ignorado(s)':'—'}</td></tr>`;
   }).join('');
   const erros=Object.keys(IMP_ABAS).flatMap(aba=>(previa.abas[aba]?.erros||[]).map(e=>`${IMP_ABAS[aba].rotulo} — ${e}`));
+  const avisosImp=Object.keys(IMP_ABAS).flatMap(aba=>(previa.abas[aba]?.avisos||[]).map(e=>`${IMP_ABAS[aba].rotulo} — ${e}`));
   const mesesPrevia=previa.meses||impMesesDosRegistros(previa);
   const linhaMeses=(rotulo,itens)=>itens.length
     ?`<p class="imp-aviso"><i class="fas fa-calendar-days"></i> <strong>Meses dos registros — ${rotulo}:</strong> ${itens.map(x=>`${escapeHtml(x.rotulo)}: ${x.qtd}`).join(' · ')}</p>`:'';
@@ -9525,6 +9709,7 @@ function impRenderizarPrevia(previa,erro){
     <div class="table-responsive"><table class="table table-hover align-middle"><thead><tr><th>Aba</th><th>Novos</th><th>Atualizam</th><th>Erros</th><th>Exemplos</th></tr></thead><tbody>${linhasAbas}</tbody></table></div>
     ${blocoMeses}
     ${previa.totalExemplos?`<p class="imp-aviso"><i class="fas fa-info-circle"></i> ${previa.totalExemplos} linha(s) de exemplo do modelo foram ignoradas. Apague-as da planilha quando puder.</p>`:''}
+    ${avisosImp.length?`<p class="imp-aviso"><i class="fas fa-info-circle"></i> <strong>Avisos (não travam a importação):</strong></p><ul class="imp-lista-erros">${avisosImp.slice(0,30).map(e=>`<li>${escapeHtml(e)}</li>`).join('')}</ul>`:''}
     ${erros.length?`<p class="imp-aviso"><strong>Linhas com erro não entram</strong> (as demais importam normalmente). Corrija na planilha e importe de novo se quiser:</p><ul class="imp-lista-erros">${erros.slice(0,30).map(e=>`<li>${escapeHtml(e)}</li>`).join('')}${erros.length>30?`<li>... e mais ${erros.length-30} erro(s).</li>`:''}</ul>`:''}
     <p class="text-muted"><small>Importar nunca apaga o que já existe: só adiciona ou atualiza. Antes de gravar, o app baixa o backup completo para você poder voltar atrás.</small></p>
     <div class="om-actions">

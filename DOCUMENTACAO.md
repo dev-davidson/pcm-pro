@@ -97,10 +97,10 @@ Atualizada em 22/12/2026, a pedido de Davidson: para não perder nem esquecer co
 ### Como usar
 
 1. Clique em Novo equipamento (abre em janela suspensa na frente da lista, com X para fechar; clique fora ou Esc também fecham, com rolagem interna e retorno à mesma posição da lista ao fechar/salvar).
-2. Preencha tag/código, nome, área/local, criticidade (Alta, Média ou Baixa), fabricante/modelo, ano e observações. Só a tag é obrigatória.
-3. Salve. Use a busca e os filtros de área e criticidade para achar um equipamento.
+2. Preencha tag/código, nome, área/setor, equipamento-pai (opcional, escolhido pela TAG), criticidade (Alta, Média ou Baixa), fabricante/modelo, ano e observações. Só a tag é obrigatória.
+3. Salve. Use a busca e os filtros de área e criticidade para achar um equipamento. Nos botões **Lista | Árvore**, a Árvore mostra a estrutura da planta (PLANTA → Área/Setor → Equipamento → componentes, abrindo/fechando cada nível; quem não tem área fica em SEM ÁREA) e clicar num equipamento abre o cadastro dele.
 4. No ícone de olho da linha, abra a visualização rápida em janela suspensa com X para fechar (também fecha clicando fora ou com Esc), sem perder a posição da lista; o botão Editar da janela abre o formulário em janela suspensa na frente da lista, igual ao ícone de editar da linha (tag, nome, área, criticidade, fabricante/modelo, ano e observações). No ícone de histórico, abra a ficha e veja as ordens daquele equipamento; nos outros ícones, edite ou exclua.
-5. Para cadastrar muitos de uma vez, clique em Importar e cole uma linha por equipamento: tag;nome;área;criticidade. Aceita colar do Excel com tabulação e colunas extras ;fabricante/modelo;ano;observações.
+5. Para cadastrar muitos de uma vez, clique em Importar e cole uma linha por equipamento: tag;nome;área;criticidade. Aceita colar do Excel com tabulação e colunas extras ;fabricante/modelo;ano;observações;pai (TAG).
 6. Exportar CSV baixa a lista de equipamentos.
 
 ### Regras importantes
@@ -108,7 +108,8 @@ Atualizada em 22/12/2026, a pedido de Davidson: para não perder nem esquecer co
 - A tag é única: repetir uma tag já cadastrada é bloqueado.
 - Na importação, tag que já existe é atualizada, não duplica; linha sem tag é ignorada e o cabeçalho é reconhecido.
 - O histórico da ficha encontra ordens cuja TAG (campo separado do equipamento) é a do cadastro.
-- Excluir o cadastro não exclui as ordens dele.
+- Excluir o cadastro não exclui as ordens dele; os componentes dele ficam sem pai (raiz da área), sem serem excluídos.
+- Árvore estrutural: área/setor e equipamento-pai são opcionais — quem não preencher continua igual. Componente sem área herda a área do pai. Ninguém pode ser pai dele mesmo nem criar ciclo (componente virar pai do próprio equipamento); o formulário nem oferece esses pais. Na planilha de importação, a aba Equipamentos tem as colunas Área/Setor e Pai (TAG): pai que não existe no app nem na planilha, ele mesmo ou ciclo vira aviso na prévia e o equipamento entra sem pai, sem travar a importação; célula vazia não apaga área/pai já cadastrados. Área e pai vão no backup completo, no CSV, na planilha exportada e na planilha completa. Ordens e Planos ganharam filtro por área (pela TAG do cadastro, herdando do pai).
 
 ### Cuidados
 
