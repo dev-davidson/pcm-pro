@@ -9915,20 +9915,53 @@ function backupFeitoHoje(meta,agora){
   if(Number.isNaN(ultimo.getTime()))return false;
   return dataLocalISO(ultimo)===dataLocalISO(new Date(agora||Date.now()));
 }
-function backupPopupDeveMostrar(meta,agora){
+function backupPopupLimiteHoje(meta,agora){
+  const cfg=backupPopupConfig(meta);
+  const [h,min]=cfg.horario.split(':').map(Number);
+  const limite=new Date(agora||Date.now());limite.setHours(h,min,0,0);
+  return limite.getTime();
+}
+function backupPopupDeveMostrar(meta,agora,opcoes){
   const instante=agora||Date.now();
   const cfg=backupPopupConfig(meta);
   if(!cfg.ativo)return false;
   if(backupFeitoHoje(meta,instante))return false;
+  // Ao confirmar um horário que já passou (ou é agora), o popup aparece
+  // na hora, independente de dispensa/adiamento anteriores.
+  if(!(opcoes&&opcoes.ignorarDispensa)){
+    const hoje=dataLocalISO(new Date(instante));
+    if(meta&&meta.lembretePopupDispensadoData===hoje)return false;
+    if(meta&&meta.lembretePopupAdiadoAte){
+      const t=new Date(meta.lembretePopupAdiadoAte).getTime();
+      if(Number.isFinite(t)&&t>instante)return false;
+    }
+  }
+  return instante>=backupPopupLimiteHoje(meta,instante);
+}
+function backupPopupProximaVerificacao(meta,agora){
+  const instante=agora||Date.now();
+  const cfg=backupPopupConfig(meta);
+  if(!cfg.ativo)return null;
+  const limite=backupPopupLimiteHoje(meta,instante);
   const hoje=dataLocalISO(new Date(instante));
-  if(meta&&meta.lembretePopupDispensadoData===hoje)return false;
+  if(backupFeitoHoje(meta,instante)||(meta&&meta.lembretePopupDispensadoData===hoje)){
+    const amanha=new Date(limite);amanha.setDate(amanha.getDate()+1);
+    return amanha.getTime();
+  }
   if(meta&&meta.lembretePopupAdiadoAte){
     const t=new Date(meta.lembretePopupAdiadoAte).getTime();
-    if(Number.isFinite(t)&&t>instante)return false;
+    if(Number.isFinite(t)&&t>instante)return Math.max(limite,t);
   }
-  const [h,min]=cfg.horario.split(':').map(Number);
-  const limite=new Date(instante);limite.setHours(h,min,0,0);
-  return instante>=limite.getTime();
+  return Math.max(limite,instante);
+}
+let backupPopupTimer=null;
+function agendarPopupBackup(){
+  if(backupPopupTimer){clearTimeout(backupPopupTimer);backupPopupTimer=null;}
+  if(!usuarioAtual||document.getElementById('backup-popup-modal'))return null;
+  const proxima=backupPopupProximaVerificacao(lerBackupMeta(),Date.now());
+  if(!proxima)return null;
+  backupPopupTimer=setTimeout(()=>{backupPopupTimer=null;verificarPopupBackup();},Math.max(0,proxima-Date.now()));
+  return proxima;
 }
 let backupPopupElementoAnterior=null;
 function fecharPopupBackup(){
@@ -9946,6 +9979,7 @@ function dispensarPopupBackupHoje(){
   delete m.lembretePopupAdiadoAte;
   salvarBackupMeta(m);
   fecharPopupBackup();
+  agendarPopupBackup();
 }
 function adiarPopupBackup(){
   if(!usuarioAtual){fecharPopupBackup();return;}
@@ -9954,6 +9988,7 @@ function adiarPopupBackup(){
   delete m.lembretePopupDispensadoData;
   salvarBackupMeta(m);
   fecharPopupBackup();
+  agendarPopupBackup();
 }
 async function fazerBackupDoPopup(){
   fecharPopupBackup();
@@ -9989,10 +10024,13 @@ function mostrarPopupBackup(){
   modal.querySelector('.btn-success')?.focus({preventScroll:true});
   return true;
 }
-function verificarPopupBackup(){
+function verificarPopupBackup(opcoes){
   if(!usuarioAtual)return false;
   if(document.getElementById('backup-popup-modal'))return false;
-  if(!backupPopupDeveMostrar(lerBackupMeta(),Date.now()))return false;
+  if(!backupPopupDeveMostrar(lerBackupMeta(),Date.now(),opcoes)){
+    agendarPopupBackup();
+    return false;
+  }
   return mostrarPopupBackup();
 }
 function salvarPopupBackupConfig(confirmarHorario){
@@ -10019,8 +10057,11 @@ function salvarPopupBackupConfig(confirmarHorario){
   delete m.lembretePopupAdiadoAte;
   salvarBackupMeta(m);
   atualizarBackupUI();
+  // Horário confirmado já vencido/agora, sem backup hoje: popup
+  // imediatamente, sem alerta segurando e sem depender do intervalo.
+  if(verificarPopupBackup({ignorarDispensa:true}))return;
   if(confirmarHorario)alert(`Horário salvo: ${m.lembretePopupHorario}`);
-  verificarPopupBackup();
+  agendarPopupBackup();
 }
 function sincronizarPopupBackupConfigUI(m){
   const cfg=backupPopupConfig(m);
@@ -10067,13 +10108,14 @@ function atualizarBackupUI(){
   banner.style.display='flex';
 }
 setInterval(atualizarBackupUI,60000);
-// Popup diário: confere a cada 30s (pega o horário sem pesar), ao abrir
-// o app (depois do horário, sem backup hoje, mostra uma vez) e ao
-// voltar para a aba/janela.
-setInterval(verificarPopupBackup,30000);
+// Popup diário: timer exato para o horário configurado, conferência a
+// cada 5s como rede de segurança, ao abrir o app e ao voltar para a
+// aba/janela. Confirmar horário já vencido mostra na hora (acima).
+setInterval(verificarPopupBackup,5000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)verificarPopupBackup();});
 window.addEventListener('focus',verificarPopupBackup);
-document.addEventListener('DOMContentLoaded',()=>setTimeout(()=>{atualizarBackupUI();verificarPopupBackup();},500));
+window.addEventListener('pageshow',verificarPopupBackup);
+document.addEventListener('DOMContentLoaded',()=>setTimeout(()=>{atualizarBackupUI();verificarPopupBackup();agendarPopupBackup();},500));
 
 // ==================== DASHBOARD EXECUTIVO (CÓDIGO PYTHON) ====================
 async function copiarCodigoDashboardExecutivo(){
