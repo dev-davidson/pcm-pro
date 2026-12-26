@@ -3881,7 +3881,7 @@ async function baixarFMEAPDF(eqId){
 async function exportarEquipamentosCSV(){
   const lista = lerEquipamentos().slice().sort((a,b)=>String(a.tag||'').localeCompare(String(b.tag||''),'pt-BR',{numeric:true}));
   if(!lista.length){ alert('Não existem equipamentos para exportar.'); return; }
-  const cols = ['tag','nome','area','paiTag','criticidade','critSeguranca','critProducao','critQualidade','critCusto','critReserva','fabricanteModelo','ano','observacoes'];
+  const cols = ['tag','nome','area','paiTag','criticidade','fabricanteModelo','ano','observacoes'];
   const linhaEqCSV=e=>cols.map(k=>k==='criticidade'?criticidadeLetraEq(e):(e[k] ?? ''));
   const csv = '\uFEFF' + [cols.join(';'), ...lista.map(e=>linhaEqCSV(e).map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(';'))].join('\r\n');
   await salvarArquivoApp(new Blob([csvEmMaiusculas(csv)],{type:'text/csv;charset=utf-8;'}),'Equipamentos_PCM.csv');
@@ -10027,18 +10027,18 @@ const IMP_ABAS = {
     ['area','Área/Setor',['area setor','area local','area','local','setor']],
     ['paiTag','Pai (TAG)',['pai tag','equipamento pai','tag pai','pai']],
     ['criticidade','Criticidade (A/B/C)',['criticidade a b c','criticidade']],
-    ['critSeguranca','Crit. Segurança',['crit seguranca','criticidade seguranca']],
-    ['critProducao','Crit. Produção',['crit producao','criticidade producao']],
-    ['critQualidade','Crit. Qualidade',['crit qualidade','criticidade qualidade']],
-    ['critCusto','Crit. Custo',['crit custo','criticidade custo']],
-    ['critReserva','Crit. Reserva (sim/não)',['crit reserva sim nao','crit reserva','reserva']],
+    ['critSeguranca','Crit. Segurança',['crit seguranca','criticidade seguranca'],'legado'],
+    ['critProducao','Crit. Produção',['crit producao','criticidade producao'],'legado'],
+    ['critQualidade','Crit. Qualidade',['crit qualidade','criticidade qualidade'],'legado'],
+    ['critCusto','Crit. Custo',['crit custo','criticidade custo'],'legado'],
+    ['critReserva','Crit. Reserva (sim/não)',['crit reserva sim nao','crit reserva','reserva'],'legado'],
     ['fabricanteModelo','Fabricante/Modelo',['fabricante modelo','fabricante','modelo']],
     ['ano','Ano',['ano']],
     ['observacoes','Observações',['observacoes','obs']]
   ], exemplos: [
-    ['EXEMPLO-PR-01','Prensa Hidráulica','Produção','','A','Alto','Alto','Médio','Médio','Não','Fabricante X / Modelo Y',2018,'Apagar esta linha de exemplo'],
-    ['EXEMPLO-PR-01-MOT','Motor da Prensa','','EXEMPLO-PR-01','B','','','','','','',2018,'Componente do EXEMPLO-PR-01 — apagar esta linha de exemplo'],
-    ['EXEMPLO-COMP-01','Compressor de Ar','Casa de Máquinas','','','Médio','Alto','Baixo','Médio','Sim','',2020,'Sem letra: app calcula pela matriz — apagar esta linha']
+    ['EXEMPLO-PR-01','Prensa Hidráulica','Produção','','A','Fabricante X / Modelo Y',2018,'Apagar esta linha de exemplo'],
+    ['EXEMPLO-PR-01-MOT','Motor da Prensa','','EXEMPLO-PR-01','B','',2018,'Componente do EXEMPLO-PR-01 — apagar esta linha de exemplo'],
+    ['EXEMPLO-COMP-01','Compressor de Ar','Casa de Máquinas','','C','',2020,'Apagar esta linha de exemplo']
   ]},
   // Aba unica de itens: sobressalente sim = com estoque; nao = so catalogo
   // (Itens do sistema, para pedido de compra). Narrativa e a descricao
@@ -10553,7 +10553,7 @@ function impModeloAbas(){
     ['Ordem recomendada: 1) Equipamentos  2) Sobressalentes/Itens (aba única)  3) Planos  4) Ordens (opcional).'],
     ['Na importação, o app mostra prévia com novos, atualizações e erros antes de gravar; importar não apaga o que já existe — atualiza pela TAG/código; e baixa o backup completo antes de gravar.'],
     [''],
-    ['Equipamentos: só a TAG é obrigatória. Criticidade: A (alta), B (média) ou C (baixa) — ou responda as colunas Crit. (Segurança/Produção/Qualidade/Custo: Baixo, Médio ou Alto; Reserva: sim/não) e deixe a letra vazia que o app calcula pela matriz (Baixo=1, Médio=2, Alto=3, sem reserva +2; A=11+ ou Segurança/Produção Alto sem reserva, B=7–10, C=até 6). Letra preenchida vale como definição manual. Célula vazia não apaga a criticidade cadastrada. Árvore estrutural: Área/Setor agrupa a planta e Pai (TAG) liga o componente ao equipamento-pai (ex.: motor dentro da prensa) — os dois são opcionais; componente sem área herda a área do pai. Pai que não existe vira aviso na prévia e o equipamento entra sem pai.'],
+    ['Equipamentos: só a TAG é obrigatória. Criticidade: preencha só a letra A (alta), B (média) ou C (baixa) na coluna Criticidade (A/B/C). A matriz de 5 perguntas continua no cadastro do equipamento dentro do app, para quem quiser calcular por lá. Planilha antiga com as colunas Crit. Segurança/Produção/Qualidade/Custo/Reserva continua sendo aceita na importação. Célula vazia não apaga a criticidade cadastrada. Árvore estrutural: Área/Setor agrupa a planta e Pai (TAG) liga o componente ao equipamento-pai (ex.: motor dentro da prensa) — os dois são opcionais; componente sem área herda a área do pai. Pai que não existe vira aviso na prévia e o equipamento entra sem pai.'],
     ['Planos: código + TAG + FT (dias) são a chave. Equipamento (nome) e TAG (código) vão em colunas separadas, como no ERP — nas abas Planos e Ordens. Planilha antiga com os dois juntos numa coluna só continua importando: o app separa. Quem manda na periodicidade é o FT. Tarefas/checklist: uma tarefa por linha dentro da célula (Alt+Enter). Peças necessárias: uma por linha no formato CODIGO;QUANTIDADE.'],
     ['Sobressalentes (aba única de itens): código e descrição obrigatórios. Narrativa completa = modelo, fator de redução, código do fabricante, marca e especificação, para comprar sem erro. Sobressalente sim = fica em estoque (preencha estoque/mínimo/local); não = só catálogo em Itens do sistema, para pedido de compra (estoque pode ficar vazio). Equipamentos ligados: TAGs separadas por vírgula.'],
     ['Técnicos NÃO entram nesta planilha: o cadastro de técnicos é só no app, na página Técnicos (nome e chapa em campos separados). Ele vai no backup completo, não na planilha de importação/exportação.'],
@@ -10562,7 +10562,7 @@ function impModeloAbas(){
   ];
   const abas=[{nome:'Instruções',linhas:instrucoes}];
   Object.values(IMP_ABAS).forEach(aba=>{
-    abas.push({nome:aba.rotulo,linhas:[aba.colunas.slice(0,aba.colunasModelo||aba.colunas.length).map(c=>c[1]),...aba.exemplos]});
+    abas.push({nome:aba.rotulo,linhas:[aba.colunas.slice(0,aba.colunasModelo||aba.colunas.length).filter(c=>c[3]!=='legado').map(c=>c[1]),...aba.exemplos]});
   });
   return abas;
 }
@@ -10613,8 +10613,8 @@ function impExportarAbas(){
     ['O backup completo (JSON) continua sendo a cópia de segurança de tudo, incluindo histórico e movimentações. Esta planilha é para revisar cadastro, não substitui o backup.'],
     ['Datas em dd/mm/aaaa. Tarefas/checklist: uma por linha dentro da célula (Alt+Enter). Peças necessárias: uma por linha no formato CODIGO;QUANTIDADE. Não mude o nome das abas nem das colunas.']
   ];
-  const cab=aba=>IMP_ABAS[aba].colunas.map(c=>c[1]);
-  const equipamentos=lerEquipamentos().map(e=>[e.tag||'',e.nome||'',e.area||'',e.paiTag||'',criticidadeLetraEq(e),e.critSeguranca||'',e.critProducao||'',e.critQualidade||'',e.critCusto||'',e.critReserva||'',e.fabricanteModelo||'',impNumExport(e.ano),e.observacoes||'']);
+  const cab=aba=>IMP_ABAS[aba].colunas.filter(c=>c[3]!=='legado').map(c=>c[1]);
+  const equipamentos=lerEquipamentos().map(e=>[e.tag||'',e.nome||'',e.area||'',e.paiTag||'',criticidadeLetraEq(e),e.fabricanteModelo||'',impNumExport(e.ano),e.observacoes||'']);
   const sobressalentes=lerSobressalentes().map(p=>[p.codigo||'',p.descricao||'',p.narrativa||'',ehSobressalente(p)?'sim':'nao',p.marca||'',p.unidade||'un',impNumExport(p.estoque),impNumExport(p.minimo),p.local||'',p.equipamentos||'',p.fornecedor||'',impNumExport(p.preco),p.observacoes||'']);
   const planos=lerPlanos().filter(p=>planoNoPeriodo(p)).map(p=>[p.codigo||'',p.equipamento||'',p.tag||'',p.equipe||'',p.descricao||'',impNumExport(p.ft),impNumExport(p.hhPrevista),impDataBR(p.ultimaData),String(p.tarefas||''),String(p.pecasNecessarias||'')]);
   const fechadas=['Concluída','Encerrada','Cancelada'];
@@ -10792,8 +10792,8 @@ function planilhaCompletaAbas(){
   ];
   const abas=[
     {nome:'Instruções',linhas:resumo},
-    {nome:'Equipamentos',linhas:[['TAG','Equipamento','Área/Setor','Pai (TAG)','Criticidade (A/B/C)','Crit. Segurança','Crit. Produção','Crit. Qualidade','Crit. Custo','Crit. Reserva','Criticidade manual','Fabricante/Modelo','Ano','Observações','Criado em','Atualizado em'],
-      ...equipamentos.map(e=>[e.tag||'',e.nome||'',e.area||'',e.paiTag||'',criticidadeLetraEq(e),e.critSeguranca||'',e.critProducao||'',e.critQualidade||'',e.critCusto||'',e.critReserva||'',e.criticidadeManual?'sim':'não',e.fabricanteModelo||'',impNumExport(e.ano),e.observacoes||'',pcDataHora(e.criadaEm),pcDataHora(e.atualizadaEm)])]},
+    {nome:'Equipamentos',linhas:[['TAG','Equipamento','Área/Setor','Pai (TAG)','Criticidade (A/B/C)','Fabricante/Modelo','Ano','Observações','Criado em','Atualizado em'],
+      ...equipamentos.map(e=>[e.tag||'',e.nome||'',e.area||'',e.paiTag||'',criticidadeLetraEq(e),e.fabricanteModelo||'',impNumExport(e.ano),e.observacoes||'',pcDataHora(e.criadaEm),pcDataHora(e.atualizadaEm)])]},
     {nome:'Sobressalentes e Itens',linhas:[['Código','Descrição','Narrativa completa','Sobressalente','Marca/Fabricante','Unidade','Estoque atual','Estoque mínimo','Local guardado','Equipamentos (TAGs)','Fornecedor','Preço estimado (R$)','Valor em estoque (R$)','Situação','Comprar (sugerido)','Observações','Criado em','Atualizado em'],
       ...itens.map(p=>[p.codigo||'',p.descricao||'',p.narrativa||'',pcSimNao(ehSobressalente(p)),p.marca||'',p.unidade||'un',impNumExport(p.estoque),impNumExport(p.minimo),p.local||'',p.equipamentos||'',p.fornecedor||'',impNumExport(p.preco),ehSobressalente(p)?impNumExport(numEstoque(p.estoque)*numEstoque(p.preco)):'',ehSobressalente(p)?statusPeca(p).rotulo:'Só catálogo',ehSobressalente(p)?impNumExport(qtdSugeridaCompra(p)):'',p.observacoes||'',pcDataHora(p.criadaEm),pcDataHora(p.atualizadaEm)])]},
     {nome:'Movimentações Estoque',linhas:[['Data','Código','Tipo','Quantidade','Efeito no estoque','Motivo','Ordem (OM)','Registrado em'],
