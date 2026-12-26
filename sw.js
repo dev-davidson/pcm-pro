@@ -1,11 +1,11 @@
 /* PCM Pro — service worker (app instalável / offline) */
-const CACHE = 'pcm-pro-v134-20261226';
+const CACHE = 'pcm-pro-v135-20261226';
 const APP_SHELL = [
   './',
   './index.html',
-  './style.css?v=20261226arvore',
-  './script.js?v=20261226arvore',
-  './pwa.js?v=20261226arvore',
+  './style.css?v=20261226matriz',
+  './script.js?v=20261226matriz',
+  './pwa.js?v=20261226matriz',
   './manifest.webmanifest',
   './icon-192.png',
   './icon-512.png',
@@ -22,7 +22,7 @@ const CDN_ASSETS = [
   'https://unpkg.com/jspdf-autotable@3.8.3/dist/jspdf.plugin.autotable.min.js',
   'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css',
   'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css',
-  'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js',
+  'https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js',
   'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/webfonts/fa-solid-900.woff2',
   'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/webfonts/fa-regular-400.woff2',
   'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/webfonts/fa-brands-400.woff2'

@@ -2734,6 +2734,133 @@ function importarEquipamentos(){
     alert(`Importação concluída: ${novos} equipamento(s) novo(s), ${atualizados} atualizado(s)${ignorados?`, ${ignorados} linha(s) ignorada(s) sem tag`:''}.`);
   }
 }
+
+// ---- Baixar a matriz de criticidade de todos os equipamentos ----
+// Excel e PDF com as 5 respostas, pontos e A/B/C de cada equipamento,
+// ordenado A -> B -> C, depois área e TAG, com resumo de contagem.
+// Salva pela pasta lembrada com dia/hora no nome (salvarArquivoApp).
+function matrizCriticidadeDados(){
+  const lista=lerEquipamentos();
+  const rotuloNivel=v=>({alto:'ALTO',medio:'MÉDIO',baixo:'BAIXO'})[critNivelValido(v)]||'—';
+  const linhas=lista.map(e=>{
+    const calc=calcularCriticidadeEq(e);
+    return {
+      tag:String(e.tag||'').toUpperCase(),
+      equipamento:String(e.nome||'').toUpperCase(),
+      area:String(eqAreaEfetiva(e,lista)||'').toUpperCase(),
+      pai:String(e.paiTag||'').toUpperCase(),
+      seguranca:rotuloNivel(e.critSeguranca),
+      producao:rotuloNivel(e.critProducao),
+      qualidade:rotuloNivel(e.critQualidade),
+      custo:rotuloNivel(e.critCusto),
+      reserva:critReservaValida(e.critReserva)==='sim'?'SIM':(critReservaValida(e.critReserva)==='nao'?'NÃO':'—'),
+      pontos:calc?calc.pontos:'',
+      letra:criticidadeLetraEq(e),
+      origem:e.criticidadeManual?'MANUAL':(calc?'AUTOMÁTICA':'SEM MATRIZ')
+    };
+  });
+  const ordemLetra={A:0,B:1,C:2};
+  linhas.sort((a,b)=>ordemLetra[a.letra]-ordemLetra[b.letra]
+    ||a.area.localeCompare(b.area,'pt-BR',{numeric:true})
+    ||a.tag.localeCompare(b.tag,'pt-BR',{numeric:true}));
+  const resumo={total:linhas.length,
+    A:linhas.filter(l=>l.letra==='A').length,
+    B:linhas.filter(l=>l.letra==='B').length,
+    C:linhas.filter(l=>l.letra==='C').length,
+    semMatriz:linhas.filter(l=>l.origem==='SEM MATRIZ').length};
+  return {linhas,resumo};
+}
+const MATRIZ_CRIT_COLUNAS=['TAG','Equipamento','Área/Setor','Pai (TAG)','Segurança','Produção','Qualidade','Custo de reparo','Reserva','Pontos','Criticidade','Origem'];
+function matrizCriticidadeLinhaArray(l){
+  return [l.tag,l.equipamento,l.area,l.pai,l.seguranca,l.producao,l.qualidade,l.custo,l.reserva,l.pontos,l.letra,l.origem];
+}
+async function baixarMatrizCriticidadeExcel(){
+  const {linhas,resumo}=matrizCriticidadeDados();
+  if(!linhas.length){alert('Não existem equipamentos cadastrados para baixar a matriz de criticidade.');return;}
+  if(typeof XLSX==='undefined'){alert('Biblioteca de planilha ainda carregando. Tente de novo em instantes.');return;}
+  const hoje=new Date();
+  const dataBR=hoje.toLocaleDateString('pt-BR');
+  const aoa=[
+    ['Matriz de Criticidade dos Equipamentos'],
+    [`Gerada em ${dataBR} · Total: ${resumo.total} · A (alta): ${resumo.A} · B (média): ${resumo.B} · C (baixa): ${resumo.C}${resumo.semMatriz?` · Sem matriz respondida: ${resumo.semMatriz}`:''}`],
+    [],
+    MATRIZ_CRIT_COLUNAS,
+    ...linhas.map(matrizCriticidadeLinhaArray),
+    [],
+    ['Regra: Baixo=1, Médio=2, Alto=3, sem reserva +2. A com 11+ pontos ou Segurança/Produção Alto sem reserva; B com 7–10; C até 6. Origem MANUAL = letra definida na mão; SEM MATRIZ = perguntas ainda não respondidas (vale a criticidade do cadastro).']
+  ];
+  const wb=XLSX.utils.book_new();
+  wb.Props={Title:'Matriz de Criticidade dos Equipamentos',Subject:'',Author:'',Creator:'',Company:'',Keywords:'',Category:''};
+  const ws=XLSX.utils.aoa_to_sheet(aoa);
+  ws['!cols']=[{wch:16},{wch:38},{wch:22},{wch:14},{wch:13},{wch:13},{wch:13},{wch:15},{wch:11},{wch:10},{wch:13},{wch:15}];
+  ws['!merges']=[{s:{r:0,c:0},e:{r:0,c:11}},{s:{r:1,c:0},e:{r:1,c:11}},{s:{r:aoa.length-1,c:0},e:{r:aoa.length-1,c:11}}];
+  ws['!autofilter']={ref:`A4:L${4+linhas.length}`};
+  ws['!freeze']={xSplit:0,ySplit:4,topLeftCell:'A5',activePane:'bottomLeft',state:'frozen'};
+  ws['!sheetViews']=[{showGridLines:false}];
+  ws['!printTitleRows']='1:4';
+  ws.pageSetup={orientation:'landscape',paperSize:9,fitToPage:true,fitToWidth:1,fitToHeight:0};
+  ws.sheetProperties={pageSetUpPr:{fitToPage:true}};
+  const borda={top:{style:'thin',color:{rgb:'C9D2DE'}},bottom:{style:'thin',color:{rgb:'C9D2DE'}},left:{style:'thin',color:{rgb:'C9D2DE'}},right:{style:'thin',color:{rgb:'C9D2DE'}}};
+  const coresLetra={A:{forte:'C0392B',clara:'FCE4E4',texto:'FFFFFF'},B:{forte:'F1C40F',clara:'FFF6D6',texto:'1F2937'},C:{forte:'27AE60',clara:'E2EFDA',texto:'FFFFFF'}};
+  const colsLetras='ABCDEFGHIJKL'.split('');
+  const estiloCelula=(celula,estilo)=>{if(celula)celula.s=estilo;};
+  colsLetras.forEach(col=>{
+    estiloCelula(ws[col+'1'],{font:{name:'Calibri',sz:15,bold:true,color:{rgb:'FFFFFF'}},fill:{fgColor:{rgb:'1E3A5F'}},alignment:{vertical:'center'}});
+    estiloCelula(ws[col+'2'],{font:{name:'Calibri',sz:11,bold:true,color:{rgb:'44546A'}},alignment:{vertical:'center'}});
+    estiloCelula(ws[col+'4'],{font:{name:'Calibri',sz:11,bold:true,color:{rgb:'FFFFFF'}},fill:{fgColor:{rgb:'1E3A5F'}},alignment:{vertical:'center',horizontal:'center',wrapText:true},border:borda});
+  });
+  ws['!rows']=[{hpt:26},{hpt:18},{hpt:6},{hpt:30}];
+  linhas.forEach((l,i)=>{
+    const r=5+i, cor=coresLetra[l.letra];
+    colsLetras.forEach((col,ci)=>{
+      const celula=ws[col+r]; if(!celula)return;
+      const ehLetra=ci===10;
+      celula.s={
+        font:{name:'Calibri',sz:11,bold:ehLetra||ci===0,color:{rgb:ehLetra?cor.texto:'1F2937'}},
+        fill:{fgColor:{rgb:ehLetra?cor.forte:cor.clara}},
+        border:borda,
+        alignment:{vertical:'center',wrapText:ci===1||ci===2,horizontal:(ci===1||ci===2)?'left':'center'}
+      };
+    });
+  });
+  estiloCelula(ws['A'+aoa.length],{font:{name:'Calibri',sz:10,italic:true,color:{rgb:'44546A'}},alignment:{vertical:'center',wrapText:true}});
+  XLSX.utils.book_append_sheet(wb,ws,'Matriz de Criticidade');
+  await salvarPlanilhaApp(wb,'matriz-criticidade-equipamentos.xlsx');
+}
+async function baixarMatrizCriticidadePDF(){
+  const {linhas,resumo}=matrizCriticidadeDados();
+  if(!linhas.length){alert('Não existem equipamentos cadastrados para baixar a matriz de criticidade.');return;}
+  if(!window.jspdf?.jsPDF){alert('Biblioteca de PDF ainda carregando. Tente de novo em instantes.');return;}
+  const {jsPDF}=window.jspdf;
+  const doc=new jsPDF({orientation:'landscape',unit:'mm',format:'a4'});
+  const hoje=new Date();
+  doc.setFontSize(16);doc.setFont(undefined,'bold');
+  doc.text('Matriz de Criticidade dos Equipamentos',14,14);
+  doc.setFontSize(11);doc.setFont(undefined,'normal');
+  doc.text(`Gerada em ${hoje.toLocaleDateString('pt-BR')} · Total: ${resumo.total} · A (alta): ${resumo.A} · B (média): ${resumo.B} · C (baixa): ${resumo.C}${resumo.semMatriz?` · Sem matriz respondida: ${resumo.semMatriz}`:''}`,14,21);
+  const coresLetra={A:{forte:[192,57,43],clara:[252,228,228],texto:[255,255,255]},B:{forte:[241,196,15],clara:[255,246,214],texto:[31,41,55]},C:{forte:[39,174,96],clara:[226,239,218],texto:[255,255,255]}};
+  doc.autoTable({
+    startY:25,
+    head:[MATRIZ_CRIT_COLUNAS],
+    body:linhas.map(matrizCriticidadeLinhaArray),
+    theme:'grid',
+    styles:{fontSize:8,cellPadding:1.6,valign:'middle'},
+    headStyles:{fillColor:[30,58,95],textColor:[255,255,255],fontStyle:'bold',halign:'center'},
+    columnStyles:{0:{cellWidth:20,fontStyle:'bold'},1:{cellWidth:52},2:{cellWidth:32},3:{cellWidth:18,halign:'center'},4:{halign:'center'},5:{halign:'center'},6:{halign:'center'},7:{halign:'center'},8:{halign:'center'},9:{halign:'center'},10:{halign:'center',fontStyle:'bold'},11:{halign:'center'}},
+    didParseCell(dados){
+      if(dados.section!=='body')return;
+      const cor=coresLetra[linhas[dados.row.index].letra];
+      if(dados.column.index===10){dados.cell.styles.fillColor=cor.forte;dados.cell.styles.textColor=cor.texto;}
+      else dados.cell.styles.fillColor=cor.clara;
+    }
+  });
+  const fimY=(doc.lastAutoTable?.finalY||25)+7;
+  doc.setFontSize(9);
+  doc.text('Regra: Baixo=1, Médio=2, Alto=3, sem reserva +2. A com 11+ pontos ou Segurança/Produção Alto sem reserva; B com 7–10; C até 6.',14,fimY);
+  doc.text('Origem MANUAL = letra definida na mão; SEM MATRIZ = perguntas ainda não respondidas (vale a criticidade do cadastro).',14,fimY+5);
+  await salvarPdfApp(doc,'matriz-criticidade-equipamentos.pdf');
+}
+
 async function exportarEquipamentosCSV(){
   const lista = lerEquipamentos().slice().sort((a,b)=>String(a.tag||'').localeCompare(String(b.tag||''),'pt-BR',{numeric:true}));
   if(!lista.length){ alert('Não existem equipamentos para exportar.'); return; }
