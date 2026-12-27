@@ -19,7 +19,7 @@
 <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
-<link rel="stylesheet" href="style.css?v=20261227perf">
+<link rel="stylesheet" href="style.css?v=20261227carga">
 </head>
 <body>
 
@@ -2541,7 +2541,7 @@ print(&#x27;CONTEM: Dashboard gerencial com KPIs de manutenção, gráficos anal
 <h4>Anotações</h4>
 <p class="doc-serve"><strong>Para que serve:</strong> Bloco rápido de serviços a programar e lembretes de tarefas, com data e hora. Fica no menu lateral, logo abaixo da Programação do Dia (as anotações viram as corretivas dela).</p>
 <h5>Como usar</h5><ol><li>Digite o serviço ou lembrete na caixa, informe a <strong>TAG do equipamento</strong> (opcional: comece a digitar a TAG ou o nome e toque no equipamento na lista que aparece, com a criticidade A/B/C; selecionar preenche a TAG e mostra o nome) e a <strong>Urgência</strong> (Emergência, Urgente, Normal ou Baixa; sem escolher vale Normal) e clique em Salvar anotação.</li><li>A lista é a <strong>fila de corretivas priorizada</strong>: abertas ordenadas pela prioridade calculada — urgência (Emergência 40, Urgente 30, Normal 20, Baixa 10) + criticidade do equipamento (A 30, B 20, C 10; sem cadastro vale B) = <strong>P1</strong> (60+, vermelho), <strong>P2</strong> (50–59, laranja), <strong>P3</strong> (40–49, amarelo), <strong>P4</strong> (abaixo de 40, verde). A etiqueta mostra classe, letra e urgência (ex.: P1 · A · EMERGÊNCIA); empate fica quem chegou antes e concluídas vão para o fim. Anotação antiga sem TAG: se o texto citar uma TAG cadastrada, ela é reconhecida.</li><li>Na lista, use Concluir para tachar, Desfazer para voltar, Alterar para corrigir texto/TAG/urgência e Excluir para apagar.</li><li>No topo, uma linha compacta mostra o dia da semana, a data e a hora atual (relógio ao vivo).</li><li>A mesma urgência existe na <strong>ordem corretiva</strong> (campo Urgência no formulário): em Ordens a etiqueta P1–P4 aparece na linha, há filtro por urgência e a ordenação <strong>Fila priorizada (corretivas abertas)</strong>. Na Programação do Dia, as corretivas puxadas das Anotações são sugeridas nessa ordem, sem forçar. Na planilha, a aba Ordens tem a coluna <strong>Urgência</strong> (vazia não apaga a cadastrada).</li></ol>
-<h5>Regras importantes</h5><ul><li>A anotação é salva em maiúsculas, com data e hora da criação, neste navegador e ligada ao nome do login.</li><li>Anotações entram no backup completo.</li></ul>
+<h5>Regras importantes</h5><ul><li>A anotação é salva em maiúsculas, com data e hora da criação, neste navegador e ligada ao nome do login.</li><li>Anotações entram no backup completo. Com anos de anotações acumuladas, a lista mostra as 100 primeiras da fila e o restante pelo botão Mostrar mais, para a tela abrir leve sem esconder nenhuma.</li></ul>
 <h5>Cuidados</h5><ul><li>Limpar todas as anotações fica em Configurações e não tem volta pelo app.</li></ul>
 <article class="doc-tela" id="doc-tecnicos">
 <h4>Técnicos</h4>
@@ -2944,7 +2944,7 @@ print(&#x27;CONTEM: Dashboard gerencial com KPIs de manutenção, gráficos anal
 </main>
 </div>
 
-<script src="script.js?v=20261227perf"></script>
-<script src="pwa.js?v=20261227perf"></script>
+<script src="script.js?v=20261227carga"></script>
+<script src="pwa.js?v=20261227carga"></script>
 </body>
 </html>

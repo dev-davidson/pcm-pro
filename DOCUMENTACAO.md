@@ -263,6 +263,7 @@ Atualizada em 22/12/2026, a pedido de Davidson: para não perder nem esquecer co
 
 - A anotação é salva em maiúsculas, com data e hora da criação, neste navegador e ligada ao nome do login.
 - Anotações entram no backup completo.
+- Com anos de anotações acumuladas, a lista mostra as 100 primeiras da fila e o restante pelo botão **Mostrar mais**, para a tela abrir leve sem esconder nenhuma.
 
 ### Cuidados
 

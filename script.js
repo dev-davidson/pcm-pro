@@ -19,18 +19,27 @@ function campoProtegidoMaiusculas(campo){
   return CAMPOS_SEM_MAIUSCULAS.has(c)||/Id$/.test(c)||/data|Data|Em$|inicio|Inicio|termino|Termino/.test(c);
 }
 function dadosEmMaiusculas(valor,campo){
+  // Sem reconstruir o que já está em maiúsculas: com dezenas de
+  // milhares de ordens, remontar cada objeto a cada salvamento
+  // travava o clique. O resultado é o mesmo; só muda a referência
+  // quando nada precisou mudar.
   if(typeof valor==='string'){
     if(campoProtegidoMaiusculas(campo))return valor;
+    if(!/[a-zà-öø-ÿ]/.test(valor))return valor;
     if(/^(data:|https?:\/\/|mailto:)/i.test(valor.trim()))return valor;
     if(/^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2})?/.test(valor.trim()))return valor;
     return maiusculasTexto(valor);
   }
-  if(Array.isArray(valor))return valor.map(v=>dadosEmMaiusculas(v,campo));
+  if(Array.isArray(valor)){
+    let mudou=false;
+    const saida=valor.map(v=>{const n=dadosEmMaiusculas(v,campo);if(n!==v)mudou=true;return n;});
+    return mudou?saida:valor;
+  }
   if(valor&&typeof valor==='object'){
     if(campo==='resultados')return valor;
-    const saida={};
-    Object.entries(valor).forEach(([k,v])=>{saida[k]=dadosEmMaiusculas(v,k);});
-    return saida;
+    let mudou=false; const saida={};
+    Object.entries(valor).forEach(([k,v])=>{const n=dadosEmMaiusculas(v,k);if(n!==v)mudou=true;saida[k]=n;});
+    return mudou?saida:valor;
   }
   return valor;
 }
@@ -697,7 +706,11 @@ const listaEqAnot=lerEquipamentos();
 // criticidade; concluídas vão para o fim, na ordem que estavam.
 const abertasAnot=ordenarFilaPrioridade(anotacoes.filter(a=>!a.concluida),a=>anotacaoTagEfetiva(a,listaEqAnot),listaEqAnot);
 const filaAnot=[...abertasAnot,...anotacoes.filter(a=>a.concluida)];
-lista.innerHTML = filaAnot.map(anotacao => `
+// Anos de anotações: mostra as primeiras da fila e o restante pelo
+// botão, para a tela abrir leve sem esconder nenhuma.
+const limiteAnot=window.__limiteAnotacoesRender||100;
+const filaVisivel=filaAnot.slice(0,limiteAnot);
+lista.innerHTML=filaVisivel.map(anotacao => `
 <div class="anotacao-item ${anotacao.concluida ? 'concluida' : ''}" data-id="${anotacao.id}">
 <div class="anotacao-texto">
 ${escapeHtml(anotacao.texto)}
@@ -719,6 +732,13 @@ ${etiquetaPrioridadeHTML(anotacao,eqDaTag(anotacaoTagEfetiva(anotacao,listaEqAno
 </div>
 </div>
 `).join('');
+if(filaAnot.length>filaVisivel.length){
+  const btn=document.createElement('button');
+  btn.type='button'; btn.className='btn btn-outline-light';
+  btn.textContent=`Mostrar mais (${filaVisivel.length} de ${filaAnot.length})`;
+  btn.onclick=()=>{window.__limiteAnotacoesRender=limiteAnot+200;carregarAnotacoes();};
+  lista.appendChild(btn);
+}
 }
 
 function escapeHtml(texto) {
@@ -1391,10 +1411,16 @@ function atualizarDashboardOrdens(){
   const area=document.getElementById('dashboard-ordens-conteudo');
   if(!area)return;
   if(!usuarioAtual){area.innerHTML='';return;}
-  const c=dashOrdensCalculos(lerOrdens(),dataLocalISO());
-  const painelPrioridadeTotalEq=lerEquipamentos().length;
+  // Uma leitura de cada lista para o Dashboard inteiro: reler as
+  // ordens/equipamentos em cada painel copiava dezenas de milhares
+  // de registros por clique com o histórico de anos.
+  const ordensDash=lerOrdens(), equipamentosDash=lerEquipamentos();
+  const mapaRetrDash=retrabalhoMapa(ordensDash);
+  const fontesDash={ordens:ordensDash,equipamentos:equipamentosDash,mapaRetrabalho:mapaRetrDash};
+  const c=dashOrdensCalculos(ordensDash,dataLocalISO());
+  const painelPrioridadeTotalEq=equipamentosDash.length;
   if(!c.totalOrdens&&!c.hhMes.qtd){
-    area.innerHTML=painelPrioridadeDashboardHTML()+taxaFalhasPainelHTML(taxaFalhasResumo())+`<div class="dash-ordens-vazio">Nenhuma ordem em ${escapeHtml(c.rotuloPeriodo)}. Lance ou importe ordens deste período, ou troque o mês no seletor do topo do app (vários meses ou Todos os meses) para ver os outros meses. Nada foi apagado: é só o filtro do período.</div>`;
+    area.innerHTML=painelPrioridadeDashboardHTML(fontesDash)+taxaFalhasPainelHTML(taxaFalhasResumo(ordensDash,null,null,equipamentosDash))+`<div class="dash-ordens-vazio">Nenhuma ordem em ${escapeHtml(c.rotuloPeriodo)}. Lance ou importe ordens deste período, ou troque o mês no seletor do topo do app (vários meses ou Todos os meses) para ver os outros meses. Nada foi apagado: é só o filtro do período.</div>`;
     return;
   }
   const quebra=(itens,fmt)=>itens.length?itens.map(i=>`${escapeHtml(i.equipe)}: ${fmt(i)}`).join(' · '):'—';
@@ -1408,7 +1434,7 @@ function atualizarDashboardOrdens(){
   const top=c.topEquipamentos.length?c.topEquipamentos.map(e=>`
     <li><span class="dash-ordens-ponto"></span><div><strong>${escapeHtml(e.nome)}</strong><small>${e.qtd} corretiva${e.qtd===1?'':'s'}</small></div></li>`).join('')
     :'<li class="dash-ordens-vazio">Nenhuma corretiva registrada neste período.</li>';
-  area.innerHTML=painelPrioridadeDashboardHTML()+`
+  area.innerHTML=painelPrioridadeDashboardHTML(fontesDash)+`
   <div class="dash-ordens-cards">
     <div class="dash-ordens-card">
       <span class="dash-ordens-rotulo">Backlog · ${escapeHtml(c.rotuloPeriodoCurto)}</span>
@@ -1430,7 +1456,7 @@ function atualizarDashboardOrdens(){
     </div>
     <div class="dash-ordens-card">
       <span class="dash-ordens-rotulo">Criticidade dos equipamentos${infoIconeHTML('A = crítico, B = importante, C = baixo impacto, pela matriz de criticidade do cadastro.','Criticidade')}</span>
-      <strong>${(()=>{const eqs=lerEquipamentos();const cont={A:0,B:0,C:0};eqs.forEach(e=>cont[criticidadeLetraEq(e)]++);return `A: ${cont.A} · B: ${cont.B} · C: ${cont.C}`;})()}</strong>
+      <strong>${(()=>{const eqs=equipamentosDash;const cont={A:0,B:0,C:0};eqs.forEach(e=>cont[criticidadeLetraEq(e)]++);return `A: ${cont.A} · B: ${cont.B} · C: ${cont.C}`;})()}</strong>
       <small>${painelPrioridadeTotalEq} equipamento(s) cadastrado(s)</small>
     </div>
     <div class="dash-ordens-card">
@@ -1440,8 +1466,8 @@ function atualizarDashboardOrdens(){
       <small>${quebra(c.idadeMedia.equipes,i=>dashOrdensFmtDias(i.valor))}</small>
     </div>
   </div>
-  ${retrabalhoPainelHTML(retrabalhoResumo(),5)}
-  ${taxaFalhasPainelHTML(taxaFalhasResumo())}
+  ${retrabalhoPainelHTML(retrabalhoResumo(ordensDash,null,mapaRetrDash),5)}
+  ${taxaFalhasPainelHTML(taxaFalhasResumo(ordensDash,null,null,equipamentosDash))}
   <div class="dash-ordens-paineis">
     <div class="dash-ordens-painel">
       <h4>Preventiva × Corretiva (${escapeHtml(c.rotuloPeriodoCurto)})</h4>
@@ -2639,11 +2665,11 @@ function retrabalhoMapa(lista){
   });
   return mapa;
 }
-function retrabalhoResumo(lista,periodo){
+function retrabalhoResumo(lista,periodo,mapaPronto){
   const ordens=lista||lerOrdens();
   const per=periodo?periodoNormalizar(periodo):lerPeriodoSelecionado();
   const corretivas=ordens.filter(o=>o&&o.status!=='Cancelada'&&retrabalhoEhCorretiva(o)&&ordemNoPeriodo(o,per));
-  const mapa=retrabalhoMapa(ordens);
+  const mapa=mapaPronto||retrabalhoMapa(ordens);
   const linhas=corretivas.map(o=>({ordem:o,info:mapa.get(o.id)||null})).filter(l=>l.info)
     .sort((a,b)=>String(retrabalhoDataAbertura(b.ordem)).localeCompare(String(retrabalhoDataAbertura(a.ordem)))
       ||a.info.dias-b.info.dias);
@@ -3632,7 +3658,7 @@ function painelPrioridadeDados(fontes,hojeISO){
   const limite30ISO=dataLocalISO(limite30);
   const aberta=o=>!['Concluída','Encerrada','Cancelada'].includes(o?.status);
   const ehCorretiva=o=>normalizarTextoEq(o?.tipo).includes('corretiva');
-  const mapaRetrabalho=retrabalhoMapa(ordens);
+  const mapaRetrabalho=f.mapaRetrabalho||retrabalhoMapa(ordens);
   // Agrupa ordens/planos/anotações/FMEA por TAG em uma passada só.
   // Antes cada equipamento varria todas as ordens, planos, anotações
   // e FMEA (1.651 x 641+154) e o Dashboard levava segundos.
@@ -3742,8 +3768,8 @@ function painelPrioridadeLinhaHTML(l,posicao){
     <span class="painel-prio-pontos" title="Prioridade ${l.faixaRotulo}">${l.pontos} pts</span>
   </div>`;
 }
-function painelPrioridadeDashboardHTML(){
-  const {linhas}=painelPrioridadeDados();
+function painelPrioridadeDashboardHTML(fontes){
+  const {linhas}=painelPrioridadeDados(fontes);
   if(!linhas.length)return '';
   const top=linhas.slice(0,5);
   return `<div class="dash-ordens-painel painel-prio-dash">
