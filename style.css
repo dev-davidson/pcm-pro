@@ -2613,3 +2613,16 @@ body.assistente-sugestoes-desligado .assistente-sugestoes-ui{display:none!import
 .fmea-assistente-item strong{display:block;color:#93c5fd;font-size:.72rem;letter-spacing:.04em;text-transform:uppercase}
 .fmea-assistente-item .btn{flex:0 0 auto}
 @media (max-width:640px){.fmea-assistente-item{align-items:stretch;flex-direction:column}.fmea-assistente-item .btn{align-self:flex-end}}
+
+/* Pontuação sugerida G/O/D do assistente do FMEA */
+.fmea-pontuacao{border:1px solid #2b3648;border-radius:10px;background:#0f172a;padding:12px;margin-bottom:12px}
+.fmea-pontuacao-grade{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.fmea-pontuacao-cartao{border:1px solid #2b3648;border-radius:10px;background:#111827;padding:10px;text-align:center}
+.fmea-pontuacao-cartao strong{display:block;color:#93c5fd;font-size:.8rem;text-transform:uppercase;letter-spacing:.04em}
+.fmea-pontuacao-nota{display:block;font-size:2rem;font-weight:800;line-height:1.15;color:#fff}
+.fmea-pontuacao-cartao small{display:block;color:#cbd5e1;overflow-wrap:anywhere}
+.fmea-pontuacao-rpn{margin:10px 0 4px;font-weight:600}
+.fmea-pontuacao-rpn.rpn-alto{color:#fca5a5}.fmea-pontuacao-rpn.rpn-medio{color:#fde68a}.fmea-pontuacao-rpn.rpn-baixo{color:#86efac}
+.fmea-pontuacao-base{display:block;color:#9db4d4;margin-bottom:10px}
+.fmea-pontuacao .btn{margin-right:8px}
+@media (max-width:640px){.fmea-pontuacao-grade{grid-template-columns:1fr}}

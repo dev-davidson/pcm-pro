@@ -4166,12 +4166,149 @@ function gerarSugestoesFMEA(texto){
   return {categorias:regras.map(r=>r.titulo),causas:montar('causas'),
     verificacoes:montar('verificacoes'),acoes:montar('acoes'),generica:!encontradas.length};
 }
+
+// Pontuação sugerida G/O/D (mesmo assistente local/teste): regras
+// transparentes sobre o texto digitado + histórico de ordens da TAG.
+// Nada é aplicado sozinho: o botão Aplicar pontuação preenche os 3
+// campos e Davidson edita depois. Sem histórico, a base é declarada
+// fraca em vez de inventar frequência.
+function assistenteTemTermo(textoNorm,termos){
+  return termos.filter(t=>textoNorm.includes(assistenteNormalizarTexto(t)));
+}
+function sugerirPontuacaoFMEA(entrada){
+  const e=entrada||{};
+  const texto=assistenteNormalizarTexto([e.equipamento,e.modo,e.efeito,e.causa,e.acao].filter(Boolean).join(' '));
+  const criticidade=['A','B','C'].includes(String(e.criticidade||'').toUpperCase())
+    ?String(e.criticidade).toUpperCase():'B';
+  const limitar=n=>Math.max(1,Math.min(10,Math.round(n)));
+
+  // --- Gravidade: segurança > parada de produção > qualidade/dano,
+  // com a criticidade A/B/C do cadastro como ponto de partida.
+  let gNota={A:7,B:5,C:3}[criticidade];
+  const gMotivos=[`criticidade ${criticidade} do equipamento (base ${gNota})`];
+  const faixasG=[
+    [10,['acidente','machuca','ferimento','lesao','explosao','incendio','pega fogo','choque eletrico','risco de vida'],
+     'risco de acidente/ferimento citado no texto'],
+    [9,['vazamento de gas','produto quimico','produto perigoso','para a planta','para a fabrica','para tudo','parada geral'],
+     'risco grave ou parada geral citada no texto'],
+    [8,['para a producao','parada de producao','linha para','para a linha','sem ar comprimido','producao sem','gargalo','sem reserva','equipamento unico'],
+     'parada de produção, gargalo ou falta de reserva citada no texto'],
+    [7,['refugo','defeito no produto','qualidade do produto','rejeicao','quebra maior','dano ao equipamento','danifica'],
+     'impacto em qualidade ou dano maior citado no texto'],
+    [6,['reduz a producao','producao reduzida','capacidade reduzida','atrasa a producao'],
+     'redução de produção citada no texto'],
+    [5,['desempenho','mais lento','perda de eficiencia','consumo maior'],
+     'perda de desempenho citada no texto'],
+    [4,['ruido','vazamento pequeno','pingando','sujeira'],
+     'efeito leve citado no texto']
+  ];
+  faixasG.forEach(([nota,termos,motivo])=>{
+    if(assistenteTemTermo(texto,termos).length&&nota>gNota){gNota=nota;gMotivos.push(motivo);}
+  });
+  if(assistenteTemTermo(texto,['tem reserva','equipamento reserva','reserva disponivel']).length){
+    gNota=limitar(gNota-1);gMotivos.push('há equipamento reserva (−1)');
+  }
+  gNota=limitar(gNota);
+
+  // --- Ocorrência: histórico de corretivas da mesma TAG com falha
+  // semelhante nos últimos 12 meses (+ retrabalho), palavras de
+  // frequência no texto como ajuste declarado.
+  const hoje=e.hoje?new Date(e.hoje):new Date();
+  const limite12=new Date(hoje);limite12.setMonth(limite12.getMonth()-12);
+  const limite90=new Date(hoje);limite90.setDate(limite90.getDate()-90);
+  const tagN=normalizarTextoEq(e.tag||'');
+  const daTag=(e.ordens||[]).filter(o=>o&&o.status!=='Cancelada'
+    &&tagN&&normalizarTextoEq(o.tag)===tagN&&retrabalhoEhCorretiva(o));
+  const dataOrdem=o=>retrabalhoDataAbertura(o)||retrabalhoDataConclusao(o);
+  const recentes=daTag.filter(o=>{const d=dataOrdem(o);return d&&new Date(d+'T00:00:00')>=limite12;});
+  const textoFalha=[e.modo,e.efeito].filter(Boolean).join(' ');
+  const semelhantes=recentes.filter(o=>retrabalhoFalhasSemelhantes(textoFalha,retrabalhoTextoFalha(o)));
+  const recentes90=semelhantes.filter(o=>new Date(dataOrdem(o)+'T00:00:00')>=limite90).length;
+  let retrabalhos=0;
+  semelhantes.forEach(o=>{
+    const info=retrabalhoDaOrdem(o,daTag);
+    if(info&&info.situacao!=='descartado')retrabalhos++;
+  });
+  const n=semelhantes.length;
+  let oNota, oMotivos=[];
+  if(!daTag.length){
+    oNota=3;
+    oMotivos.push('sem histórico de ordens corretivas desta TAG no app — base fraca, nota neutra-baixa para conferir');
+  }else if(!n){
+    oNota=2;
+    oMotivos.push(`nenhuma corretiva semelhante desta TAG nos últimos 12 meses (${recentes.length} corretiva(s) da TAG no período)`);
+  }else{
+    oNota=n===1?4:n===2?5:n===3?6:n<=5?7:n<=8?8:n<=12?9:10;
+    oMotivos.push(`${n} corretiva(s) com falha semelhante nesta TAG nos últimos 12 meses${recentes90?`, ${recentes90} nos últimos 90 dias`:''}`);
+  }
+  if(retrabalhos){oNota=limitar(oNota+1);oMotivos.push(`${retrabalhos} retrabalho(s) no histórico (+1)`);}
+  const freqAlta=assistenteTemTermo(texto,['toda semana','todo dia','diariamente','frequente','frequentemente','repetido','repetindo','sempre acontece','toda hora','recorrente']);
+  if(freqAlta.length&&oNota<8){oNota=8;oMotivos.push('texto diz que acontece com frequência (mínimo 8)');}
+  const freqBaixa=assistenteTemTermo(texto,['primeira vez','raramente','raro','quase nunca','uma vez por ano']);
+  if(freqBaixa.length&&oNota>3){oNota=3;oMotivos.push('texto diz que é raro/primeira vez (máximo 3)');}
+  oNota=limitar(oNota);
+
+  // --- Detecção: 1 = percebe fácil, 10 = só quando quebra.
+  let dNota=6;const dMotivos=['sem sinal de monitoramento ou inspeção no texto (nota média para conferir)'];
+  const faixasD=[
+    [10,['so percebe quando quebra','so quando quebra','falha oculta','nao detecta','sem como detectar'],
+     'falha oculta / só percebe quando quebra'],
+    [9,['sem monitoramento','sem sensor','sem alarme','interna','sem acesso','escondida'],
+     'sem monitoramento/sensor ou ponto sem acesso'],
+    [7,['intermitente','as vezes aparece','dificil de perceber','dificil perceber'],
+     'falha intermitente ou difícil de perceber'],
+    [5,['inspecao mensal','inspecao periodica','preventiva mensal','ronda semanal'],
+     'inspeção periódica citada'],
+    [4,['inspecao diaria','ronda diaria','operador percebe','visivel','cheiro','ruido','barulho','vibracao'],
+     'sinal perceptível na rotina (ruído/vibração/visível/inspeção diária)'],
+    [3,['alarme','sensor de temperatura','sensor de vibracao','termografia','analise de vibracao'],
+     'alarme/sensor/medição citada'],
+    [2,['monitoramento continuo','monitoramento online','supervisorio','sensor online'],
+     'monitoramento contínuo citado']
+  ];
+  // A faixa mais forte (maior dificuldade) vence se houver sinal de
+  // falha oculta; senão vale a menor nota entre os meios de detecção.
+  const achadas=faixasD.filter(([,termos])=>assistenteTemTermo(texto,termos).length);
+  if(achadas.length){
+    const oculta=achadas.filter(([nota])=>nota>=9);
+    const escolhida=oculta.length?oculta[0]:achadas[achadas.length-1];
+    dNota=escolhida[0];dMotivos.length=0;dMotivos.push(escolhida[2]);
+  }
+  dNota=limitar(dNota);
+
+  const rpn=gNota*oNota*dNota;
+  const confianca=!daTag.length?'baixa (base fraca: sem histórico da TAG)'
+    :(n>=2?'alta (histórico da TAG + texto)':(n===1||achadas.length?'média':'média-baixa (histórico sem falha semelhante)'));
+  return {
+    gravidade:{nota:gNota,justificativa:gMotivos.join('; ')},
+    ocorrencia:{nota:oNota,justificativa:oMotivos.join('; ')},
+    deteccao:{nota:dNota,justificativa:dMotivos.join('; ')},
+    rpn,classe:fmeaClasseRPN(rpn),confianca,
+    base:`Base: texto digitado + criticidade ${criticidade} + ${daTag.length} corretiva(s) da TAG no app (${n} semelhante(s) em 12 meses${retrabalhos?`, ${retrabalhos} retrabalho(s)`:''}). Sugestão para conferir — a nota final é sua.`
+  };
+}
+function aplicarPontuacaoFMEA(){
+  if(!assistenteSugestoesAtivo()||!assistenteSugestoesAtual?.pontuacao)return false;
+  const form=document.getElementById('form-fmea');
+  if(!form)return false;
+  const p=assistenteSugestoesAtual.pontuacao;
+  [['gravidade',p.gravidade.nota],['ocorrencia',p.ocorrencia.nota],['deteccao',p.deteccao.nota]]
+    .forEach(([nome,nota])=>{
+      const campo=form.querySelector(`[name="${nome}"]`);
+      if(campo){campo.value=String(nota);campo.dispatchEvent(new Event('change',{bubbles:true}));}
+    });
+  if(typeof atualizarRPNFormFMEA==='function')atualizarRPNFormFMEA();
+  const btn=document.getElementById('fmea-aplicar-pontuacao');
+  if(btn)btn.innerHTML='<i class="fas fa-check"></i> Pontuação aplicada — edite se precisar';
+  return true;
+}
+
 let assistenteSugestoesAtual=null;
 function assistenteSugestoesFMEAHTML(eq){
   if(!assistenteSugestoesAtivo())return '';
-  return `<div class="assistente-sugestoes-ui fmea-assistente" data-equipamento="${escapeHtml(eq?.nome||'')}" data-tag="${escapeHtml(eq?.tag||'')}">
+  return `<div class="assistente-sugestoes-ui fmea-assistente" data-equipamento="${escapeHtml(eq?.nome||'')}" data-tag="${escapeHtml(eq?.tag||'')}" data-criticidade="${escapeHtml(eq?criticidadeLetraEq(eq):'')}">
     <button type="button" class="btn btn-outline-light" onclick="mostrarSugestoesFMEA()"><i class="fas fa-lightbulb"></i> Sugestões</button>
-    <small>Teste local: lê o modo/efeito digitados e sugere causas, verificações e ações. Confira antes de salvar; nada sai do aparelho.</small>
+    <small>Teste local: lê o modo/efeito digitados e sugere causas, verificações, ações e a pontuação G/O/D com justificativa. Confira antes de salvar; nada sai do aparelho.</small>
     <div id="fmea-assistente-resultado" aria-live="polite"></div>
   </div>`;
 }
@@ -4184,6 +4321,11 @@ function mostrarSugestoesFMEA(){
   const valor=nome=>form.querySelector(`[name="${nome}"]`)?.value||'';
   const texto=[painel?.dataset.equipamento,painel?.dataset.tag,valor('modo'),valor('efeito'),valor('causa'),valor('acao')].filter(Boolean).join(' ');
   const resultado=gerarSugestoesFMEA(texto);
+  resultado.pontuacao=sugerirPontuacaoFMEA({
+    equipamento:painel?.dataset.equipamento,tag:painel?.dataset.tag,
+    criticidade:painel?.dataset.criticidade,
+    modo:valor('modo'),efeito:valor('efeito'),causa:valor('causa'),acao:valor('acao'),
+    ordens:typeof lerOrdens==='function'?lerOrdens():[]});
   assistenteSugestoesAtual=resultado;
   if(!resultado.categorias.length){
     caixa.innerHTML='<div class="fmea-assistente-aviso">Digite primeiro o modo de falha ou o efeito. Ex.: ROLAMENTO TRAVA, VAZAMENTO DE ÓLEO, MOTOR ESQUENTANDO.</div>';
@@ -4192,7 +4334,20 @@ function mostrarSugestoesFMEA(){
   const secao=(titulo,tipo,itens)=>`<section class="fmea-assistente-secao"><h5>${titulo}</h5>${itens.map((item,i)=>`
     <div class="fmea-assistente-item"><span><strong>${escapeHtml(item.categoria)}</strong>${escapeHtml(item.texto)}</span>
     <button type="button" class="btn btn-sm btn-outline-light" onclick="inserirSugestaoFMEA('${tipo}',${i})">Inserir</button></div>`).join('')}</section>`;
+  const pont=resultado.pontuacao;
+  const cartao=(titulo,item)=>`<div class="fmea-pontuacao-cartao"><strong>${titulo}</strong><span class="fmea-pontuacao-nota">${item.nota}</span><small>${escapeHtml(item.justificativa)}</small></div>`;
+  const pontuacaoHTML=`<section class="fmea-assistente-secao fmea-pontuacao">
+    <h5>Pontuação sugerida (G × O × D)</h5>
+    <div class="fmea-pontuacao-grade">
+      ${cartao('Gravidade',pont.gravidade)}${cartao('Ocorrência',pont.ocorrencia)}${cartao('Detecção',pont.deteccao)}
+    </div>
+    <p class="fmea-pontuacao-rpn rpn-${pont.classe.classe}">RPN resultante: <strong>${pont.rpn}</strong> — risco ${pont.classe.rotulo.toLowerCase()} · Confiança: ${escapeHtml(pont.confianca)}</p>
+    <small class="fmea-pontuacao-base">${escapeHtml(pont.base)}</small>
+    <button type="button" id="fmea-aplicar-pontuacao" class="btn btn-primary" onclick="aplicarPontuacaoFMEA()"><i class="fas fa-wand-magic-sparkles"></i> Aplicar pontuação</button>
+    <small>Preenche Gravidade, Ocorrência e Detecção; depois você edita qualquer nota antes de salvar.</small>
+  </section>`;
   caixa.innerHTML=`<div class="fmea-assistente-painel">
+    ${pontuacaoHTML}
     <p><strong>Sugestões para conferir</strong> — ${escapeHtml(resultado.categorias.join(' · '))}. Clique em Inserir para colocar no campo certo; depois edite do seu jeito antes de salvar.${resultado.generica?' Nenhuma palavra conhecida foi encontrada, então estas são sugestões gerais de investigação.':''}</p>
     ${secao('Causas prováveis','causas',resultado.causas)}
     ${secao('Verificações','verificacoes',resultado.verificacoes)}
