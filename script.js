@@ -4074,11 +4074,11 @@ function salvarAssistenteSugestoes(ativo){
   if(!ativo){
     const painel=document.getElementById('fmea-assistente-resultado');
     if(painel)painel.innerHTML='';
-    document.querySelectorAll('.fmea-sugestoes-inline').forEach(el=>{el.innerHTML='';el.hidden=true;});
+    document.querySelectorAll('.fmea-sugestoes-inline,.an-sugestoes-inline').forEach(el=>{el.innerHTML='';el.hidden=true;});
   }
   alert(ativo
-    ?'Assistente de sugestões (teste) ligado no FMEA. As sugestões são locais e devem ser conferidas antes de salvar.'
-    :'Assistente de sugestões desligado. O botão some do FMEA e os dados continuam como estavam.');
+    ?'Assistente de sugestões (teste) ligado no FMEA e nas Análises PCM. As sugestões são locais e devem ser conferidas antes de salvar.'
+    :'Assistente de sugestões desligado. Os chips somem do FMEA e das Análises PCM e os dados continuam como estavam.');
   return true;
 }
 const ASSISTENTE_REGRAS_FMEA=[
@@ -4517,6 +4517,338 @@ function aplicarSugestaoInlineFMEA(campo,indice){
   mostrarSugestoesInlineFMEA(campo);
   return true;
 }
+
+
+// ---- Sugestões inline nas Análises PCM (mesmo assistente local/teste) ----
+// Pedido de Davidson (27/12/2026): a mesma coisa do FMEA nas outras
+// ferramentas — 5 Porquês, Espinha de Peixe 6M, 5W2H e PDCA. Clicar/
+// focar num campo mostra chips logo abaixo dele; um toque preenche ou
+// acrescenta sem duplicar, sempre editável. Reusa a base local de
+// regras do FMEA + contexto (problema, equipamento/TAG, histórico de
+// ordens da TAG e respostas anteriores). Sem API/nuvem; o interruptor
+// do teste desliga tudo e volta ao formulário original, sem apagar dados.
+function anSugestoesDedup(lista,limite){
+  const vistos=new Set(),saida=[];
+  (lista||[]).forEach(item=>{
+    const texto=typeof item==='string'?item:item?.texto;
+    if(!texto)return;
+    const chave=assistenteNormalizarTexto(texto);
+    if(vistos.has(chave)||saida.length>=(limite||6))return;
+    vistos.add(chave);
+    saida.push(typeof item==='string'?{texto:maiusculasTexto(texto)}:{...item,texto:maiusculasTexto(texto)});
+  });
+  return saida;
+}
+const AN_APROFUNDAR=[
+ [['lubrifica','graxa','oleo'],['ROTA DE LUBRIFICAÇÃO NÃO FOI EXECUTADA OU ESTÁ SEM RESPONSÁVEL','INTERVALO/QUANTIDADE DE LUBRIFICAÇÃO NÃO ESTÁ DEFINIDO NO PLANO','PONTO DE LUBRIFICAÇÃO DE DIFÍCIL ACESSO NÃO ENTRA NA ROTINA']],
+ [['plano','preventiva','inspecao','rota'],['PLANO DE MANUTENÇÃO INCOMPLETO: SEM FREQUÊNCIA, TAREFA OU RESPONSÁVEL DEFINIDOS','CADASTRO DO EQUIPAMENTO/PLANO DESATUALIZADO','EXECUÇÃO DO PLANO NÃO É CONFERIDA NEM REGISTRADA']],
+ [['desgaste','vida util','fadiga'],['PREVENTIVA/INSPEÇÃO NÃO DETECTOU O DESGASTE A TEMPO','COMPONENTE TRABALHOU ALÉM DA VIDA ÚTIL ESPERADA','NÃO HÁ LIMITE DE TROCA/MEDIÇÃO DEFINIDO PARA O COMPONENTE']],
+ [['montagem','instalacao','aperto','alinhamento'],['PROCEDIMENTO DE MONTAGEM NÃO FOI SEGUIDO OU NÃO EXISTE PADRÃO','FALTOU CONFERÊNCIA FINAL DA MONTAGEM (APERTO/ALINHAMENTO)','EQUIPE SEM TREINAMENTO NESTE TIPO DE MONTAGEM']],
+ [['treinamento','capacitacao','conhecimento'],['NÃO HÁ MATRIZ DE CAPACITAÇÃO PARA ESTA TAREFA','PADRÃO DE TRABALHO NÃO ESTÁ DOCUMENTADO PARA TREINAR','TREINAMENTO NÃO É RECICLADO NEM CONFERIDO NA PRÁTICA']],
+ [['material','peca','qualidade','sobressalente','fornecedor'],['ESPECIFICAÇÃO DE COMPRA DA PEÇA/MATERIAL ESTÁ INCOMPLETA OU ERRADA','PEÇA RECEBIDA NÃO É INSPECIONADA ANTES DE IR PARA O ESTOQUE','SOBRESSALENTE CADASTRADO NÃO É O CORRETO PARA O EQUIPAMENTO']],
+ [['contamina','sujeira','poeira','filtro'],['ENTRADA DE CONTAMINAÇÃO POR VEDAÇÃO/RESPIRO DANIFICADO','LIMPEZA DO LOCAL/EQUIPAMENTO NÃO ESTÁ NA ROTINA','INTERVALO DE TROCA DO FILTRO NÃO ACOMPANHA A CONDIÇÃO REAL']],
+ [['operacao','sobrecarga','operador','uso incorreto'],['LIMITE DE OPERAÇÃO NÃO É CONHECIDO OU NÃO ESTÁ SINALIZADO','OPERADOR SEM TREINAMENTO/ORIENTAÇÃO NESTE EQUIPAMENTO','PROTEÇÃO/ALARME NÃO ATUOU OU ESTÁ REGULADO ERRADO']],
+ [['sensor','medicao','calibra','instrumento'],['CALIBRAÇÃO VENCIDA OU SEM PLANO DE CALIBRAÇÃO','LEITURA DO INSTRUMENTO NÃO É CONFRONTADA NA ROTINA','FALTA ALARME/LIMITE PARA AVISAR ANTES DA FALHA']],
+ [['vazamento','vedacao','retentor','junta'],['EIXO/FLANGE DANIFICADO ESTÁ DESTRUINDO A VEDAÇÃO','PRESSÃO/TEMPERATURA ACIMA DO QUE A VEDAÇÃO SUPORTA','MATERIAL DA VEDAÇÃO INCOMPATÍVEL COM O FLUIDO']],
+ [['eletric','motor','corrente','disjuntor'],['PROTEÇÃO ELÉTRICA REGULADA ERRADA OU SEM REVISÃO','SOBRECARGA DO EQUIPAMENTO ACIONADO NÃO FOI TRATADA','PREVENTIVA ELÉTRICA NÃO MEDE CORRENTE/ISOLAÇÃO']],
+ [['responsavel','dono','acompanhamento'],['NÃO HÁ RESPONSÁVEL DEFINIDO POR ESTA ROTINA','NÃO HÁ INDICADOR/ACOMPANHAMENTO PARA COBRAR A EXECUÇÃO']],
+ [['padrao','procedimento','documento'],['PADRÃO DE TRABALHO NÃO FOI CRIADO PARA ESTA ATIVIDADE','PADRÃO EXISTE, MAS NÃO É AUDITADO NEM ATUALIZADO']]
+];
+function anAprofundarPorque(anterior,nivel,regras){
+  const texto=assistenteNormalizarTexto(anterior||'');
+  const achadas=[];
+  AN_APROFUNDAR.forEach(([termos,sugestoes])=>{
+    if(termos.some(t=>texto.includes(t)))achadas.push(...sugestoes);
+  });
+  if(achadas.length)return achadas;
+  if(nivel<=0)return (regras?.causas||[]).map(i=>i.texto);
+  const porNivel=[
+   ['PREVENTIVA/INSPEÇÃO NÃO DETECTOU O PROBLEMA A TEMPO','PADRÃO/PROCEDIMENTO NÃO FOI SEGUIDO','CONDIÇÃO DE OPERAÇÃO FORA DO LIMITE'],
+   ['PLANO/CADASTRO INCOMPLETO OU DESATUALIZADO','EQUIPE SEM TREINAMENTO OU SEM PADRÃO DOCUMENTADO','PEÇA/MATERIAL FORA DA ESPECIFICAÇÃO'],
+   ['FALTA PADRÃO DEFINIDO PARA ESTA ROTINA','FALTA RESPONSÁVEL E ACOMPANHAMENTO DA EXECUÇÃO','INDICADOR NÃO É ACOMPANHADO PARA AGIR ANTES'],
+   ['PROCESSO DE PCM NÃO PADRONIZADO PARA ESTE TIPO DE FALHA','NÃO HÁ ROTINA DE ANÁLISE DAS FALHAS REPETIDAS','PLANEJAMENTO NÃO PRIORIZA ESTE EQUIPAMENTO']
+  ];
+  return porNivel[Math.min(nivel-1,porNivel.length-1)];
+}
+function gerarSugestoesAnalise(chave,ctx){
+  ctx=ctx||{};
+  const eq=[ctx.equipamento,ctx.tag].filter(Boolean).join(' ');
+  const problema=ctx.problema||ctx.fato||ctx.titulo||'';
+  const textoContexto=[ctx.titulo,ctx.equipamento,ctx.tag,problema,ctx.descricao,ctx.fato,ctx.componente,
+    ...(ctx.porques||[]),...Object.values(ctx.seisM||{}).flat(),...(ctx.acoes||[]).map(a=>a?.oque),
+    ctx.planejar,ctx.executar,ctx.verificar,ctx.agir].filter(Boolean).join(' ');
+  let regras=gerarSugestoesFMEA(textoContexto);
+  if(!regras.categorias.length){
+    regras=gerarSugestoesFMEA('investigacao geral sem palavra conhecida');
+    regras.categoriasIds=['generica'];
+  }
+  const ids=(regras.categoriasIds&&regras.categoriasIds.length)?regras.categoriasIds:['generica'];
+  const modos=ids.flatMap(id=>(FMEA_SUGESTOES_POR_CATEGORIA[id]||FMEA_SUGESTOES_POR_CATEGORIA.generica).modos);
+  const efeitos=ids.flatMap(id=>(FMEA_SUGESTOES_POR_CATEGORIA[id]||FMEA_SUGESTOES_POR_CATEGORIA.generica).efeitos);
+  const causas=regras.causas.map(i=>i.texto);
+  const verificacoes=regras.verificacoes.map(i=>i.texto);
+  const acoes=regras.acoes.map(i=>i.texto);
+  const hist=ctx.historico||{};
+  const histTexto=hist.total?`HISTÓRICO DA TAG NO APP: ${hist.total} CORRETIVA(S)${hist.semelhantes?`, ${hist.semelhantes} COM FALHA SEMELHANTE NOS ÚLTIMOS 12 MESES`:''}`:'';
+  const [grupo,sub]=String(chave||'').split(':');
+
+  if(chave==='titulo')return anSugestoesDedup([
+    problema&&eq?`${problema} — ${eq}`:'',modos[0]&&eq?`${modos[0]} — ${eq}`:'',
+    eq?`FALHA REPETIDA — ${eq}`:'',...modos],5);
+  if(chave==='descricao')return anSugestoesDedup([
+    problema?`OCORRÊNCIA: ${problema}${eq?' EM '+eq:''}. PERCEBIDO EM OPERAÇÃO, COM IMPACTO NA PRODUÇÃO.`:'',
+    histTexto?histTexto+'.':'',...efeitos.map(e=>'IMPACTO: '+e+'.'),
+    'CONFERIR HORÁRIO, TURNO, CONDIÇÃO DE OPERAÇÃO E QUEM PERCEBEU PRIMEIRO.'],5);
+  if(chave==='fato'||chave==='problema')return anSugestoesDedup([
+    ...modos.map(m=>eq?`${m} — ${eq}`:m),...efeitos],6);
+  if(chave==='componente'){
+    const porCategoria={vazamento:['VEDAÇÃO/RETENTOR','JUNTA/FLANGE'],rolamento:['ROLAMENTO','MANCAL'],
+      correia:['CORREIA','POLIA','ACOPLAMENTO'],vibracao:['ROTOR','ACOPLAMENTO','BASE/FIXAÇÃO'],
+      ruido:['ROLAMENTO','ENGRENAGEM'],temperatura:['MANCAL','MOTOR','SISTEMA DE REFRIGERAÇÃO'],
+      eletrico:['MOTOR','CONTATOR','CABO/CONEXÃO'],lubrificacao:['PONTO DE LUBRIFICAÇÃO','LUBRIFICANTE'],
+      desalinhamento:['ACOPLAMENTO','BASE/CALÇOS'],['sujeira-filtro']:['FILTRO','ELEMENTO FILTRANTE'],
+      'trinca-solda':['ESTRUTURA/SOLDA','SUPORTE'],pressao:['BOMBA/COMPRESSOR','VÁLVULA','LINHA'],
+      sensor:['SENSOR','CABO/CONECTOR'],generica:['COMPONENTE PRINCIPAL']};
+    return anSugestoesDedup(ids.flatMap(id=>porCategoria[id]||[]),6);
+  }
+  if(chave==='causa'){
+    const mapa={vazamento:'Outro',rolamento:'Desgaste natural',correia:'Desgaste natural',
+      vibracao:'Instalação/montagem',ruido:'Desgaste natural',temperatura:'Falta de preventiva',
+      eletrico:'Elétrica',lubrificacao:'Falta de lubrificação',desalinhamento:'Instalação/montagem',
+      'sujeira-filtro':'Contaminação','trinca-solda':'Desgaste natural',pressao:'Falta de preventiva',
+      sensor:'Elétrica',generica:'Outro'};
+    const ordenadas=anSugestoesDedup(ids.map(id=>mapa[id]).filter(Boolean),3)
+      .map(i=>({texto:i.texto,valor:(typeof AN_CAUSAS!=='undefined'?AN_CAUSAS:[]).find(c=>assistenteNormalizarTexto(c)===assistenteNormalizarTexto(i.texto))||i.texto}));
+    const resto=(typeof AN_CAUSAS!=='undefined'?AN_CAUSAS:[]).filter(c=>!ordenadas.some(o=>o.valor===c))
+      .map(c=>({texto:c,valor:c}));
+    return [...ordenadas,...resto].slice(0,6);
+  }
+  if(grupo==='porque'){
+    const nivel=parseInt(sub,10)||0;
+    const anterior=nivel>0?(ctx.porques||[])[nivel-1]:(ctx.fato||problema);
+    const base=nivel===0?causas:anAprofundarPorque(anterior,nivel,regras);
+    return anSugestoesDedup([...base,...(nivel>0?anAprofundarPorque('',nivel,regras):[])],6);
+  }
+  if(chave==='causaRaiz'){
+    const ultimo=[...(ctx.porques||[])].map(p=>String(p||'').trim()).filter(Boolean).pop()||'';
+    return anSugestoesDedup([ultimo,...anAprofundarPorque(ultimo,4,regras),...causas],6);
+  }
+  if(chave==='corretiva')return anSugestoesDedup([
+    ...acoes,...verificacoes,'TESTAR EM OPERAÇÃO E LIBERAR COM ACOMPANHAMENTO'],6);
+  if(chave==='preventiva')return anSugestoesDedup([
+    ...acoes,'CRIAR/ATUALIZAR PLANO PREVENTIVO COM TAREFA, FREQUÊNCIA E RESPONSÁVEL',
+    'INCLUIR INSPEÇÃO PERIÓDICA COM LIMITE E REGISTRO',...verificacoes],6);
+  if(chave==='responsavelAcao')return anSugestoesDedup([
+    ctx.responsavel,...(ctx.tecnicos||[]),'PCM','EQUIPE MECÂNICA','EQUIPE ELÉTRICA'],6);
+  if(grupo==='6m'){
+    const porM={
+      maquina:[...causas,...modos],
+      metodo:['PLANO PREVENTIVO INCOMPLETO OU VENCIDO','PROCEDIMENTO DE MONTAGEM/OPERAÇÃO NÃO PADRONIZADO','INSPEÇÃO SEM TAREFA, LIMITE OU FREQUÊNCIA DEFINIDOS',...verificacoes],
+      material:['PEÇA/MATERIAL FORA DA ESPECIFICAÇÃO','LUBRIFICANTE ERRADO, CONTAMINADO OU DEGRADADO','SOBRESSALENTE SEM QUALIDADE CONFERIDA NO RECEBIMENTO'],
+      maoObra:['EQUIPE SEM TREINAMENTO NESTA TAREFA','EXECUÇÃO SEM CONFERÊNCIA FINAL','OPERADOR SEM ORIENTAÇÃO SOBRE O LIMITE DE OPERAÇÃO'],
+      meioAmbiente:['POEIRA/SUJEIRA DO AMBIENTE ACELERANDO O DESGASTE','TEMPERATURA/UMIDADE DO LOCAL FORA DO ADEQUADO','VIBRAÇÃO OU ESFORÇO DE EQUIPAMENTOS VIZINHOS'],
+      medicao:['SEM MEDIÇÃO/INSPEÇÃO PARA DETECTAR ANTES DA QUEBRA','SENSOR/INSTRUMENTO DESCALIBRADO OU SEM ALARME','NÃO HÁ REGISTRO/TENDÊNCIA DA CONDIÇÃO DO EQUIPAMENTO',...verificacoes]
+    };
+    return anSugestoesDedup(porM[sub]||causas,6);
+  }
+  if(chave==='conclusao'){
+    const preenchidas=Object.entries(ctx.seisM||{}).flatMap(([m,itens])=>(itens||[]).filter(Boolean).map(t=>({m,t})));
+    return anSugestoesDedup([
+      ...preenchidas.map(({t})=>'CAUSA MAIS PROVÁVEL: '+t),
+      causas[0]?'CAUSA MAIS PROVÁVEL: '+causas[0]:'',
+      histTexto,hist.semelhantes?'FALHA REPETIDA: TRATAR A CAUSA, NÃO SÓ O SINTOMA':''],6);
+  }
+  if(grupo==='5w'){
+    if(sub==='oque')return anSugestoesDedup([...acoes,...verificacoes,
+      'CRIAR/ATUALIZAR PLANO PREVENTIVO DO EQUIPAMENTO'],6);
+    if(sub==='porque')return anSugestoesDedup([
+      problema?'EVITAR A RECORRÊNCIA: '+problema:'EVITAR A RECORRÊNCIA DA FALHA',
+      'REDUZIR PARADA NÃO PLANEJADA DA PRODUÇÃO','ELIMINAR RISCO DE DANO MAIOR E DE ACIDENTE',
+      hist.semelhantes?`FALHA JÁ ACONTECEU ${hist.semelhantes} VEZ(ES) SEMELHANTE(S) EM 12 MESES`:''],5);
+    if(sub==='onde')return anSugestoesDedup([eq,ctx.area,ctx.equipamento,ctx.tag],5);
+    if(sub==='quando'){
+      const hoje=ctx.hoje?new Date(ctx.hoje+'T00:00:00'):new Date();
+      return [7,15,30,60].map(dias=>{
+        const d=new Date(hoje);d.setDate(d.getDate()+dias);
+        const iso=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+        return {texto:`EM ${dias} DIAS (${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}/${d.getFullYear()})`,valor:iso};
+      });
+    }
+    if(sub==='quem')return anSugestoesDedup([ctx.responsavel,...(ctx.tecnicos||[]),'PCM','EQUIPE MECÂNICA','EQUIPE ELÉTRICA'],6);
+    if(sub==='como')return anSugestoesDedup([...verificacoes,...acoes,
+      'EXECUTAR COM O EQUIPAMENTO BLOQUEADO E TESTAR EM OPERAÇÃO'],6);
+    if(sub==='quanto')return anSugestoesDedup([
+      'A ORÇAR','SEM CUSTO DE MATERIAL (MÃO DE OBRA INTERNA)','CUSTO DO SOBRESSALENTE A CONFIRMAR NO ESTOQUE'],4);
+  }
+  if(grupo==='pdca'){
+    const alvo=problema||modos[0]||'A FALHA';
+    const porEtapa={
+      problema:[...modos.map(m=>eq?`${m} — ${eq}`:m),...efeitos],
+      planejar:[`META: ELIMINAR/REDUZIR ${alvo} E ACOMPANHAR POR 90 DIAS`,
+        'LEVANTAR CAUSAS COM 5 PORQUÊS/ESPINHA DE PEIXE ANTES DE AGIR',histTexto,
+        ...causas.map(c=>'CAUSA A TRATAR: '+c)],
+      executar:[...acoes,...verificacoes,'REGISTRAR O QUE FOI FEITO, QUANDO E POR QUEM'],
+      verificar:['COMPARAR PARADAS/CORRETIVAS ANTES X DEPOIS (30/60/90 DIAS)',
+        'CONFERIR SE A FALHA VOLTOU E REGISTRAR HH E TEMPO DE PARADA',
+        hist.semelhantes?`BASE ANTES: ${hist.semelhantes} FALHA(S) SEMELHANTE(S) EM 12 MESES`:'',
+        ...verificacoes],
+      agir:['PADRONIZAR: ATUALIZAR PLANO PREVENTIVO, INSPEÇÃO E TREINAMENTO',
+        'SE NÃO RESOLVEU, ABRIR NOVO CICLO PDCA COM A PRÓXIMA CAUSA',
+        'INCLUIR O ITEM NA ROTA DE INSPEÇÃO COM LIMITE E RESPONSÁVEL'],
+      resultado:['FALHA ELIMINADA — ACOMPANHAR RECORRÊNCIA POR 90 DIAS',
+        'FALHA REDUZIDA — MANTER ACOMPANHAMENTO E PADRONIZAR',
+        'SEM MELHORA — REABRIR A ANÁLISE COM OUTRA CAUSA']
+    };
+    return anSugestoesDedup(porEtapa[sub]||[],6);
+  }
+  if(chave==='observacoes')return anSugestoesDedup([histTexto,
+    'SUGESTÕES DO ASSISTENTE CONFERIDAS E AJUSTADAS NA ANÁLISE',
+    'ACOMPANHAR RECORRÊNCIA NOS PRÓXIMOS 90 DIAS'],4);
+  return [];
+}
+function anCampoSugestao(el){
+  if(!el||!el.closest||!el.closest('#form-analise'))return null;
+  const id=el.id||'',cls=el.classList;
+  const tem=c=>cls&&cls.contains(c);
+  if(el.name==='titulo')return{chave:'titulo',modo:'substituir',rotulo:'Toque para preencher o título'};
+  if(id==='an-descricao')return{chave:'descricao',modo:'acrescentar',rotulo:'Toque para acrescentar à descrição'};
+  if(id==='an-fato')return{chave:'fato',modo:'substituir',rotulo:'Toque para preencher o fato'};
+  if(id==='an-componente')return{chave:'componente',modo:'substituir',rotulo:'Toque para preencher o componente'};
+  if(id==='an-causa')return{chave:'causa',modo:'valor',rotulo:'Toque para escolher a causa do ranking'};
+  if(tem('an-porque')){
+    const indice=[...document.querySelectorAll('#form-analise .an-porque')].indexOf(el);
+    return{chave:'porque:'+Math.max(0,indice),modo:'substituir',rotulo:'Toque para preencher este porquê (causa encadeada)'};
+  }
+  if(id==='an-causa-raiz')return{chave:'causaRaiz',modo:'substituir',rotulo:'Toque para preencher a causa raiz'};
+  if(tem('an-corr-acao'))return{chave:'corretiva',modo:'acrescentar',rotulo:'Toque para acrescentar à corretiva'};
+  if(tem('an-prev-acao'))return{chave:'preventiva',modo:'acrescentar',rotulo:'Toque para acrescentar à preventiva'};
+  if(tem('an-corr-resp')||tem('an-prev-resp'))return{chave:'responsavelAcao',modo:'substituir',rotulo:'Toque para preencher o responsável'};
+  if(id==='an-problema')return{chave:'problema',modo:'substituir',rotulo:'Toque para preencher o problema'};
+  const m6=(typeof AN_6M!=='undefined'?AN_6M:[]).find(([c])=>tem('an-6m-'+c));
+  if(m6)return{chave:'6m:'+m6[0],modo:'acrescentar',rotulo:'Toque para acrescentar causa em '+m6[1]};
+  if(id==='an-conclusao')return{chave:'conclusao',modo:'acrescentar',rotulo:'Toque para acrescentar à conclusão'};
+  const w5=['oque','porque','onde','quando','quem','como','quanto'].find(n=>tem('an-5w-'+n));
+  if(w5)return{chave:'5w:'+w5,modo:(w5==='quando'?'valor':(w5==='como'?'acrescentar':'substituir')),
+    rotulo:'Toque para preencher '+(w5==='quando'?'a data':w5)};
+  const pdca=['problema','planejar','executar','verificar','agir','resultado'].find(n=>id==='an-pdca-'+n);
+  if(pdca)return{chave:'pdca:'+pdca,modo:pdca==='problema'?'substituir':'acrescentar',
+    rotulo:'Toque para '+(pdca==='problema'?'preencher o problema':'acrescentar nesta etapa do PDCA')};
+  if(el.name==='observacoes')return{chave:'observacoes',modo:'acrescentar',rotulo:'Toque para acrescentar às observações'};
+  if(el.name==='responsavel')return{chave:'responsavelAcao',modo:'substituir',rotulo:'Toque para preencher o responsável'};
+  return null;
+}
+function contextoAnaliseAtual(){
+  const form=document.getElementById('form-analise');
+  if(!form)return null;
+  const val=sel=>form.querySelector(sel)?.value||'';
+  const vals=sel=>[...form.querySelectorAll(sel)].map(i=>i.value);
+  const equipamento=val('[name="equipamento"]'),tag=val('[name="tag"]');
+  const seisM={};
+  (typeof AN_6M!=='undefined'?AN_6M:[]).forEach(([c])=>seisM[c]=vals('.an-6m-'+c));
+  let historico={total:0,semelhantes:0};
+  try{
+    const tagN=normalizarTextoEq(tag||'');
+    const daTag=tagN?(typeof lerOrdens==='function'?lerOrdens():[])
+      .filter(o=>o&&o.status!=='Cancelada'&&normalizarTextoEq(o.tag)===tagN&&retrabalhoEhCorretiva(o)):[];
+    const limite=new Date();limite.setMonth(limite.getMonth()-12);
+    const textoFalha=[val('#an-problema'),val('#an-fato'),val('[name="titulo"]')].filter(Boolean).join(' ');
+    historico={total:daTag.length,semelhantes:daTag.filter(o=>{
+      const d=retrabalhoDataAbertura(o)||retrabalhoDataConclusao(o);
+      return d&&new Date(d+'T00:00:00')>=limite&&retrabalhoFalhasSemelhantes(textoFalha,retrabalhoTextoFalha(o));
+    }).length};
+  }catch(e){}
+  let area='';
+  try{
+    const eq=(typeof lerEquipamentos==='function'?lerEquipamentos():[])
+      .find(e=>normalizarTextoEq(e.tag)===normalizarTextoEq(tag||''));
+    area=eq?.area||eq?.setor||'';
+  }catch(e){}
+  return {form,tipo:form.dataset.tipo,titulo:val('[name="titulo"]'),equipamento,tag,area,
+    responsavel:val('[name="responsavel"]'),
+    problema:val('#an-problema')||val('#an-pdca-problema'),descricao:val('#an-descricao'),
+    fato:val('#an-fato'),componente:val('#an-componente'),porques:vals('.an-porque'),seisM,
+    acoes:[...form.querySelectorAll('.an-5w-item')].map(r=>({oque:r.querySelector('.an-5w-oque')?.value||''})),
+    planejar:val('#an-pdca-planejar'),executar:val('#an-pdca-executar'),
+    verificar:val('#an-pdca-verificar'),agir:val('#an-pdca-agir'),
+    tecnicos:(typeof tecnicosAtivos==='function'?tecnicosAtivos():[]).map(t=>t.nome).filter(Boolean).slice(0,4),
+    historico,hoje:dataLocalISO()};
+}
+let anSugestaoAtual=null;
+let anSugestaoTimer=null;
+function mostrarSugestoesInlineAnalise(el){
+  if(!assistenteSugestoesAtivo())return null;
+  const desc=anCampoSugestao(el);
+  const ctx=contextoAnaliseAtual();
+  if(!desc||!ctx)return null;
+  const itens=gerarSugestoesAnalise(desc.chave,ctx);
+  if(!itens.length)return null;
+  ctx.form.querySelectorAll('.an-sugestoes-inline').forEach(c=>{c.hidden=true;});
+  let caixa=el._anSugestoesCaixa;
+  if(!caixa||!caixa.isConnected){
+    caixa=document.createElement('div');
+    caixa.className='assistente-sugestoes-ui an-sugestoes-inline fmea-sugestoes-inline';
+    const linha=el.closest('.an-lista-item');
+    if(linha)linha.insertAdjacentElement('afterend',caixa);
+    else el.insertAdjacentElement('afterend',caixa);
+    el._anSugestoesCaixa=caixa;
+  }
+  anSugestaoAtual={el,desc,itens};
+  const atual=assistenteNormalizarTexto(el.value||'');
+  caixa.innerHTML=`<small class="fmea-inline-rotulo"><i class="fas fa-lightbulb"></i> ${escapeHtml(desc.rotulo)} — confira e edite</small>
+    <div class="fmea-inline-chips">${itens.map((item,i)=>{
+      const ja=item.valor?String(el.value||'')===String(item.valor):atual.includes(assistenteNormalizarTexto(item.texto));
+      return `<button type="button" class="fmea-inline-chip${ja?' ja-inserido':''}" onclick="aplicarSugestaoInlineAnalise(${i})">${ja?'✓ ':''}${escapeHtml(item.texto)}</button>`;
+    }).join('')}</div>`;
+  caixa.hidden=false;
+  return itens;
+}
+function aplicarSugestaoInlineAnalise(indice){
+  if(!assistenteSugestoesAtivo()||!anSugestaoAtual)return false;
+  const {el,desc,itens}=anSugestaoAtual;
+  const item=itens[indice];
+  if(!item||!el||!el.isConnected)return false;
+  if(desc.modo==='valor'||item.valor){
+    el.value=item.valor??item.texto;
+    el.dispatchEvent(new Event('change',{bubbles:true}));
+    el.dispatchEvent(new Event('input',{bubbles:true}));
+  }else if(desc.modo==='acrescentar'){
+    assistenteInserirTextoCampo(el,item.texto);
+  }else{
+    el.value=maiusculasTexto(item.texto);
+    el.dispatchEvent(new Event('input',{bubbles:true}));
+    el.focus({preventScroll:true});
+  }
+  if(el.classList?.contains('an-porque')&&typeof anSugerirCausaRaiz==='function')anSugerirCausaRaiz();
+  if(el.id==='an-problema'){
+    const area=document.getElementById('an-espinha-area');
+    if(area&&typeof anEspinhaSVG==='function')area.innerHTML=anEspinhaSVG({problema:el.value});
+  }
+  mostrarSugestoesInlineAnalise(el);
+  return true;
+}
+let anSugestoesLigadas=false;
+function ligarSugestoesAnalises(){
+  if(anSugestoesLigadas||typeof document==='undefined')return;
+  anSugestoesLigadas=true;
+  document.addEventListener('focusin',evento=>{
+    if(anCampoSugestao(evento.target))mostrarSugestoesInlineAnalise(evento.target);
+  });
+  document.addEventListener('click',evento=>{
+    if(anCampoSugestao(evento.target))mostrarSugestoesInlineAnalise(evento.target);
+  });
+  document.addEventListener('input',evento=>{
+    const el=evento.target;
+    if(!anSugestaoAtual||anSugestaoAtual.el!==el)return;
+    if(!el._anSugestoesCaixa||el._anSugestoesCaixa.hidden)return;
+    clearTimeout(anSugestaoTimer);
+    anSugestaoTimer=setTimeout(()=>mostrarSugestoesInlineAnalise(el),220);
+  });
+}
+if(typeof document!=='undefined'){
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',ligarSugestoesAnalises);
+  else ligarSugestoesAnalises();
+}
+
 
 // ---- FMEA do equipamento (literatura PCM: planos centrados em
 // confiabilidade) ----
@@ -12388,6 +12720,7 @@ function novaAnalise(tipo,id=null){
   const ordens=lerOrdens();
   anCausaRaizSugerida='';
   area.innerHTML=`<section class="om-form" id="an-editor"><div class="d-flex justify-content-between align-items-center flex-wrap gap-2"><h3><i class="fas fa-search-plus"></i> ${atual?'Editar':'Nova'} análise — ${escapeHtml(AN_TIPOS[tipo])}</h3><button class="btn btn-sm btn-outline-light" onclick="fecharFormAnalise()">Fechar</button></div>
+  ${assistenteSugestoesAtivo()?'<div class="assistente-sugestoes-ui fmea-assistente"><small><i class="fas fa-lightbulb"></i> Assistente de sugestões (teste): toque num campo da análise e as sugestões aparecem logo abaixo dele — um toque preenche ou acrescenta, sempre editável. Confira antes de salvar; nada sai do aparelho.</small></div>':''}
   <form id="form-analise" data-analise-id="${atual?atual.id:''}" data-tipo="${tipo}" onsubmit="salvarAnalise(event)">
   <div class="om-form-grid">
     <div class="om-span-2"><label>Título da análise *</label><input class="form-control" name="titulo" value="${v('titulo')}" required maxlength="200" placeholder="Ex.: Falha repetida da bomba BBA-01"></div>
