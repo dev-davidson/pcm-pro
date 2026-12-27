@@ -322,11 +322,11 @@ Atualizada em 22/12/2026, a pedido de Davidson: para não perder nem esquecer co
 
 ## Análises PCM {#analises}
 
-**Para que serve:** Registrar as tratativas do PCM — 5 Porquês, Espinha de Peixe (Ishikawa), 5W2H e PDCA — e baixar cada uma em Word editável para enviar ao gestor revisar.
+**Para que serve:** Registrar as tratativas do PCM — 5 Porquês, Espinha de Peixe (Ishikawa), 5W2H, PDCA e OEE — e baixar cada uma em Word editável para enviar ao gestor revisar.
 
 ### Como usar
 
-1. Clique em 5 Porquês, Espinha de Peixe, 5W2H ou PDCA.
+1. Clique em 5 Porquês, Espinha de Peixe, 5W2H, PDCA ou OEE.
 2. Preencha título, equipamento e TAG em campos separados, ordem ligada (escolha uma ordem existente, com número interno e externo, ou digite o número), data (digite só os números: 20122026 vira 20/12/2026), responsável e status (Aberta, Em revisão ou Concluída).
 3. 5 Porquês, na dinâmica combinada: Descrição detalhada da ocorrência, Fato, Porquê 1 a 5 em cadeia, Causa raiz (o app sugere o último porquê preenchido, editável), componente que falhou, causa da lista fechada, Corretivas várias (o que foi feito para colocar para rodar, cada uma com responsável e data) e Preventivas várias (o que será feito para não acontecer de novo, com responsável e prazo).
 4. Espinha de Peixe: problema na cabeça e causas nos 6M — Máquina, Método, Material, Mão de obra, Meio ambiente e Medição — com desenho da espinha na tela.
@@ -337,6 +337,7 @@ Atualizada em 22/12/2026, a pedido de Davidson: para não perder nem esquecer co
 
 - A lista tem busca e filtros por tratativa e status, com contadores por status.
 - O ranking da tela mostra causas, componentes e equipamentos mais repetidos nas análises (causas e componentes vêm dos 5 Porquês).
+- **OEE (Eficiência Global do Equipamento):** botão **OEE** junto às outras análises. Informe equipamento/TAG e o período; a **Disponibilidade** sai do tempo planejado de produção menos o tempo de parada (o botão **Puxar parada das ordens** soma o tempo das ordens da TAG no período — início/término, ou HH realizada dividida pelos técnicos — e dá para ajustar na mão; se já tiver o percentual, preencha a disponibilidade manual), a **Performance** é produção real ÷ meta e a **Qualidade** é peças boas ÷ total produzido. O **OEE = Disponibilidade × Performance × Qualidade** sai ao vivo, com barras coloridas e ℹ️ com a fórmula. Salva, lista (com o OEE% na linha), edita e exclui como as outras análises; baixa em Word editável, entra no backup completo e nas colunas de OEE da aba Análises PCM da planilha completa. Na conclusão, os chips do assistente apontam o componente de maior perda.
 - **Assistente de sugestões (teste) nas Análises PCM:** igual ao FMEA, clique ou toque num campo da análise e as sugestões aparecem em chips logo abaixo dele, geradas do problema/equipamento/TAG já digitados, do histórico de ordens corretivas da TAG e das respostas anteriores — um toque no chip preenche o campo (ou acrescenta sem duplicar, nos campos de texto longo), sempre editável depois e atualizando ao digitar. Nos **5 Porquês**, cada porquê sugere causas encadeadas a partir da resposta anterior (ex.: falta de lubrificação → rota não executada → plano sem responsável), além de fato, componente, causa do ranking, causa raiz, corretivas e preventivas. Na **Espinha de Peixe**, cada M (Máquina, Método, Material, Mão de obra, Meio ambiente e Medição) sugere causas daquele M, e a conclusão aproveita as causas já preenchidas. No **5W2H**, sugere o quê, por quê, onde (equipamento/TAG/área), quando (em 7/15/30/60 dias), quem (responsável e técnicos cadastrados), como e quanto. No **PDCA**, sugere problema, planejar (meta e causas), executar, verificar (antes × depois em 30/60/90 dias), agir (padronizar ou novo ciclo) e resultado. É a mesma base local de regras do FMEA, sem API, nuvem ou envio de dados; o interruptor **Assistente de sugestões (teste)** em Configurações desliga tudo (FMEA e Análises) e volta ao formulário original, sem apagar nem alterar dados. Confira cada sugestão antes de salvar.
 - As análises ficam salvas neste navegador/aparelho, ligadas ao login, entram no backup completo e voltam na restauração (juntando, sem duplicar pelo identificador).
 - Criar, editar ou excluir análise chama o aviso de dados novos para backup.

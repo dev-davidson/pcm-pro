@@ -3434,6 +3434,7 @@ function abrirEquipamento(id){
     <h4 class="mb-2">Histórico de ordens (${ordens.length})</h4>
     <div class="table-responsive"><table class="table table-hover align-middle"><thead><tr><th>Ordem</th><th>Descrição</th><th>Tipo</th><th>Status</th><th>Data prevista</th></tr></thead><tbody>${linhas}</tbody></table></div>
   </section>`;
+  if(tipo==='oee')anAtualizarOEE();
   area.scrollIntoView({behavior:'smooth',block:'start'});
 }
 function abrirImportarEquipamentos(){
@@ -4808,6 +4809,19 @@ function gerarSugestoesAnalise(chave,ctx){
     };
     return anSugestoesDedup(porEtapa[sub]||[],6);
   }
+  if(chave==='oeeConclusao'){
+    const r=ctx.oee||{};
+    const partes=[['DISPONIBILIDADE',r.disponibilidade],['PERFORMANCE',r.performance],['QUALIDADE',r.qualidade]]
+      .filter(([,v])=>v!==null&&v!==undefined).sort((a,b)=>a[1]-b[1]);
+    const menor=partes[0];
+    return anSugestoesDedup([
+      menor?`MAIOR PERDA NA ${menor[0]} (${String(Math.round(menor[1]*10)/10).replace('.',',')}%): ATACAR ESTE COMPONENTE PRIMEIRO`:'',
+      r.oee!==null&&r.oee!==undefined?`OEE DE ${String(Math.round(r.oee*10)/10).replace('.',',')}% NO PERÍODO — COMPARAR COM O MÊS ANTERIOR`:'',
+      'REDUZIR PARADAS NÃO PLANEJADAS: TRATAR AS CORRETIVAS REPETIDAS DA TAG',
+      'CONFERIR VELOCIDADE REAL X META E PEQUENAS PARADAS NÃO REGISTRADAS',
+      'ATACAR REFUGO/RETRABALHO NA ORIGEM E REGISTRAR A CAUSA',
+      histTexto],6);
+  }
   if(chave==='observacoes')return anSugestoesDedup([histTexto,
     'SUGESTÕES DO ASSISTENTE CONFERIDAS E AJUSTADAS NA ANÁLISE',
     'ACOMPANHAR RECORRÊNCIA NOS PRÓXIMOS 90 DIAS'],4);
@@ -4840,6 +4854,7 @@ function anCampoSugestao(el){
   const pdca=['problema','planejar','executar','verificar','agir','resultado'].find(n=>id==='an-pdca-'+n);
   if(pdca)return{chave:'pdca:'+pdca,modo:pdca==='problema'?'substituir':'acrescentar',
     rotulo:'Toque para '+(pdca==='problema'?'preencher o problema':'acrescentar nesta etapa do PDCA')};
+  if(id==='an-oee-conclusao')return{chave:'oeeConclusao',modo:'acrescentar',rotulo:'Toque para acrescentar à conclusão do OEE'};
   if(el.name==='observacoes')return{chave:'observacoes',modo:'acrescentar',rotulo:'Toque para acrescentar às observações'};
   if(el.name==='responsavel')return{chave:'responsavelAcao',modo:'substituir',rotulo:'Toque para preencher o responsável'};
   return null;
@@ -4877,6 +4892,7 @@ function contextoAnaliseAtual(){
     acoes:[...form.querySelectorAll('.an-5w-item')].map(r=>({oque:r.querySelector('.an-5w-oque')?.value||''})),
     planejar:val('#an-pdca-planejar'),executar:val('#an-pdca-executar'),
     verificar:val('#an-pdca-verificar'),agir:val('#an-pdca-agir'),
+    oee:(typeof anDadosOEEForm==='function'&&document.getElementById('an-oee-resultado'))?calcularOEE(anDadosOEEForm()):null,
     tecnicos:(typeof tecnicosAtivos==='function'?tecnicosAtivos():[]).map(t=>t.nome).filter(Boolean).slice(0,4),
     historico,hoje:dataLocalISO()};
 }
@@ -6423,6 +6439,13 @@ function vrResumoAnalise(a){
   if(a.tipo==='5w2h'){
     const acoes=(d.acoes||[]).filter(x=>String(x?.oque||'').trim());
     return vrSecao(`Ações 5W2H (${acoes.length})`,acoes.length?`<ul class="vr-lista">${acoes.map(x=>`<li><strong>${escapeHtml(x.oque)}</strong>${[x.quem?'quem: '+x.quem:'',x.quando?'quando: '+dataBRPlano(x.quando):'',x.onde?'onde: '+x.onde:'',x.quanto?'quanto: '+x.quanto:''].filter(Boolean).length?' — '+escapeHtml([x.quem?'quem: '+x.quem:'',x.quando?'quando: '+dataBRPlano(x.quando):'',x.onde?'onde: '+x.onde:'',x.quanto?'quanto: '+x.quanto:''].filter(Boolean).join(' · ')):''}${x.porque?`<br><small>Por quê: ${escapeHtml(x.porque)}</small>`:''}${x.como?`<br><small>Como: ${escapeHtml(x.como)}</small>`:''}</li>`).join('')}</ul>`:'<p class="vr-texto">Sem ações preenchidas.</p>');
+  }
+  if(a.tipo==='oee'){
+    const r=calcularOEE(d);
+    return [vrGrade([['Período',escapeHtml((d.periodoInicio?dataBRPlano(d.periodoInicio):'—')+' a '+(d.periodoFim?dataBRPlano(d.periodoFim):'—'))],
+      ['Disponibilidade',escapeHtml(oeePct(r.disponibilidade))],['Performance',escapeHtml(oeePct(r.performance))],
+      ['Qualidade',escapeHtml(oeePct(r.qualidade))],['OEE',escapeHtml(oeePct(r.oee))]]),
+      vrSecao('Conclusão / onde está a maior perda',d.conclusao?`<p class="vr-texto">${escapeHtml(d.conclusao)}</p>`:'')].join('');
   }
   return [
     vrSecao('Problema / objetivo',d.problema?`<p class="vr-texto">${escapeHtml(d.problema)}</p>`:''),
@@ -12462,6 +12485,14 @@ function planilhaCompletaAbas(){
       listaTexto(d.meioAmbiente),listaTexto(d.medicao),d.conclusao||'',
       acoesTexto(d.acoes,x=>[x?.oque?'O QUÊ: '+x.oque:'',x?.porque?'POR QUÊ: '+x.porque:'',x?.onde?'ONDE: '+x.onde:'',x?.quando?'QUANDO: '+pcData(x.quando):'',x?.quem?'QUEM: '+x.quem:'',x?.como?'COMO: '+x.como:'',x?.quanto?'QUANTO: '+x.quanto:''].filter(Boolean).join(' · ')),
       d.planejar||'',d.executar||'',d.verificar||'',d.agir||'',d.resultado||'',
+      a.tipo==='oee'?((d.periodoInicio?pcData(d.periodoInicio):'')+' a '+(d.periodoFim?pcData(d.periodoFim):'')):'',
+      a.tipo==='oee'?impNumExport(calcularOEE(d).disponibilidade):'',
+      a.tipo==='oee'?impNumExport(calcularOEE(d).performance):'',
+      a.tipo==='oee'?impNumExport(calcularOEE(d).qualidade):'',
+      a.tipo==='oee'?impNumExport(calcularOEE(d).oee):'',
+      a.tipo==='oee'?((d.producaoReal??'')+'/'+(d.producaoMeta??'')):'',
+      a.tipo==='oee'?((d.pecasBoas??'')+'/'+(d.pecasTotal??'')):'',
+      a.tipo==='oee'?(d.conclusao||''):'',
       pcDataHora(a.criadaEm),pcDataHora(a.atualizadaEm)];
   });
   const chavesIndicadores=[];
@@ -12528,7 +12559,7 @@ function planilhaCompletaAbas(){
     {nome:'Programação do Dia',linhas:[['Data','Situação do dia','Tipo','Nº da Ordem','Atividade','HH (h)','HH (tempo)','Técnico','Salva em'],...linhasPd]},
     {nome:'Anotações',linhas:[['Data','Hora','Anotação','TAG','Urgência','Prioridade calculada','Concluída'],
       ...anotacoes.map(a=>[pcData(a.data),a.hora||'',a.texto||'',anotacaoTagEfetiva(a),urgenciaEfetiva(a),(()=>{const pr=prioridadeCalculada(a,eqDaTag(anotacaoTagEfetiva(a)));return pr.classe+' ('+pr.pontos+' pts · '+pr.letra+')';})(),pcSimNao(!!a.concluida)])]},
-    {nome:'Análises PCM',linhas:[['Título','Tipo de análise','Data','Status','Equipamento','TAG','Ordem (interno)','Número externo','Responsável','Descrição da ocorrência','Fato','Componente que falhou','Causa (ranking)','5 Porquês','Causa raiz','Corretivas','Preventivas','Problema','Ishikawa — Máquina','Ishikawa — Método','Ishikawa — Material','Ishikawa — Mão de obra','Ishikawa — Meio ambiente','Ishikawa — Medição','Conclusão Ishikawa','Ações 5W2H','PDCA — Planejar','PDCA — Executar','PDCA — Verificar','PDCA — Agir','PDCA — Resultado','Criada em','Atualizada em'],...analisesLinhas]},
+    {nome:'Análises PCM',linhas:[['Título','Tipo de análise','Data','Status','Equipamento','TAG','Ordem (interno)','Número externo','Responsável','Descrição da ocorrência','Fato','Componente que falhou','Causa (ranking)','5 Porquês','Causa raiz','Corretivas','Preventivas','Problema','Ishikawa — Máquina','Ishikawa — Método','Ishikawa — Material','Ishikawa — Mão de obra','Ishikawa — Meio ambiente','Ishikawa — Medição','Conclusão Ishikawa','Ações 5W2H','PDCA — Planejar','PDCA — Executar','PDCA — Verificar','PDCA — Agir','PDCA — Resultado','OEE — Período','OEE — Disponibilidade %','OEE — Performance %','OEE — Qualidade %','OEE %','OEE — Produção real/meta','OEE — Peças boas/total','OEE — Conclusão','Criada em','Atualizada em'],...analisesLinhas]},
     {nome:'FMEA',linhas:[[...FMEA_COLUNAS,'Criado em','Atualizado em'],
       ...fmeaTodos.map(l=>[...fmeaLinhaArray(l),pcDataHora(l.criadaEm),pcDataHora(l.atualizadaEm)])]},
     {nome:'Indicadores',linhas:[['Equipamento','Data de referência','Calculado em','Notas',...chavesIndicadores],...indicadoresLinhas]},
@@ -12700,7 +12731,7 @@ async function impConfirmarImportacao(){
 // ==================== ANÁLISES PCM ====================
 // Tratativas do PCM: 5 Porquês, Espinha de Peixe (Ishikawa 6M), 5W2H e
 // PDCA. Cada análise baixa em Word editável (.doc) para o gestor revisar.
-const AN_TIPOS={'5porques':'5 Porquês','ishikawa':'Espinha de Peixe','5w2h':'5W2H','pdca':'PDCA'};
+const AN_TIPOS={'5porques':'5 Porquês','ishikawa':'Espinha de Peixe','5w2h':'5W2H','pdca':'PDCA','oee':'OEE'};
 const AN_CAUSAS=['Desgaste natural','Falta de lubrificação','Falta de preventiva','Operação incorreta','Qualidade do material','Instalação/montagem','Elétrica','Contaminação','Outro'];
 const AN_6M=[['maquina','Máquina'],['metodo','Método'],['material','Material'],['maoObra','Mão de obra'],['meioAmbiente','Meio ambiente'],['medicao','Medição']];
 function chaveAnalises(){ return `pcm_analises_${usuarioAtual}`; }
@@ -12710,10 +12741,45 @@ function anDadosVazios(tipo){
   if(tipo==='5porques')return{descricao:'',fato:'',porques:['','','','',''],causaRaiz:'',componente:'',causa:'',corretivas:[{acao:'',responsavel:'',data:''}],preventivas:[{acao:'',responsavel:'',prazo:''}]};
   if(tipo==='ishikawa')return{problema:'',maquina:[''],metodo:[''],material:[''],maoObra:[''],meioAmbiente:[''],medicao:[''],conclusao:''};
   if(tipo==='5w2h')return{acoes:[{oque:'',porque:'',onde:'',quando:'',quem:'',como:'',quanto:''}]};
+  if(tipo==='oee')return{periodoInicio:'',periodoFim:'',tempoPlanejadoHoras:'',tempoParadaHoras:'',disponibilidadeManual:'',producaoReal:'',producaoMeta:'',pecasBoas:'',pecasTotal:'',conclusao:''};
   return{problema:'',planejar:'',executar:'',verificar:'',agir:'',resultado:''};
 }
 function anStatusClasse(s){ return s==='Concluída'?'concluida':(s==='Em revisão'?'revisao':'Aberta'); }
 function anDataBR(v){ if(!v)return '—'; const p=String(v).slice(0,10).split('-'); return p.length===3?`${p[2]}/${p[1]}/${p[0]}`:String(v); }
+function oeeNumero(v){ const n=parseFloat(String(v??'').replace(',','.')); return Number.isFinite(n)?n:null; }
+function oeePct(v){ return v===null||v===undefined||!Number.isFinite(v)?'—':v.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+'%'; }
+function calcularOEE(d){
+  d=d||{};
+  const planejado=oeeNumero(d.tempoPlanejadoHoras),parada=oeeNumero(d.tempoParadaHoras);
+  const manual=oeeNumero(d.disponibilidadeManual);
+  let disponibilidade=null;
+  if(manual!==null)disponibilidade=Math.max(0,Math.min(100,manual));
+  else if(planejado>0&&parada!==null)disponibilidade=Math.max(0,Math.min(100,(planejado-parada)/planejado*100));
+  const real=oeeNumero(d.producaoReal),meta=oeeNumero(d.producaoMeta);
+  const performance=(real!==null&&meta>0)?Math.max(0,Math.min(100,real/meta*100)):null;
+  const boas=oeeNumero(d.pecasBoas),total=oeeNumero(d.pecasTotal);
+  const qualidade=(boas!==null&&total>0)?Math.max(0,Math.min(100,boas/total*100)):null;
+  const oee=(disponibilidade!==null&&performance!==null&&qualidade!==null)
+    ?disponibilidade*performance*qualidade/10000:null;
+  return{disponibilidade,performance,qualidade,oee};
+}
+function oeeParadaDasOrdens(tag,inicio,fim){
+  const tagN=normalizarTextoEq(tag||'');
+  if(!tagN)return{horas:0,ordens:0};
+  let horas=0,ordens=0;
+  lerOrdens().forEach(o=>{
+    if(!o||o.status==='Cancelada'||normalizarTextoEq(o.tag)!==tagN)return;
+    const data=String(o.dataAbertura||o.dataPrevista||'').slice(0,10);
+    if(inicio&&data&&data<inicio)return;
+    if(fim&&data&&data>fim)return;
+    const calc=calcularTempoExecucaoOrdem(o.dataHoraInicio,o.dataHoraFim);
+    let h=0;
+    if(calc&&calc.valido)h=calc.horas;
+    else if(Number(o.hhRealizada)>0)h=Number(o.hhRealizada)/Math.max(1,qtdTecnicosOrdem(o));
+    if(h>0){horas+=h;ordens++;}
+  });
+  return{horas:Math.round(horas*100)/100,ordens};
+}
 function renderizarAnalises(){
   const lista=analisesNoPeriodo(lerAnalises());
   const set=(id,v)=>{const el=document.getElementById(id);if(el)el.textContent=v;};
@@ -12729,7 +12795,7 @@ function renderizarAnalises(){
   const tbody=document.getElementById('an-tabela'); if(!tbody)return;
   if(!filtradas.length){tbody.innerHTML=`<tr><td colspan="6" class="om-empty">Nenhuma análise em ${escapeHtml(periodoRotulo())}. Comece por um 5 Porquês ou troque o mês no seletor do topo.</td></tr>`;return;}
   renderizarLinhasEmLotes(tbody, filtradas, a=>`<tr>
-    <td><strong>${escapeHtml(a.titulo||'(sem título)')}</strong>${a.dados?.causaRaiz?`<br><small class="text-muted">Causa raiz: ${escapeHtml(a.dados.causaRaiz)}</small>`:''}</td>
+    <td><strong>${escapeHtml(a.titulo||'(sem título)')}</strong>${a.dados?.causaRaiz?`<br><small class="text-muted">Causa raiz: ${escapeHtml(a.dados.causaRaiz)}</small>`:''}${a.tipo==='oee'?`<br><small class="text-muted">OEE: ${oeePct(calcularOEE(a.dados).oee)}</small>`:''}</td>
     <td><span class="an-tipo">${escapeHtml(AN_TIPOS[a.tipo]||a.tipo)}</span></td>
     <td>${escapeHtml(a.equipamento||'—')}${a.tag?`<br><small class="text-muted">TAG ${escapeHtml(a.tag)}</small>`:''}${a.ordemNumero||a.ordemExterno?`<br><small class="text-muted">${escapeHtml([a.ordemNumero,a.ordemExterno?'Nº externo: '+a.ordemExterno:''].filter(Boolean).join(' · '))}</small>`:''}</td>
     <td>${escapeHtml(anDataBR(a.data))}</td>
@@ -12816,6 +12882,23 @@ function anSecaoTipo(tipo,d){
   if(tipo==='5w2h'){
     return `<div class="an-secao om-span-full"><h5>Plano de ação 5W2H</h5><div id="an-5w-acoes">${(d.acoes?.length?d.acoes:[{}]).map(a=>anLinha5W2H(a)).join('')}</div><button type="button" class="btn btn-outline-light btn-sm" onclick="anAdicionar5W2H()"><i class="fas fa-plus"></i> Adicionar ação</button></div>`;
   }
+  if(tipo==='oee'){
+    const campo=(id,rotulo,valor,ph)=>`<div><label>${rotulo}</label><input class="form-control" id="${id}" type="number" min="0" step="any" inputmode="decimal" value="${escapeHtml(valor??'')}" placeholder="${ph||''}" oninput="anAtualizarOEE()"></div>`;
+    return `<div class="an-secao om-span-full"><h5>OEE — Eficiência Global do Equipamento${infoIconeHTML('OEE = Disponibilidade × Performance × Qualidade. Disponibilidade: tempo rodando sobre o tempo planejado. Performance: produção real sobre a meta. Qualidade: peças boas sobre o total produzido.','OEE')}</h5>
+    <div class="om-form-grid">
+      <div><label>Período — início</label><input class="form-control" id="an-oee-inicio" type="date" value="${escapeHtml(d.periodoInicio||'')}"></div>
+      <div><label>Período — fim</label><input class="form-control" id="an-oee-fim" type="date" value="${escapeHtml(d.periodoFim||'')}"></div>
+      ${campo('an-oee-planejado','Tempo planejado de produção (h)',d.tempoPlanejadoHoras,'Ex.: 176')}
+      <div><label>Tempo de parada (h)${infoIconeHTML('Some as paradas do período ou toque em Puxar parada das ordens: o app soma o tempo das ordens da TAG no período (início/término; sem isso, HH realizada dividida pelos técnicos). Confira e ajuste na mão se precisar.','Tempo de parada')}</label><input class="form-control" id="an-oee-parada" type="number" min="0" step="any" inputmode="decimal" value="${escapeHtml(d.tempoParadaHoras??'')}" placeholder="Ex.: 14" oninput="anAtualizarOEE()"><button type="button" class="btn btn-outline-light btn-sm" style="margin-top:6px" onclick="anPuxarParadaOEE()"><i class="fas fa-download"></i> Puxar parada das ordens</button></div>
+      ${campo('an-oee-disp-manual','Disponibilidade manual (%) — opcional',d.disponibilidadeManual,'Preenche só se já tiver o %')}
+      ${campo('an-oee-real','Produção real',d.producaoReal,'Ex.: 8500')}
+      ${campo('an-oee-meta','Meta de produção',d.producaoMeta,'Ex.: 10000')}
+      ${campo('an-oee-boas','Peças boas',d.pecasBoas,'Ex.: 8160')}
+      ${campo('an-oee-total','Peças produzidas (total)',d.pecasTotal,'Ex.: 8500')}
+    </div>
+    <div id="an-oee-resultado"></div>
+    <label>Conclusão / onde está a maior perda</label><textarea class="form-control" id="an-oee-conclusao" maxlength="1500">${escapeHtml(d.conclusao||'')}</textarea></div>`;
+  }
   return `<div class="an-secao om-span-full"><h5>Ciclo PDCA</h5><div class="om-form-grid">
     <div class="om-span-2"><label>Problema / objetivo</label><textarea class="form-control" id="an-pdca-problema" maxlength="1000">${escapeHtml(d.problema||'')}</textarea></div>
     <div><label>P — Planejar</label><textarea class="form-control" id="an-pdca-planejar" maxlength="2000" placeholder="Meta, causas, plano...">${escapeHtml(d.planejar||'')}</textarea></div>
@@ -12832,6 +12915,36 @@ function anSugerirCausaRaiz(){
   const campo=document.getElementById('an-causa-raiz');
   if(campo&&(!campo.value.trim()||campo.value.trim()===anCausaRaizSugerida))campo.value=ultimo;
   anCausaRaizSugerida=ultimo;
+}
+function anDadosOEEForm(){
+  const val=id=>document.getElementById(id)?.value||'';
+  return{periodoInicio:val('an-oee-inicio'),periodoFim:val('an-oee-fim'),
+    tempoPlanejadoHoras:val('an-oee-planejado'),tempoParadaHoras:val('an-oee-parada'),
+    disponibilidadeManual:val('an-oee-disp-manual'),producaoReal:val('an-oee-real'),
+    producaoMeta:val('an-oee-meta'),pecasBoas:val('an-oee-boas'),pecasTotal:val('an-oee-total'),
+    conclusao:val('an-oee-conclusao')};
+}
+function anAtualizarOEE(){
+  const area=document.getElementById('an-oee-resultado'); if(!area)return;
+  const r=calcularOEE(anDadosOEEForm());
+  const barra=(rotulo,v,cor)=>`<div class="oee-linha"><span>${rotulo}</span><span class="oee-barra"><span style="width:${v===null?0:Math.round(v)}%;background:${cor}"></span></span><strong>${oeePct(v)}</strong></div>`;
+  const cor=r.oee===null?'#94a3b8':(r.oee>=85?'#22c55e':(r.oee>=60?'#f59e0b':'#ef4444'));
+  area.innerHTML=`<div class="oee-card">
+    ${barra('Disponibilidade',r.disponibilidade,'#38bdf8')}
+    ${barra('Performance',r.performance,'#a78bfa')}
+    ${barra('Qualidade',r.qualidade,'#34d399')}
+    <div class="oee-total"><span>OEE</span><strong style="color:${cor}">${oeePct(r.oee)}</strong></div>
+  </div>`;
+}
+function anPuxarParadaOEE(){
+  const tag=document.getElementById('an-tag')?.value||'';
+  if(!tag.trim()){alert('Preencha a TAG do equipamento para puxar a parada das ordens.');return;}
+  const d=anDadosOEEForm();
+  const r=oeeParadaDasOrdens(tag,d.periodoInicio,d.periodoFim);
+  const campo=document.getElementById('an-oee-parada');
+  if(campo)campo.value=r.horas;
+  anAtualizarOEE();
+  alert(r.ordens?`Parada somada de ${r.ordens} ordem(ns) da TAG no período: ${String(r.horas).replace('.',',')} h. Confira e ajuste se precisar.`:'Nenhuma ordem da TAG com tempo no período. Preencha a parada na mão.');
 }
 function novaAnalise(tipo,id=null){
   const area=document.getElementById('an-form-area'); if(!area)return;
@@ -12876,6 +12989,7 @@ function anColetarDados(tipo){
     preventivas:[...document.querySelectorAll('.an-prev-item')].map(r=>({acao:r.querySelector('.an-prev-acao').value.trim(),responsavel:r.querySelector('.an-prev-resp').value.trim(),prazo:r.querySelector('.an-prev-prazo').value})).filter(p=>p.acao)};
   if(tipo==='ishikawa'){const d={problema:val('an-problema'),conclusao:val('an-conclusao')};AN_6M.forEach(([c])=>d[c]=textos('an-6m-'+c));return d;}
   if(tipo==='5w2h')return{acoes:[...document.querySelectorAll('.an-5w-item')].map(r=>({oque:r.querySelector('.an-5w-oque').value.trim(),porque:r.querySelector('.an-5w-porque').value.trim(),onde:r.querySelector('.an-5w-onde').value.trim(),quando:r.querySelector('.an-5w-quando').value,quem:r.querySelector('.an-5w-quem').value.trim(),como:r.querySelector('.an-5w-como').value.trim(),quanto:r.querySelector('.an-5w-quanto').value.trim()})).filter(a=>a.oque)};
+  if(tipo==='oee')return anDadosOEEForm();
   return{problema:val('an-pdca-problema'),planejar:val('an-pdca-planejar'),executar:val('an-pdca-executar'),verificar:val('an-pdca-verificar'),agir:val('an-pdca-agir'),resultado:val('an-pdca-resultado')};
 }
 function salvarAnalise(event){
@@ -12924,6 +13038,18 @@ function anWordCorpo(a){
   }
   if(a.tipo==='5w2h'){
     return `<h2>Plano de ação 5W2H</h2>${anWordTabela(['O quê?','Por quê?','Onde?','Quando?','Quem?','Como?','Quanto custa?'],(d.acoes||[]).map(x=>[x.oque,x.porque,x.onde,anDataBR(x.quando),x.quem,x.como,x.quanto]))}`;
+  }
+  if(a.tipo==='oee'){
+    const r=calcularOEE(d);
+    const num=v=>v===null||v===undefined||v===''?'—':String(v).replace('.',',');
+    return `<h2>OEE — Eficiência Global do Equipamento</h2>
+    ${anWordTabela(['Indicador','Valor','Base'],[
+      ['Período',(d.periodoInicio?anDataBR(d.periodoInicio):'—')+' a '+(d.periodoFim?anDataBR(d.periodoFim):'—'),''],
+      ['Disponibilidade',oeePct(r.disponibilidade),'Tempo planejado: '+num(d.tempoPlanejadoHoras)+' h · Parada: '+num(d.tempoParadaHoras)+' h'+(d.disponibilidadeManual!==''&&d.disponibilidadeManual!=null?' · Manual: '+num(d.disponibilidadeManual)+'%':'')],
+      ['Performance',oeePct(r.performance),'Produção real: '+num(d.producaoReal)+' · Meta: '+num(d.producaoMeta)],
+      ['Qualidade',oeePct(r.qualidade),'Peças boas: '+num(d.pecasBoas)+' · Total: '+num(d.pecasTotal)],
+      ['OEE',oeePct(r.oee),'Disponibilidade × Performance × Qualidade']])}
+    <h2>Conclusão / onde está a maior perda</h2><p>${escapeHtml(d.conclusao||'—').replace(/\n/g,'<br>')}</p>`;
   }
   return `<h2>Problema / objetivo</h2><p>${escapeHtml(d.problema||'—').replace(/\n/g,'<br>')}</p>
   ${anWordTabela(['Etapa','Registro'],[['P — Planejar',d.planejar||'—'],['D — Executar',d.executar||'—'],['C — Verificar',d.verificar||'—'],['A — Agir',d.agir||'—']])}
