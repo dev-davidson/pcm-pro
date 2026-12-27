@@ -3040,7 +3040,7 @@ function anexarAutocompleteEquipamento(campo,modo){
       btn.addEventListener('pointerdown',ev=>{ ev.preventDefault(); selecionar(opcoes[Number(btn.dataset.i)]); });
     });
   };
-  campo.addEventListener('focus',()=>{ mostrarNome(eqAutoSelecionado(campo)); render(); });
+  campo.addEventListener('focus',()=>{ const sel=eqAutoSelecionado(campo); mostrarNome(sel); if(sel)fechar(); else render(); });
   campo.addEventListener('input',()=>{ if(selecionando)return; ativo=-1; mostrarNome(eqAutoSelecionado(campo)); render(); });
   campo.addEventListener('blur',()=>setTimeout(fechar,180));
   campo.addEventListener('keydown',ev=>{
@@ -5158,13 +5158,13 @@ function salvarFMEAForm(event,eqId,id){
     lista.unshift({id:`fmea_${Date.now()}_${Math.random().toString(36).slice(2,8)}`,
       equipamentoId:eq.id,tag:eq.tag,equipamento:eq.nome||'',...dados,criadaEm:agora,atualizadaEm:agora});
   }
-  if(salvarFMEA(lista))abrirFMEA(eqId);
+  if(salvarFMEA(lista)){abrirFMEA(eqId);renderizarAnaliseFMEALista();if(document.getElementById('an-filtro-tipo')?.value==='fmea')renderizarAnalises();}
 }
 function excluirFMEA(id,eqId){
   const f=lerFMEA().find(x=>x.id===id);
   if(!f)return;
   if(!confirm(`Excluir o modo de falha “${f.modo||''}” (RPN ${fmeaRPN(f)}) do FMEA?`))return;
-  if(salvarFMEA(lerFMEA().filter(x=>x.id!==id)))abrirFMEA(eqId);
+  if(salvarFMEA(lerFMEA().filter(x=>x.id!==id))){abrirFMEA(eqId);renderizarAnaliseFMEALista();if(document.getElementById('an-filtro-tipo')?.value==='fmea')renderizarAnalises();}
 }
 function fmeaRegistroEEquipamento(id){
   const f=lerFMEA().find(x=>x.id===id);
@@ -5309,6 +5309,108 @@ async function exportarEquipamentosCSV(){
   await salvarArquivoApp(new Blob([csvEmMaiusculas(csv)],{type:'text/csv;charset=utf-8;'}),'Equipamentos_PCM.csv');
 }
 
+
+
+// ---- FMEA dentro das Análises PCM: mesma base do FMEA dos equipamentos,
+// sem duplicar dados. Escolher o equipamento aqui abre o mesmo FMEA da
+// ficha/lista; salvar/excluir reflete nos dois lugares na hora.
+let anFmeaEqId='';
+function anFmeaEquipamentoSelecionado(){
+  const tag=document.getElementById('an-fmea-tag')?.value||'';
+  const nome=document.getElementById('an-fmea-equipamento')?.value||'';
+  return lerEquipamentos().find(e=>normalizarTextoEq(e.tag)===normalizarTextoEq(tag)&&tag.trim())
+    ||lerEquipamentos().find(e=>normalizarTextoEq(e.nome)===normalizarTextoEq(nome)&&nome.trim())
+    ||lerEquipamentos().find(e=>e.id===anFmeaEqId)||null;
+}
+function abrirAnaliseFMEA(eqId){
+  const area=document.getElementById('an-form-area'); if(!area)return;
+  if(eqId)anFmeaEqId=eqId;
+  const eq=lerEquipamentos().find(e=>e.id===anFmeaEqId)||null;
+  area.innerHTML=`<section class="om-form" id="an-fmea-editor"><div class="d-flex justify-content-between align-items-center flex-wrap gap-2"><h3><i class="fas fa-triangle-exclamation"></i> FMEA${infoIconeHTML('Mesmo FMEA dos equipamentos, sem duplicar: o que cadastrar ou editar aqui aparece na ficha e na lista de Equipamentos, e o que estiver lá aparece aqui. RPN = Gravidade × Ocorrência × Detecção; maior RPN, atacar primeiro.','FMEA nas Análises')}</h3><button class="btn btn-sm btn-outline-light" onclick="fecharFormAnalise()">Fechar</button></div>
+  <form id="form-an-fmea" onsubmit="event.preventDefault();anFmeaAbrirSelecionado()">
+  <div class="om-form-grid">
+    <div><label>Equipamento</label><input class="form-control" name="equipamento" id="an-fmea-equipamento" value="${escapeHtml(eq?.nome||'')}" maxlength="120" placeholder="Digite o nome do equipamento" onchange="anFmeaAoEscolher()"></div>
+    <div><label>TAG</label><input class="form-control" name="tag" id="an-fmea-tag" value="${escapeHtml(eq?.tag||'')}" maxlength="60" placeholder="Digite a TAG" onchange="anFmeaAoEscolher()"></div>
+  </div>
+  <div class="om-actions">
+    <button class="btn btn-primary" type="submit"><i class="fas fa-plus"></i> Novo modo de falha</button>
+    <button class="btn btn-outline-light" type="button" onclick="baixarFMEAWord(anFmeaEqId||null)"><i class="fas fa-file-word"></i> Baixar Word</button>
+    <button class="btn btn-outline-light" type="button" onclick="baixarFMEAExcel(anFmeaEqId||null)"><i class="fas fa-file-excel"></i> Baixar Excel</button>
+    <button class="btn btn-outline-light" type="button" onclick="baixarFMEAPDF(anFmeaEqId||null)"><i class="fas fa-file-pdf"></i> Baixar PDF</button>
+  </div></form>
+  <div id="an-fmea-lista"></div></section>`;
+  renderizarAnaliseFMEALista();
+  area.scrollIntoView({behavior:'smooth',block:'start'});
+}
+function anFmeaAoEscolher(){
+  const eq=anFmeaEquipamentoSelecionado();
+  anFmeaEqId=eq?eq.id:'';
+  renderizarAnaliseFMEALista();
+}
+function anFmeaAbrirSelecionado(editarId){
+  const eq=anFmeaEquipamentoSelecionado();
+  if(!eq){alert('Escolha um equipamento do cadastro (digite a TAG ou o nome e toque na sugestão) para abrir o FMEA dele.');document.getElementById('an-fmea-tag')?.focus();return;}
+  anFmeaEqId=eq.id;
+  abrirFMEA(eq.id,editarId||undefined);
+}
+function anFmeaLinhaHTML(l){
+  const eqId=l.equipamentoId||'';
+  return `<div class="fmea-item rpn-${l.classe}">
+    <div class="fmea-item-texto"><strong>${escapeHtml(l.modo||'—')}</strong>
+    <span>${escapeHtml(l.equipamento||'—')}${l.tag?' · TAG '+escapeHtml(l.tag):''}${l.area?' · '+escapeHtml(l.area):''}</span>
+    ${l.causa?`<small>Causa: ${escapeHtml(l.causa)}</small>`:''}
+    ${l.acao?`<small>Ação recomendada: ${escapeHtml(l.acao)}</small>`:''}
+    <small>Gravidade ${l.gravidade} × Ocorrência ${l.ocorrencia} × Detecção ${l.deteccao}</small></div>
+    <div class="fmea-item-lado"><span class="fmea-rpn rpn-${l.classe}">RPN ${l.rpn}</span>
+    <span class="fmea-item-acoes">
+      <button type="button" class="btn btn-sm btn-outline-light" title="Editar modo de falha" onclick="anFmeaEditar('${l.id}','${eqId}')"><i class="fas fa-edit"></i></button>
+      <button type="button" class="btn btn-sm btn-outline-light" title="Excluir modo de falha" onclick="excluirFMEA('${l.id}','${eqId}')"><i class="fas fa-trash"></i></button>
+    </span>
+    <button type="button" class="btn btn-sm btn-outline-light" onclick="fmeaVirarPlano('${l.id}')"><i class="fas fa-calendar-check"></i> Virar plano</button>
+    <button type="button" class="btn btn-sm btn-outline-light" onclick="fmeaVirarOrdem('${l.id}')"><i class="fas fa-clipboard-list"></i> Virar ordem</button>
+    </div></div>`;
+}
+function anFmeaEditar(id,eqId){
+  const eq=lerEquipamentos().find(e=>e.id===eqId)||fmeaRegistroEEquipamento(id)?.eq;
+  if(!eq){alert('Equipamento deste FMEA não está no cadastro. Recadastre a mesma TAG para editar.');return;}
+  anFmeaEqId=eq.id;
+  if(!document.getElementById('an-fmea-editor'))abrirAnaliseFMEA(eq.id);
+  abrirFMEA(eq.id,id);
+}
+function renderizarAnaliseFMEALista(){
+  const area=document.getElementById('an-fmea-lista'); if(!area)return;
+  const eq=lerEquipamentos().find(e=>e.id===anFmeaEqId)||null;
+  const {linhas,resumo}=fmeaDados(eq?eq.id:null);
+  const titulo=eq?`Modos de falha de ${escapeHtml(eq.nome||eq.tag)} · TAG ${escapeHtml(eq.tag)}`:'Todos os modos de falha (maior RPN primeiro)';
+  area.innerHTML=`<h4 class="ficha-secao-titulo">${titulo}</h4>
+  ${resumo.total?`<p class="text-muted"><small>${resumo.total} modo(s) · maior RPN ${resumo.maiorRPN} · ${resumo.alto} alto(s), ${resumo.medio} médio(s), ${resumo.baixo} baixo(s)${linhas.length>100?' · mostrando os 100 maiores RPN (Excel/PDF/Word levam todos)':''}</small></p>`:''}
+  <div class="fmea-lista">${linhas.length?linhas.slice(0,100).map(anFmeaLinhaHTML).join(''):'<div class="ficha-linha ficha-vazia">Nenhum modo de falha cadastrado'+(eq?' neste equipamento':'')+'. Escolha o equipamento acima e toque em Novo modo de falha.</div>'}</div>`;
+}
+function renderizarAnalisesFMEA(busca){
+  const tbody=document.getElementById('an-tabela'); if(!tbody)return;
+  const {linhas}=fmeaDados(null);
+  const filtradas=linhas.filter(l=>!busca||[l.modo,l.equipamento,l.tag,l.causa,l.acao,l.efeito].some(x=>String(x||'').toLowerCase().includes(busca)));
+  if(!filtradas.length){tbody.innerHTML='<tr><td colspan="6" class="om-empty">Nenhum modo de falha do FMEA encontrado. Toque em FMEA em Nova análise para cadastrar.</td></tr>';return;}
+  renderizarLinhasEmLotes(tbody,filtradas,l=>`<tr>
+    <td><strong>${escapeHtml(l.modo||'—')}</strong>${l.causa?`<br><small class="text-muted">Causa: ${escapeHtml(l.causa)}</small>`:''}</td>
+    <td><span class="an-tipo">FMEA</span></td>
+    <td>${escapeHtml(l.equipamento||'—')}${l.tag?`<br><small class="text-muted">TAG ${escapeHtml(l.tag)}</small>`:''}</td>
+    <td><span class="fmea-rpn rpn-${l.classe}">RPN ${l.rpn}</span><br><small class="text-muted">G ${l.gravidade} × O ${l.ocorrencia} × D ${l.deteccao}</small></td>
+    <td><span class="an-status ${l.classe==='alto'?'Aberta':(l.classe==='medio'?'revisao':'concluida')}">Risco ${escapeHtml(l.classeRotulo.toLowerCase())}</span></td>
+    <td><button class="om-icon-btn" title="Abrir FMEA do equipamento" onclick="abrirAnaliseFMEA('${l.equipamentoId}')"><i class="fas fa-eye"></i></button><button class="om-icon-btn" title="Baixar Word do equipamento" onclick="baixarFMEAWord('${l.equipamentoId}')"><i class="fas fa-file-word"></i></button><button class="om-icon-btn" title="Editar" onclick="anFmeaEditar('${l.id}','${l.equipamentoId}')"><i class="fas fa-edit"></i></button><button class="om-icon-btn" title="Excluir" onclick="excluirFMEA('${l.id}','${l.equipamentoId}')"><i class="fas fa-trash"></i></button></td></tr>`);
+}
+async function baixarFMEAWord(eqId){
+  const {eq,linhas,resumo}=fmeaDados(eqId||null);
+  if(!linhas.length){alert(eq?'Este equipamento ainda não tem FMEA cadastrado. Cadastre um modo de falha primeiro.':'Nenhum FMEA cadastrado nos equipamentos.');return;}
+  const titulo=eq?`FMEA — ${eq.nome||eq.tag} (${eq.tag})`:'FMEA de todos os equipamentos';
+  const html=`<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>${escapeHtml(titulo)}</title><style>body{font-family:Calibri,Arial,sans-serif;text-transform:uppercase;color:#111827;font-size:11pt}h1{color:#172554;font-size:18pt}h2{color:#172554;font-size:13pt}</style></head><body>
+  <h1>${escapeHtml(titulo)}</h1>
+  <p>Modos de falha: ${resumo.total} · Alto (RPN 150+): ${resumo.alto} · Médio (80–149): ${resumo.medio} · Baixo (abaixo de 80): ${resumo.baixo} · Maior RPN: ${resumo.maiorRPN}</p>
+  ${anWordTabela(FMEA_COLUNAS,linhas.map(fmeaLinhaArray))}
+  <p>RPN = Gravidade × Ocorrência × Detecção (notas de 1 a 10). Maior RPN = atacar primeiro.</p></body></html>`;
+  const tagArquivo=eq?'-'+String(eq.tag||'equipamento').replace(/[^\w-]+/g,'-'):'-todos-equipamentos';
+  await salvarArquivoApp(new Blob(['\ufeff'+html],{type:'application/msword;charset=utf-8;'}),`fmea${tagArquivo}.doc`);
+}
 
 // ==================== TÉCNICOS (CADASTRO DA EQUIPE) ====================
 // Base da equipe: alimenta as sugestões de responsável/executante na ordem
@@ -13011,7 +13113,7 @@ async function impConfirmarImportacao(){
 // ==================== ANÁLISES PCM ====================
 // Tratativas do PCM: 5 Porquês, Espinha de Peixe (Ishikawa 6M), 5W2H e
 // PDCA. Cada análise baixa em Word editável (.doc) para o gestor revisar.
-const AN_TIPOS={'5porques':'5 Porquês','ishikawa':'Espinha de Peixe','5w2h':'5W2H','pdca':'PDCA','oee':'OEE'};
+const AN_TIPOS={'5porques':'5 Porquês','ishikawa':'Espinha de Peixe','5w2h':'5W2H','pdca':'PDCA','oee':'OEE','fmea':'FMEA'};
 const AN_CAUSAS=['Desgaste natural','Falta de lubrificação','Falta de preventiva','Operação incorreta','Qualidade do material','Instalação/montagem','Elétrica','Contaminação','Outro'];
 const AN_6M=[['maquina','Máquina'],['metodo','Método'],['material','Material'],['maoObra','Mão de obra'],['meioAmbiente','Meio ambiente'],['medicao','Medição']];
 function chaveAnalises(){ return `pcm_analises_${usuarioAtual}`; }
@@ -13071,6 +13173,7 @@ function renderizarAnalises(){
   const busca=(document.getElementById('an-busca')?.value||'').toLowerCase();
   const tipo=document.getElementById('an-filtro-tipo')?.value||'';
   const status=document.getElementById('an-filtro-status')?.value||'';
+  if(tipo==='fmea'){renderizarAnalisesFMEA(busca);return;}
   const filtradas=lista.filter(a=>(!tipo||a.tipo===tipo)&&(!status||a.status===status)&&(!busca||[a.titulo,a.equipamento,a.tag,a.ordemNumero,a.ordemExterno,a.responsavel,a.dados?.causa,a.dados?.componente,a.dados?.causaRaiz].some(x=>String(x||'').toLowerCase().includes(busca))));
   const tbody=document.getElementById('an-tabela'); if(!tbody)return;
   if(!filtradas.length){tbody.innerHTML=`<tr><td colspan="6" class="om-empty">Nenhuma análise em ${escapeHtml(periodoRotulo())}. Comece por um 5 Porquês ou troque o mês no seletor do topo.</td></tr>`;return;}
@@ -13227,6 +13330,7 @@ function anPuxarParadaOEE(){
   alert(r.ordens?`Parada somada de ${r.ordens} ordem(ns) da TAG no período: ${String(r.horas).replace('.',',')} h. Confira e ajuste se precisar.`:'Nenhuma ordem da TAG com tempo no período. Preencha a parada na mão.');
 }
 function novaAnalise(tipo,id=null){
+  if(tipo==='fmea'){abrirAnaliseFMEA();return;}
   const area=document.getElementById('an-form-area'); if(!area)return;
   const atual=id?lerAnalises().find(a=>a.id===id):null;
   if(atual)tipo=atual.tipo;
