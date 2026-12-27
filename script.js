@@ -462,29 +462,33 @@ function inicializarPeriodo(){
 
 
 // Leitura segura: evita que um JSON corrompido interrompa toda a aplicação.
-// Cache só dentro do mesmo clique/tarefa: várias telas releem a mesma
-// lista dezenas de vezes seguidas (ex.: contar ordens de cada equipamento
-// relia TODAS as ordens por equipamento), e cada leitura fazia parse do
-// JSON inteiro + conversão para maiúsculas de tudo, inclusive anexos.
-// Dentro da mesma tarefa, a segunda leitura em diante reaproveita o
-// resultado (cópia rasa por leitura, para quem altera a lista não mexer
-// no cache); no clique seguinte lê do aparelho de novo, como antes.
+// Cache validado pelo conteudo guardado: varias telas releem a mesma
+// lista dezenas de vezes (ex.: Dashboard, Ordens e Equipamentos no
+// mesmo clique) e cada leitura fazia parse do JSON inteiro + conversao
+// para maiusculas de tudo, inclusive anexos — com 1.651 equipamentos e
+// 641 ordens isso travava cada clique no tablet (27/12/2026). O cache
+// guarda o parse enquanto o texto no aparelho for o mesmo; salvou ou
+// mudou por fora, o texto muda e a proxima leitura le de novo. A copia
+// rasa por leitura continua, para quem altera a lista nao mexer no cache.
 const cacheLeituraLocal = new Map();
-let cacheLeituraLimpeza = null;
+function copiaListaLocal(valor, bruto) {
+const copia = valor.map(item => (item && typeof item === 'object' && !Array.isArray(item)) ? {...item} : item);
+// Marca a versao dos dados na copia: indices derivados (por TAG etc.)
+// reaproveitam enquanto a versao for a mesma, sem reler o aparelho.
+try { Object.defineProperty(copia, '_pcmBruto', {value: bruto}); } catch (e) {}
+return copia;
+}
 function lerListaLocalStorage(chave) {
 try {
 const bruto = localStorage.getItem(chave) || '[]';
 const cache = cacheLeituraLocal.get(chave);
 if (cache && cache.bruto === bruto) {
-return cache.valor.map(item => (item && typeof item === 'object' && !Array.isArray(item)) ? {...item} : item);
+return copiaListaLocal(cache.valor, bruto);
 }
 const valor = JSON.parse(bruto);
 const lista = Array.isArray(valor) ? dadosEmMaiusculas(valor) : [];
 cacheLeituraLocal.set(chave, {bruto, valor: lista});
-if (!cacheLeituraLimpeza) {
-cacheLeituraLimpeza = setTimeout(() => { cacheLeituraLocal.clear(); cacheLeituraLimpeza = null; }, 0);
-}
-return lista.map(item => (item && typeof item === 'object' && !Array.isArray(item)) ? {...item} : item);
+return copiaListaLocal(lista, bruto);
 } catch (erro) {
 console.warn(`Não foi possível ler ${chave}:`, erro);
 return [];
@@ -2337,7 +2341,17 @@ document.body.appendChild(modal);
 function chaveEquipamentos(){ return `pcm_equipamentos_${usuarioAtual}`; }
 function lerEquipamentos(){ return lerListaLocalStorage(chaveEquipamentos()); }
 function salvarEquipamentos(lista){ const ok=salvarLocalStorage(chaveEquipamentos(), lista); if(ok)marcarDadosAlterados('equipamentos'); return ok; }
-function normalizarTextoEq(v){ return String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase(); }
+const normalizarTextoEqMemo=new Map();
+function normalizarTextoEq(v){
+  const bruto=String(v ?? '');
+  let r=normalizarTextoEqMemo.get(bruto);
+  if(r===undefined){
+    r=bruto.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
+    if(normalizarTextoEqMemo.size>20000)normalizarTextoEqMemo.clear();
+    normalizarTextoEqMemo.set(bruto,r);
+  }
+  return r;
+}
 
 // Equipamento e TAG são campos SEPARADOS (como no ERP): equipamento = nome,
 // tag = código. Registro antigo com os dois juntos ("BBA-01 - BOMBA...") é
@@ -2349,11 +2363,24 @@ function pareceTagEq(v){
 function separarEquipamentoTag(valor,tagAtual){
   let equipamento=String(valor||'').trim();
   let tag=String(tagAtual||'').trim();
-  let cadastro=[];
-  try{cadastro=lerEquipamentos();}catch(e){}
-  const porTag=t=>cadastro.find(e=>normalizarTextoEq(e.tag)===normalizarTextoEq(t));
-  const porNome=n=>cadastro.find(e=>e.nome&&normalizarTextoEq(e.nome)===normalizarTextoEq(n));
+  // Cadastro so e lido quando a separacao realmente precisa dele
+  // (antes: relia os 1.651 equipamentos para CADA ordem/plano lido).
+  let indice=null;
+  const carregarIndice=()=>{
+    if(indice)return indice;
+    let cadastro=[];
+    try{cadastro=lerEquipamentos();}catch(e){}
+    indice=eqIndice(cadastro);
+    if(!indice.porNome)indice.porNome=new Map(cadastro.filter(e=>e.nome).map(e=>[normalizarTextoEq(e.nome),e]));
+    return indice;
+  };
+  const porTag=t=>carregarIndice().porTag.get(normalizarTextoEq(t))||null;
+  const porNome=n=>carregarIndice().porNome.get(normalizarTextoEq(n))||null;
   if(tag){
+    // Ja separado (caso normal apos a importacao): nada a fazer, sem
+    // regex nem leitura do cadastro para cada registro.
+    const eqUpper=equipamento.toUpperCase(), tagUpper=tag.toUpperCase();
+    if(equipamento&&eqUpper!==tagUpper&&!eqUpper.startsWith(tagUpper+' -')&&!eqUpper.startsWith(tagUpper+' —')&&!eqUpper.endsWith('- '+tagUpper)&&!eqUpper.endsWith('— '+tagUpper))return {equipamento,tag};
     const esc=tag.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
     equipamento=equipamento.replace(new RegExp('^'+esc+'\\s*[-—–]\\s*','i'),'')
       .replace(new RegExp('\\s*[-—–]\\s*'+esc+'$','i'),'').trim();
@@ -2380,6 +2407,7 @@ function separarEquipamentoTag(valor,tagAtual){
 function normalizarEquipTagRegistro(reg){
   if(!reg||typeof reg!=='object') return reg;
   const sep=separarEquipamentoTag(reg.equipamento,reg.tag);
+  if(sep.equipamento===(reg.equipamento||'')&&sep.tag===(reg.tag||''))return reg;
   return {...reg,equipamento:sep.equipamento,tag:sep.tag};
 }
 function migrarEquipTagLista(chave,lista){
@@ -3040,13 +3068,20 @@ if(typeof document!=='undefined'){
 // antes, cada consulta reconstruía o mapa com os 1.651 equipamentos —
 // numa tela só isso acontecia milhares de vezes e travava o clique.
 const eqIndices=new WeakMap();
+let eqIndiceVersao={bruto:null,idx:null};
 function eqIndice(lista){
   const arr=Array.isArray(lista)?lista:[];
+  // Lista vinda da leitura local traz a versao dos dados: mesmo
+  // conteudo, mesmo indice — sem reconstruir o mapa de 1.651 a cada
+  // consulta (a copia por leitura derrotava o WeakMap).
+  const bruto=arr._pcmBruto;
+  if(bruto&&eqIndiceVersao.bruto===bruto)return eqIndiceVersao.idx;
   let idx=eqIndices.get(arr);
   if(!idx){
-    idx={porTag:new Map(arr.map(e=>[normalizarTextoEq(e&&e.tag),e])),areaMemo:new Map(),areas:null};
+    idx={porTag:new Map(arr.map(e=>[normalizarTextoEq(e&&e.tag),e])),areaMemo:new Map(),areas:null,porNome:null};
     eqIndices.set(arr,idx);
   }
+  if(bruto)eqIndiceVersao={bruto,idx};
   return idx;
 }
 function eqMapaPorTag(lista){ return eqIndice(lista).porTag; }
@@ -8513,7 +8548,19 @@ function atualizarFiltroEquipes(id,lista){
   sel.value=equipes.includes(atual)?atual:'';
   sel.dataset.assinaturaEquipes=assinatura;
 }
+let progEquipeMemo={bruto:null,mapa:new Map()};
 function progEquipeOrdem(o){
+  const apontadosMemo=typeof tecnicosApontamentoOrdem==='function'?tecnicosApontamentoOrdem(o):[];
+  const chaveMemo=[o?.responsavel,o?.tecnicoNome,o?.tecnico2Nome,o?.responsavelTecnicoId,o?.responsavelChapa,o?.tecnicoId,o?.tecnicoChapa,o?.tecnico2Id,o?.tecnico2Chapa,o?.plano,o?.planoId,...apontadosMemo.map(t=>t.nome+'/'+(t.chapa||''))].join('|');
+  const brutoTec=(()=>{try{return localStorage.getItem(chaveTecnicos())||'';}catch(e){return '';}})();
+  if(progEquipeMemo.bruto!==brutoTec)progEquipeMemo={bruto:brutoTec,mapa:new Map()};
+  const memo=progEquipeMemo.mapa.get(chaveMemo);
+  if(memo!==undefined)return memo;
+  const resultado=progEquipeOrdemCalcular(o);
+  progEquipeMemo.mapa.set(chaveMemo,resultado);
+  return resultado;
+}
+function progEquipeOrdemCalcular(o){
   const apontados=typeof tecnicosApontamentoOrdem==='function'?tecnicosApontamentoOrdem(o):[];
   for(const [texto,aceitaBase] of [[o?.responsavel,true],[o?.tecnicoNome,false],
       [o?.tecnico2Nome,false],...apontados.map(t=>[t.nome,false])]){
@@ -8620,6 +8667,8 @@ function progCardOrdem(o,naFaixa){
     </div>
   </article>`;
 }
+let progFaixaLimite=60;
+function progMostrarMaisFaixa(){ progFaixaLimite+=120; renderizarProgramacao(); }
 function renderizarProgramacao(){
   const grade=document.getElementById('pg-grade');
   if(!grade)return;
@@ -8661,8 +8710,11 @@ function renderizarProgramacao(){
   });
   const faixaEl=document.getElementById('pg-faixa');
   if(faixaEl){
+    // Faixa capada: com centenas de vencidas, montar todos os cards de
+    // uma vez travava a abertura; o restante entra pelo Mostrar mais.
+    const faixaVisivel=faixa.slice(0,progFaixaLimite);
     faixaEl.innerHTML=faixa.length
-      ?`<div class="pg-faixa-titulo"><i class="fas fa-triangle-exclamation"></i> Vencidas, sem data prevista ou de semanas anteriores (${faixa.length}) — traga para a semana ou remarque na data ao lado</div><div class="pg-faixa-lista">${faixa.map(o=>progCardOrdem(o,true)).join('')}</div>`
+      ?`<div class="pg-faixa-titulo"><i class="fas fa-triangle-exclamation"></i> Vencidas, sem data prevista ou de semanas anteriores (${faixa.length}) — traga para a semana ou remarque na data ao lado</div><div class="pg-faixa-lista">${faixaVisivel.map(o=>progCardOrdem(o,true)).join('')}</div>${faixa.length>faixaVisivel.length?`<button type="button" class="btn btn-outline-light" onclick="progMostrarMaisFaixa()">Mostrar mais (${faixaVisivel.length} de ${faixa.length})</button>`:''}`
       :`<div class="pg-faixa-titulo ok"><i class="fas fa-circle-check"></i> Nenhuma ordem vencida ou sem data prevista.</div>`;
   }
   const hojeISO=dataLocalISO();
@@ -11185,7 +11237,7 @@ setInterval(atualizarBackupUI,60000);
 // Popup diário: timer exato para o horário configurado, conferência a
 // cada 5s como rede de segurança, ao abrir o app e ao voltar para a
 // aba/janela. Confirmar horário já vencido mostra na hora (acima).
-setInterval(verificarPopupBackup,5000);
+setInterval(verificarPopupBackup,30000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)verificarPopupBackup();});
 window.addEventListener('focus',verificarPopupBackup);
 window.addEventListener('pageshow',verificarPopupBackup);
