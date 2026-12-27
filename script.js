@@ -3041,7 +3041,7 @@ function anexarAutocompleteEquipamento(campo,modo){
     });
   };
   campo.addEventListener('focus',()=>{ const sel=eqAutoSelecionado(campo); mostrarNome(sel); if(sel)fechar(); else render(); });
-  campo.addEventListener('input',()=>{ if(selecionando)return; ativo=-1; mostrarNome(eqAutoSelecionado(campo)); render(); });
+  campo.addEventListener('input',()=>{ if(selecionando)return; ativo=-1; const sel=eqAutoSelecionado(campo); mostrarNome(sel); if(sel)fechar(); else render(); });
   campo.addEventListener('blur',()=>setTimeout(fechar,180));
   campo.addEventListener('keydown',ev=>{
     if(lista.hidden)return;
