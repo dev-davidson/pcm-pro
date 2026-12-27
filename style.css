@@ -2057,6 +2057,22 @@ mark.doc-destaque{background:#facc15;color:#111827;border-radius:3px;padding:0 2
 .an-form-modal .form-control{background:#0b1220!important;border:1px solid #334155;color:#f8fafc!important}
 .an-form-modal .form-control::placeholder{color:#64748b}
 .an-form-modal .text-muted{color:#94a3b8!important}
+/* Causa raiz dos 5 Porquês: bloco óbvio logo após o Porquê 5 */
+.an-causa-raiz-bloco{background:rgba(217,119,6,.12);border:2px solid #d97706;border-left:8px solid #f59e0b;border-radius:14px;padding:14px 16px;margin:4px 0 14px}
+.an-causa-raiz-bloco label{color:#fde68a!important;font-size:1.18rem;letter-spacing:.06em;margin-bottom:9px}
+.an-causa-raiz-bloco .form-control{border-color:#d97706!important;font-size:1.05rem;font-weight:700;margin-bottom:8px!important}
+.an-causa-raiz-bloco .form-control:focus{border-color:#fbbf24!important;box-shadow:0 0 0 .2rem rgba(245,158,11,.25)}
+.an-causa-raiz-rodape{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.an-causa-raiz-rodape small{color:#fcd34d}
+.an-causa-raiz-lista{display:block;background:rgba(217,119,6,.12);border-left:4px solid #f59e0b;border-radius:8px;padding:7px 10px;margin-top:7px;color:#fef3c7;overflow-wrap:anywhere}
+.an-causa-raiz-lista strong{display:block;color:#fbbf24;font-size:.76rem;letter-spacing:.07em;margin-bottom:2px}
+.an-causa-raiz-lista.vazia{background:rgba(239,68,68,.10);border-left-color:#ef4444;color:#fecaca}
+.an-causa-raiz-lista.vazia strong{color:#fca5a5}
+.vr-causa-raiz{background:rgba(217,119,6,.12);border:2px solid #d97706;border-left:8px solid #f59e0b;border-radius:12px;padding:13px 15px;margin:14px 0 6px}
+.vr-causa-raiz span{display:block;color:#fbbf24;font-size:.82rem;font-weight:800;letter-spacing:.08em;margin-bottom:4px}
+.vr-causa-raiz strong{display:block;color:#fff7ed;font-size:1.12rem;overflow-wrap:anywhere;text-transform:uppercase}
+.vr-causa-raiz.vazia{background:rgba(239,68,68,.10);border-color:#ef4444;border-left-color:#ef4444}
+.vr-causa-raiz.vazia span{color:#fca5a5}
 .item-detalhe-janela.pl-form-janela{width:min(980px,100%)}
 .item-detalhe-janela.eq-form-janela{width:min(860px,100%)}
 @media(max-width:640px){.om-form-modal{padding:8px;align-items:flex-end}.item-detalhe-janela.om-form-janela{max-height:calc(100dvh - 16px)}.om-form-janela .om-form{padding:0 16px 18px;max-height:calc(100dvh - 16px)}}

@@ -6571,8 +6571,9 @@ function vrResumoAnalise(a){
     return [
       vrSecao('Fato',d.fato?`<p class="vr-texto">${escapeHtml(d.fato)}</p>`:''),
       vrSecao('Descrição da ocorrência',d.descricao?`<p class="vr-texto">${escapeHtml(d.descricao)}</p>`:''),
-      vrGrade([['Componente que falhou',vrTexto(d.componente)],['Causa (ranking)',vrTexto(d.causa)],['Causa raiz',vrTexto(d.causaRaiz)]]),
+      vrGrade([['Componente que falhou',vrTexto(d.componente)],['Causa (ranking)',vrTexto(d.causa)]]),
       vrSecao('Porquês',vrLista((d.porques||[]).map((q,i)=>String(q||'').trim()?`${i+1}. ${q}`:''))),
+      `<div class="vr-causa-raiz${d.causaRaiz?'':' vazia'}"><span>CAUSA RAIZ</span><strong>${escapeHtml(d.causaRaiz||'NÃO IDENTIFICADA')}</strong></div>`,
       vrSecao(`Corretivas (${corr.length})`,vrLista(corr.map(c=>`${c.acao}${c.responsavel?' — '+c.responsavel:''}${c.data?' · '+dataBRPlano(c.data):''}`))),
       vrSecao(`Preventivas (${prev.length})`,vrLista(prev.map(x=>`${x.acao}${x.responsavel?' — '+x.responsavel:''}${x.prazo?' · prazo '+dataBRPlano(x.prazo):''}`)))
     ].join('');
@@ -13224,7 +13225,7 @@ function renderizarAnalises(){
   const tbody=document.getElementById('an-tabela'); if(!tbody)return;
   if(!filtradas.length){tbody.innerHTML=`<tr><td colspan="6" class="om-empty">Nenhuma análise em ${escapeHtml(periodoRotulo())}. Comece por um 5 Porquês ou troque o mês no seletor do topo.</td></tr>`;return;}
   renderizarLinhasEmLotes(tbody, filtradas, a=>`<tr>
-    <td><strong>${escapeHtml(a.titulo||'(sem título)')}</strong>${a.dados?.causaRaiz?`<br><small class="text-muted">Causa raiz: ${escapeHtml(a.dados.causaRaiz)}</small>`:''}${a.tipo==='oee'?`<br><small class="text-muted">OEE: ${oeePct(calcularOEE(a.dados).oee)}</small>`:''}</td>
+    <td><strong>${escapeHtml(a.titulo||'(sem título)')}</strong>${a.tipo==='5porques'?`<span class="an-causa-raiz-lista${a.dados?.causaRaiz?'':' vazia'}"><strong>CAUSA RAIZ</strong>${escapeHtml(a.dados?.causaRaiz||'NÃO IDENTIFICADA')}</span>`:''}${a.tipo==='oee'?`<br><small class="text-muted">OEE: ${oeePct(calcularOEE(a.dados).oee)}</small>`:''}</td>
     <td><span class="an-tipo">${escapeHtml(AN_TIPOS[a.tipo]||a.tipo)}</span></td>
     <td>${escapeHtml(a.equipamento||'—')}${a.tag?`<br><small class="text-muted">TAG ${escapeHtml(a.tag)}</small>`:''}${a.ordemNumero||a.ordemExterno?`<br><small class="text-muted">${escapeHtml([a.ordemNumero,a.ordemExterno?'Nº externo: '+a.ordemExterno:''].filter(Boolean).join(' · '))}</small>`:''}</td>
     <td>${escapeHtml(anDataBR(a.data))}</td>
@@ -13291,7 +13292,11 @@ function anSecaoTipo(tipo,d){
       <div><label>Componente que falhou</label><input class="form-control" id="an-componente" value="${escapeHtml(d.componente||'')}" maxlength="120" placeholder="Ex.: Rolamento 6205" list="an-componentes"><datalist id="an-componentes">${[...new Set(lerAnalises().map(a=>a.dados?.componente).filter(Boolean))].map(c=>`<option value="${escapeHtml(c)}">`).join('')}</datalist></div>
       <div><label>Causa (para o ranking)</label><select class="form-control" id="an-causa"><option value="">Selecione...</option>${AN_CAUSAS.map(c=>`<option ${d.causa===c?'selected':''}>${c}</option>`).join('')}</select></div>
       ${porques}
-      <div class="om-span-2"><label>Causa raiz (normalmente o último porquê)</label><input class="form-control" id="an-causa-raiz" value="${escapeHtml(d.causaRaiz||'')}" maxlength="500" placeholder="Preenche sozinho com o último porquê; ajuste se precisar"></div>
+      <div class="om-span-full an-causa-raiz-bloco">
+        <label for="an-causa-raiz"><strong>CAUSA RAIZ</strong>${infoIconeHTML('É a resposta final da cadeia dos porquês — normalmente o último porquê preenchido. O app preenche este bloco automaticamente; se você editar o texto, ele preserva a sua edição e não sobrescreve.','Causa raiz')}</label>
+        <input class="form-control" id="an-causa-raiz" value="${escapeHtml(d.causaRaiz||'')}" maxlength="500" placeholder="Preenche automaticamente com o último porquê preenchido" data-manual="${d.causaRaiz?'1':'0'}" oninput="anMarcarCausaRaizManual()">
+        <div class="an-causa-raiz-rodape"><small id="an-causa-raiz-origem"></small><button type="button" class="btn btn-outline-light btn-sm" id="an-causa-raiz-usar-ultimo" onclick="anUsarUltimoPorqueCausaRaiz()" hidden>Usar último porquê</button></div>
+      </div>
     </div>
     <label style="margin-top:8px">Corretivas — o que foi feito para colocar para rodar (pode ser mais de uma)</label>
     <div id="an-corretivas">${(d.corretivas?.length?d.corretivas:[{}]).map(c=>anLinhaCorretiva(c)).join('')}</div>
@@ -13338,12 +13343,36 @@ function anSecaoTipo(tipo,d){
     </div></div>`;
 }
 let anCausaRaizSugerida='';
+function anAtualizarOrigemCausaRaiz(){
+  const campo=document.getElementById('an-causa-raiz');
+  const origem=document.getElementById('an-causa-raiz-origem');
+  const botao=document.getElementById('an-causa-raiz-usar-ultimo');
+  if(!campo||!origem)return;
+  const manual=campo.dataset.manual==='1';
+  origem.textContent=manual
+    ? 'Editada manualmente — o app não sobrescreve este texto.'
+    : (campo.value.trim()?'Preenchida automaticamente pelo último porquê.':'Preenche automaticamente ao responder os porquês.');
+  if(botao)botao.hidden=!manual;
+}
+function anMarcarCausaRaizManual(){
+  const campo=document.getElementById('an-causa-raiz');
+  if(campo)campo.dataset.manual='1';
+  anAtualizarOrigemCausaRaiz();
+}
+function anUsarUltimoPorqueCausaRaiz(){
+  const campo=document.getElementById('an-causa-raiz');
+  if(campo)campo.dataset.manual='0';
+  anSugerirCausaRaiz();
+}
 function anSugerirCausaRaiz(){
   const porques=[...document.querySelectorAll('.an-porque')].map(i=>i.value.trim()).filter(Boolean);
   const ultimo=porques[porques.length-1]||'';
   const campo=document.getElementById('an-causa-raiz');
-  if(campo&&(!campo.value.trim()||campo.value.trim()===anCausaRaizSugerida))campo.value=ultimo;
+  // Causa raiz já gravada ou editada na mão nunca é sobrescrita;
+  // sem edição manual, acompanha o último porquê preenchido.
+  if(campo&&campo.dataset.manual!=='1')campo.value=ultimo;
   anCausaRaizSugerida=ultimo;
+  anAtualizarOrigemCausaRaiz();
 }
 function anDadosOEEForm(){
   const val=id=>document.getElementById(id)?.value||'';
@@ -13400,6 +13429,7 @@ function novaAnalise(tipo,id=null){
   <div class="om-actions"><button class="btn btn-primary" type="submit"><i class="fas fa-save"></i> Salvar análise</button><button class="btn btn-outline-light" type="button" onclick="fecharFormAnalise()">Cancelar</button></div>
   </form></section>`);
   if(tipo==='oee')anAtualizarOEE();
+  if(tipo==='5porques')anSugerirCausaRaiz();
   modal.querySelector('input[name="titulo"]')?.focus({preventScroll:true});
 }
 function anAoEscolherOrdem(){
@@ -13456,7 +13486,7 @@ function anWordCorpo(a){
     <h2>Fato</h2><p>${escapeHtml(d.fato||'—')}</p>
     <p><b>Componente que falhou:</b> ${escapeHtml(d.componente||'—')} &nbsp; <b>Causa:</b> ${escapeHtml(d.causa||'—')}</p>
     <h2>5 Porquês</h2>${anWordTabela(['Pergunta','Resposta'],porques)}
-    <h2>Causa raiz</h2><p><b>${escapeHtml(d.causaRaiz||'—')}</b></p>
+    <h2>CAUSA RAIZ</h2><p style="background:#fff7ed;border:2px solid #d97706;border-left:8px solid #d97706;padding:12px 14px;font-size:14pt"><b>${escapeHtml(d.causaRaiz||'NÃO IDENTIFICADA')}</b></p>
     <h2>Corretivas — o que foi feito para colocar para rodar</h2>${anWordTabela(['#','Corretiva','Responsável','Data'],(d.corretivas||[]).map((c,i)=>{const n=anNormalizarCorretiva(c);return[i+1,n.acao,n.responsavel||'—',anDataBR(n.data)];}))}
     <h2>Preventivas — o que será feito para não acontecer de novo</h2>${anWordTabela(['#','Preventiva','Responsável','Prazo'],(d.preventivas||[]).map((p,i)=>[i+1,p.acao,p.responsavel||'—',anDataBR(p.prazo)]))}`;
   }
