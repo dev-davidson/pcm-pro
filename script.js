@@ -5315,6 +5315,50 @@ async function exportarEquipamentosCSV(){
 // sem duplicar dados. Escolher o equipamento aqui abre o mesmo FMEA da
 // ficha/lista; salvar/excluir reflete nos dois lugares na hora.
 let anFmeaEqId='';
+// Todas as ferramentas de Análises PCM (5 Porquês, Espinha, 5W2H, PDCA,
+// OEE e FMEA) abrem em janela suspensa na frente da tela, mesmo padrão
+// aprovado em Ordens/Equipamentos: X, clique fora/Esc fecham, rolagem
+// interna, fundo parado e, ao fechar/salvar, a posição e o foco da lista
+// são restaurados — nada abre embaixo da lista. Os chips do assistente
+// continuam dentro da janela (ouvintes delegados no documento).
+let formAnaliseEstado=null;
+function teclaFormAnalise(event){
+  if(event.key!=='Escape')return;
+  // Com outra janela por cima (FMEA do equipamento, plano/ordem a partir
+  // do FMEA) ou o ℹ️ aberto, o Esc fecha só a de cima.
+  if(document.getElementById('visualizacao-rapida-modal'))return;
+  if(typeof infoPopupAtual!=='undefined'&&infoPopupAtual&&!infoPopupAtual.hidden)return;
+  fecharFormAnalise();
+}
+function fecharFormAnalise(){
+  const modal=document.getElementById('an-form-modal');
+  if(modal)modal.remove();
+  document.removeEventListener('keydown',teclaFormAnalise);
+  const area=document.getElementById('an-form-area'); if(area)area.innerHTML='';
+  if(formAnaliseEstado){
+    document.body.style.overflow=formAnaliseEstado.overflowAnterior||'';
+    const {scrollX,scrollY,elementoAnterior}=formAnaliseEstado;
+    formAnaliseEstado=null;
+    window.scrollTo(scrollX,scrollY);
+    if(elementoAnterior&&document.contains(elementoAnterior)&&typeof elementoAnterior.focus==='function')elementoAnterior.focus({preventScroll:true});
+  }
+}
+function abrirJanelaAnalise(conteudoHTML){
+  fecharFormAnalise();
+  formAnaliseEstado={overflowAnterior:document.body.style.overflow||'',scrollX:window.scrollX||0,scrollY:window.scrollY||0,elementoAnterior:document.activeElement||null};
+  const modal=document.createElement('div');
+  modal.id='an-form-modal';
+  modal.className='item-detalhe-modal om-form-modal an-form-modal';
+  modal.setAttribute('role','dialog');
+  modal.setAttribute('aria-modal','true');
+  modal.setAttribute('aria-labelledby','an-form-titulo');
+  modal.innerHTML=`<section class="item-detalhe-janela om-form-janela an-form-janela">${conteudoHTML}</section>`;
+  modal.addEventListener('click',event=>{if(event.target===modal)fecharFormAnalise();});
+  document.body.appendChild(modal);
+  document.body.style.overflow='hidden';
+  document.addEventListener('keydown',teclaFormAnalise);
+  return modal;
+}
 function anFmeaEquipamentoSelecionado(){
   const tag=document.getElementById('an-fmea-tag')?.value||'';
   const nome=document.getElementById('an-fmea-equipamento')?.value||'';
@@ -5323,10 +5367,9 @@ function anFmeaEquipamentoSelecionado(){
     ||lerEquipamentos().find(e=>e.id===anFmeaEqId)||null;
 }
 function abrirAnaliseFMEA(eqId){
-  const area=document.getElementById('an-form-area'); if(!area)return;
   if(eqId)anFmeaEqId=eqId;
   const eq=lerEquipamentos().find(e=>e.id===anFmeaEqId)||null;
-  area.innerHTML=`<section class="om-form" id="an-fmea-editor"><div class="d-flex justify-content-between align-items-center flex-wrap gap-2"><h3><i class="fas fa-triangle-exclamation"></i> FMEA${infoIconeHTML('Mesmo FMEA dos equipamentos, sem duplicar: o que cadastrar ou editar aqui aparece na ficha e na lista de Equipamentos, e o que estiver lá aparece aqui. RPN = Gravidade × Ocorrência × Detecção; maior RPN, atacar primeiro.','FMEA nas Análises')}</h3><button class="btn btn-sm btn-outline-light" onclick="fecharFormAnalise()">Fechar</button></div>
+  const modal=abrirJanelaAnalise(`<section class="om-form" id="an-fmea-editor"><div class="om-form-topo"><h3 id="an-form-titulo"><i class="fas fa-triangle-exclamation"></i> FMEA${infoIconeHTML('Mesmo FMEA dos equipamentos, sem duplicar: o que cadastrar ou editar aqui aparece na ficha e na lista de Equipamentos, e o que estiver lá aparece aqui. RPN = Gravidade × Ocorrência × Detecção; maior RPN, atacar primeiro.','FMEA nas Análises')}</h3><button type="button" class="item-detalhe-fechar" aria-label="Fechar FMEA das Análises" title="Fechar" onclick="fecharFormAnalise()"><i class="fas fa-times"></i></button></div>
   <form id="form-an-fmea" onsubmit="event.preventDefault();anFmeaAbrirSelecionado()">
   <div class="om-form-grid">
     <div><label>Equipamento</label><input class="form-control" name="equipamento" id="an-fmea-equipamento" value="${escapeHtml(eq?.nome||'')}" maxlength="120" placeholder="Digite o nome do equipamento" onchange="anFmeaAoEscolher()"></div>
@@ -5338,9 +5381,12 @@ function abrirAnaliseFMEA(eqId){
     <button class="btn btn-outline-light" type="button" onclick="baixarFMEAExcel(anFmeaEqId||null)"><i class="fas fa-file-excel"></i> Baixar Excel</button>
     <button class="btn btn-outline-light" type="button" onclick="baixarFMEAPDF(anFmeaEqId||null)"><i class="fas fa-file-pdf"></i> Baixar PDF</button>
   </div></form>
-  <div id="an-fmea-lista"></div></section>`;
+  <div id="an-fmea-lista"></div></section>`);
   renderizarAnaliseFMEALista();
-  area.scrollIntoView({behavior:'smooth',block:'start'});
+  // Sem equipamento, o teclado abre já no campo de escolha; com
+  // equipamento, o foco vai para Novo modo de falha, sem abrir teclado.
+  if(eq)modal.querySelector('#form-an-fmea button[type="submit"]')?.focus({preventScroll:true});
+  else modal.querySelector('#an-fmea-tag')?.focus({preventScroll:true});
 }
 function anFmeaAoEscolher(){
   const eq=anFmeaEquipamentoSelecionado();
@@ -13331,14 +13377,13 @@ function anPuxarParadaOEE(){
 }
 function novaAnalise(tipo,id=null){
   if(tipo==='fmea'){abrirAnaliseFMEA();return;}
-  const area=document.getElementById('an-form-area'); if(!area)return;
   const atual=id?lerAnalises().find(a=>a.id===id):null;
   if(atual)tipo=atual.tipo;
   const d={...anDadosVazios(tipo),...(atual?.dados||{})};
   const v=k=>escapeHtml(atual?.[k]??'');
   const ordens=lerOrdens();
   anCausaRaizSugerida='';
-  area.innerHTML=`<section class="om-form" id="an-editor"><div class="d-flex justify-content-between align-items-center flex-wrap gap-2"><h3><i class="fas fa-search-plus"></i> ${atual?'Editar':'Nova'} análise — ${escapeHtml(AN_TIPOS[tipo])}${assistenteSugestoesAtivo()?infoIconeHTML('Assistente de sugestões (teste): toque num campo e as sugestões aparecem logo abaixo dele — um toque preenche ou acrescenta, sempre editável. Confira antes de salvar; nada sai do aparelho.','Assistente de sugestões'):''}</h3><button class="btn btn-sm btn-outline-light" onclick="fecharFormAnalise()">Fechar</button></div>
+  const modal=abrirJanelaAnalise(`<section class="om-form" id="an-editor"><div class="om-form-topo"><h3 id="an-form-titulo"><i class="fas fa-search-plus"></i> ${atual?'Editar':'Nova'} análise — ${escapeHtml(AN_TIPOS[tipo])}${assistenteSugestoesAtivo()?infoIconeHTML('Assistente de sugestões (teste): toque num campo e as sugestões aparecem logo abaixo dele — um toque preenche ou acrescenta, sempre editável. Confira antes de salvar; nada sai do aparelho.','Assistente de sugestões'):''}</h3><button type="button" class="item-detalhe-fechar" aria-label="Fechar formulário da análise" title="Fechar" onclick="fecharFormAnalise()"><i class="fas fa-times"></i></button></div>
   <form id="form-analise" data-analise-id="${atual?atual.id:''}" data-tipo="${tipo}" onsubmit="salvarAnalise(event)">
   <div class="om-form-grid">
     <div class="om-span-2"><label>Título da análise *</label><input class="form-control" name="titulo" value="${v('titulo')}" required maxlength="200" placeholder="Ex.: Falha repetida da bomba BBA-01"></div>
@@ -13353,8 +13398,9 @@ function novaAnalise(tipo,id=null){
     <div class="om-span-full"><label>Observações</label><textarea class="form-control" name="observacoes" maxlength="2000">${v('observacoes')}</textarea></div>
   </div>
   <div class="om-actions"><button class="btn btn-primary" type="submit"><i class="fas fa-save"></i> Salvar análise</button><button class="btn btn-outline-light" type="button" onclick="fecharFormAnalise()">Cancelar</button></div>
-  </form></section>`;
-  area.scrollIntoView({behavior:'smooth',block:'start'});
+  </form></section>`);
+  if(tipo==='oee')anAtualizarOEE();
+  modal.querySelector('input[name="titulo"]')?.focus({preventScroll:true});
 }
 function anAoEscolherOrdem(){
   const sel=document.getElementById('an-ordem-select');
@@ -13362,7 +13408,6 @@ function anAoEscolherOrdem(){
   const eq=document.getElementById('an-equipamento');
   if(ordem&&eq&&!eq.value.trim())eq.value=ordem.equipamento||''; const tg=document.getElementById('an-tag'); if(ordem&&tg&&!tg.value.trim())tg.value=ordem.tag||'';
 }
-function fecharFormAnalise(){ const a=document.getElementById('an-form-area'); if(a)a.innerHTML=''; }
 function anColetarDados(tipo){
   const val=id=>document.getElementById(id)?.value.trim()||'';
   const textos=classe=>[...document.querySelectorAll('.'+classe)].map(i=>i.value.trim()).filter(Boolean);

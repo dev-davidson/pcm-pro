@@ -326,7 +326,7 @@ Atualizada em 22/12/2026, a pedido de Davidson: para não perder nem esquecer co
 
 ### Como usar
 
-1. Clique em 5 Porquês, Espinha de Peixe, 5W2H, PDCA, OEE ou FMEA.
+1. Clique em 5 Porquês, Espinha de Peixe, 5W2H, PDCA, OEE ou FMEA: todas abrem em **janela suspensa na frente da tela** (também ao editar uma análise existente), com X fixo — fecha clicando fora ou com Esc —, rolagem interna, fundo parado e, ao fechar/salvar, você volta à mesma posição da lista. No FMEA, a escolha do equipamento e os modos de falha ficam dentro da janela; os chips do assistente aparecem dentro dela, abaixo do campo tocado.
 2. Preencha título, equipamento e TAG em campos separados, ordem ligada (escolha uma ordem existente, com número interno e externo, ou digite o número), data (digite só os números: 20122026 vira 20/12/2026), responsável e status (Aberta, Em revisão ou Concluída).
 3. 5 Porquês, na dinâmica combinada: Descrição detalhada da ocorrência, Fato, Porquê 1 a 5 em cadeia, Causa raiz (o app sugere o último porquê preenchido, editável), componente que falhou, causa da lista fechada, Corretivas várias (o que foi feito para colocar para rodar, cada uma com responsável e data) e Preventivas várias (o que será feito para não acontecer de novo, com responsável e prazo).
 4. Espinha de Peixe: problema na cabeça e causas nos 6M — Máquina, Método, Material, Mão de obra, Meio ambiente e Medição — com desenho da espinha na tela.

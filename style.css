@@ -2051,6 +2051,12 @@ mark.doc-destaque{background:#facc15;color:#111827;border-radius:3px;padding:0 2
 .om-form-topo{position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;align-items:center;gap:14px;background:#111827;padding:18px 0 12px;margin-bottom:14px;border-bottom:1px solid #263449}
 .om-form-topo h3{margin:0}
 .om-form-topo .item-detalhe-fechar{flex:0 0 auto}
+/* Análises PCM em janela suspensa (todas as ferramentas): mesmo padrão
+   de Ordens/Equipamentos, visual preto mesmo fora da página. */
+.item-detalhe-janela.an-form-janela{width:min(1120px,100%)}
+.an-form-modal .form-control{background:#0b1220!important;border:1px solid #334155;color:#f8fafc!important}
+.an-form-modal .form-control::placeholder{color:#64748b}
+.an-form-modal .text-muted{color:#94a3b8!important}
 .item-detalhe-janela.pl-form-janela{width:min(980px,100%)}
 .item-detalhe-janela.eq-form-janela{width:min(860px,100%)}
 @media(max-width:640px){.om-form-modal{padding:8px;align-items:flex-end}.item-detalhe-janela.om-form-janela{max-height:calc(100dvh - 16px)}.om-form-janela .om-form{padding:0 16px 18px;max-height:calc(100dvh - 16px)}}
