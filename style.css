@@ -2062,8 +2062,7 @@ mark.doc-destaque{background:#facc15;color:#111827;border-radius:3px;padding:0 2
 .an-causa-raiz-bloco label{color:#fde68a!important;font-size:1.18rem;letter-spacing:.06em;margin-bottom:9px}
 .an-causa-raiz-bloco .form-control{border-color:#d97706!important;font-size:1.05rem;font-weight:700;margin-bottom:8px!important}
 .an-causa-raiz-bloco .form-control:focus{border-color:#fbbf24!important;box-shadow:0 0 0 .2rem rgba(245,158,11,.25)}
-.an-causa-raiz-rodape{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
-.an-causa-raiz-rodape small{color:#fcd34d}
+.an-causa-raiz-rodape{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap}
 .an-causa-raiz-lista{display:block;background:rgba(217,119,6,.12);border-left:4px solid #f59e0b;border-radius:8px;padding:7px 10px;margin-top:7px;color:#fef3c7;overflow-wrap:anywhere}
 .an-causa-raiz-lista strong{display:block;color:#fbbf24;font-size:.76rem;letter-spacing:.07em;margin-bottom:2px}
 .an-causa-raiz-lista.vazia{background:rgba(239,68,68,.10);border-left-color:#ef4444;color:#fecaca}

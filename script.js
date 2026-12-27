@@ -13294,8 +13294,8 @@ function anSecaoTipo(tipo,d){
       ${porques}
       <div class="om-span-full an-causa-raiz-bloco">
         <label for="an-causa-raiz"><strong>CAUSA RAIZ</strong>${infoIconeHTML('É a resposta final da cadeia dos porquês — normalmente o último porquê preenchido. O app preenche este bloco automaticamente; se você editar o texto, ele preserva a sua edição e não sobrescreve.','Causa raiz')}</label>
-        <input class="form-control" id="an-causa-raiz" value="${escapeHtml(d.causaRaiz||'')}" maxlength="500" placeholder="Preenche automaticamente com o último porquê preenchido" data-manual="${d.causaRaiz?'1':'0'}" oninput="anMarcarCausaRaizManual()">
-        <div class="an-causa-raiz-rodape"><small id="an-causa-raiz-origem"></small><button type="button" class="btn btn-outline-light btn-sm" id="an-causa-raiz-usar-ultimo" onclick="anUsarUltimoPorqueCausaRaiz()" hidden>Usar último porquê</button></div>
+        <input class="form-control" id="an-causa-raiz" value="${escapeHtml(d.causaRaiz||'')}" maxlength="500" data-manual="${d.causaRaiz?'1':'0'}" oninput="anMarcarCausaRaizManual()">
+        <div class="an-causa-raiz-rodape"><button type="button" class="btn btn-outline-light btn-sm" id="an-causa-raiz-usar-ultimo" onclick="anUsarUltimoPorqueCausaRaiz()" hidden>Usar último porquê</button></div>
       </div>
     </div>
     <label style="margin-top:8px">Corretivas — o que foi feito para colocar para rodar (pode ser mais de uma)</label>
@@ -13343,21 +13343,16 @@ function anSecaoTipo(tipo,d){
     </div></div>`;
 }
 let anCausaRaizSugerida='';
-function anAtualizarOrigemCausaRaiz(){
+function anAtualizarBotaoCausaRaiz(){
   const campo=document.getElementById('an-causa-raiz');
-  const origem=document.getElementById('an-causa-raiz-origem');
   const botao=document.getElementById('an-causa-raiz-usar-ultimo');
-  if(!campo||!origem)return;
-  const manual=campo.dataset.manual==='1';
-  origem.textContent=manual
-    ? 'Editada manualmente — o app não sobrescreve este texto.'
-    : (campo.value.trim()?'Preenchida automaticamente pelo último porquê.':'Preenche automaticamente ao responder os porquês.');
-  if(botao)botao.hidden=!manual;
+  if(!campo||!botao)return;
+  botao.hidden=campo.dataset.manual!=='1';
 }
 function anMarcarCausaRaizManual(){
   const campo=document.getElementById('an-causa-raiz');
   if(campo)campo.dataset.manual='1';
-  anAtualizarOrigemCausaRaiz();
+  anAtualizarBotaoCausaRaiz();
 }
 function anUsarUltimoPorqueCausaRaiz(){
   const campo=document.getElementById('an-causa-raiz');
@@ -13372,7 +13367,7 @@ function anSugerirCausaRaiz(){
   // sem edição manual, acompanha o último porquê preenchido.
   if(campo&&campo.dataset.manual!=='1')campo.value=ultimo;
   anCausaRaizSugerida=ultimo;
-  anAtualizarOrigemCausaRaiz();
+  anAtualizarBotaoCausaRaiz();
 }
 function anDadosOEEForm(){
   const val=id=>document.getElementById(id)?.value||'';
