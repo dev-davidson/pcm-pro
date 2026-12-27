@@ -367,8 +367,7 @@ function renderizarPainelPeriodo(){
     return `<button type="button" class="periodo-mes${sel?' selecionado':''}${mes===mesAtual?' atual':''}" aria-pressed="${sel}" title="${nome} de ${ano}${mes===mesAtual?' (mês atual)':''}" onclick="alternarMesPeriodo('${mes}')">${PERIODO_MESES_CURTOS[i]}</button>`;
   }).join('');
   painel.innerHTML=`
-    <div class="periodo-painel-topo"><strong><i class="fas fa-calendar-days"></i> Mês de trabalho</strong><button type="button" class="periodo-fechar" aria-label="Fechar seletor de período" onclick="fecharPainelPeriodo()">×</button></div>
-    <p class="periodo-painel-sub">O app mostra só o período selecionado. Marque vários meses para analisar os meses juntos.</p>
+    <div class="periodo-painel-topo"><strong><i class="fas fa-calendar-days"></i> Mês de trabalho${infoIconeHTML('O app mostra só o período selecionado; marque vários meses para analisar juntos. Equipamentos, Técnicos e Sobressalentes/Itens são cadastros-base e continuam completos. Trocar o período não apaga dados.','Mês de trabalho')}</strong><button type="button" class="periodo-fechar" aria-label="Fechar seletor de período" onclick="fecharPainelPeriodo()">×</button></div>
     <div class="periodo-atalhos">
       <button type="button" class="periodo-atalho${!periodo.todos&&periodo.meses.length===1&&periodo.meses[0]===mesAtual?' ativo':''}" onclick="selecionarPeriodoMesAtual()">Mês atual</button>
       <button type="button" class="periodo-atalho${periodo.todos?' ativo':''}" onclick="selecionarPeriodoTodos()">Todos os meses</button>
@@ -380,7 +379,7 @@ function renderizarPainelPeriodo(){
     </div>
     <div class="periodo-meses">${botoes}</div>
     <p class="periodo-selecionado-txt">Mostrando: <strong>${escapeHtml(periodoRotulo(periodo))}</strong></p>
-    <p class="periodo-nota">Equipamentos, Técnicos e Sobressalentes/Itens do sistema são cadastros-base e continuam completos em qualquer período. Trocar o período não apaga nenhum dado.</p>`;
+`;
 }
 function alternarPainelPeriodo(){
   const painel=document.getElementById('periodo-painel');
@@ -723,6 +722,57 @@ const div = document.createElement('div');
 div.textContent = texto;
 return div.innerHTML;
 }
+
+// ---- ℹ️ discreto: popup pequeno neutro com a explicação (hover no mouse, toque no celular) ----
+function infoIconeHTML(texto,rotulo){
+  return `<button type="button" class="info-icone" data-info="${escapeHtml(texto)}" aria-label="${escapeHtml(rotulo||'Informação')}" aria-haspopup="true">i</button>`;
+}
+let infoPopupAtual=null, infoPopupBotao=null;
+function fecharInfoPopup(){
+  if(infoPopupAtual)infoPopupAtual.hidden=true;
+  if(infoPopupBotao)infoPopupBotao.removeAttribute('aria-expanded');
+  infoPopupBotao=null;
+}
+function mostrarInfoPopup(botao){
+  const texto=botao?.dataset?.info; if(!texto)return;
+  if(!infoPopupAtual){
+    infoPopupAtual=document.createElement('div');
+    infoPopupAtual.className='info-popup'; infoPopupAtual.setAttribute('role','tooltip');
+    document.body.appendChild(infoPopupAtual);
+  }
+  if(infoPopupBotao&&infoPopupBotao!==botao)infoPopupBotao.removeAttribute('aria-expanded');
+  infoPopupBotao=botao; botao.setAttribute('aria-expanded','true');
+  infoPopupAtual.textContent=texto; infoPopupAtual.hidden=false;
+  const r=botao.getBoundingClientRect(), p=infoPopupAtual.getBoundingClientRect();
+  const margem=12;
+  let x=Math.min(Math.max(margem,r.left+r.width/2-p.width/2),window.innerWidth-p.width-margem);
+  let y=r.bottom+10, pos='abaixo';
+  if(y+p.height>window.innerHeight-margem){ y=r.top-p.height-10; pos='acima'; }
+  infoPopupAtual.style.left=x+'px'; infoPopupAtual.style.top=Math.max(margem,y)+'px';
+  infoPopupAtual.classList.toggle('abaixo',pos==='abaixo');
+  infoPopupAtual.classList.toggle('acima',pos==='acima');
+  infoPopupAtual.style.setProperty('--info-seta',Math.min(Math.max(14,r.left+r.width/2-x-5),p.width-24)+'px');
+}
+document.addEventListener('mouseover',e=>{
+  const b=e.target.closest?.('.info-icone');
+  if(b&&window.matchMedia('(hover:hover)').matches)mostrarInfoPopup(b);
+});
+document.addEventListener('mouseout',e=>{
+  const b=e.target.closest?.('.info-icone');
+  if(b&&window.matchMedia('(hover:hover)').matches&&infoPopupBotao===b)fecharInfoPopup();
+});
+document.addEventListener('click',e=>{
+  const b=e.target.closest?.('.info-icone');
+  if(b){ e.preventDefault(); e.stopPropagation();
+    if(infoPopupBotao===b&&infoPopupAtual&&!infoPopupAtual.hidden&&!window.matchMedia('(hover:hover)').matches)fecharInfoPopup();
+    else mostrarInfoPopup(b);
+    return;
+  }
+  if(infoPopupAtual&&!infoPopupAtual.hidden&&!e.target.closest?.('.info-popup'))fecharInfoPopup();
+},true);
+document.addEventListener('keydown',e=>{ if(e.key==='Escape')fecharInfoPopup(); });
+window.addEventListener('scroll',()=>fecharInfoPopup(),true);
+window.addEventListener('resize',()=>fecharInfoPopup());
 
 function adicionarAnotacao() {
 let texto = document.getElementById('nova-anotacao-texto').value.trim();
@@ -1369,18 +1419,18 @@ function atualizarDashboardOrdens(){
       <small>${quebra(c.hhMes.equipes,i=>`${dashOrdensFmtHH(i.valor.realizada)} / ${dashOrdensFmtHH(i.valor.prevista)}`)}</small>
     </div>
     <div class="dash-ordens-card">
-      <span class="dash-ordens-rotulo">Aderência da semana</span>
+      <span class="dash-ordens-rotulo">Aderência da semana${infoIconeHTML('Ordens previstas da semana concluídas no prazo, sobre o total previsto.','Aderência')}</span>
       <strong>${c.aderencia.pct===null?'--':c.aderencia.pct+'%'}</strong>
       <small>${c.aderencia.noPrazo} de ${c.aderencia.previstas} previstas concluídas no prazo</small>
       <small>${quebra(c.aderencia.equipes,i=>`${i.valor}/${i.qtd}`)}</small>
     </div>
     <div class="dash-ordens-card">
-      <span class="dash-ordens-rotulo">Criticidade dos equipamentos</span>
+      <span class="dash-ordens-rotulo">Criticidade dos equipamentos${infoIconeHTML('A = crítico, B = importante, C = baixo impacto, pela matriz de criticidade do cadastro.','Criticidade')}</span>
       <strong>${(()=>{const eqs=lerEquipamentos();const cont={A:0,B:0,C:0};eqs.forEach(e=>cont[criticidadeLetraEq(e)]++);return `A: ${cont.A} · B: ${cont.B} · C: ${cont.C}`;})()}</strong>
-      <small>${painelPrioridadeTotalEq} equipamento(s) cadastrado(s) · A crítico, B importante, C baixo impacto</small>
+      <small>${painelPrioridadeTotalEq} equipamento(s) cadastrado(s)</small>
     </div>
     <div class="dash-ordens-card">
-      <span class="dash-ordens-rotulo">Idade média das abertas</span>
+      <span class="dash-ordens-rotulo">Idade média das abertas${infoIconeHTML('Tempo médio da abertura até hoje das ordens ainda abertas.','Idade média')}</span>
       <strong>${dashOrdensFmtDias(c.idadeMedia.dias)}</strong>
       <small>da abertura até hoje · ${c.idadeMedia.qtd} ${c.idadeMedia.qtd===1?'ordem':'ordens'}</small>
       <small>${quebra(c.idadeMedia.equipes,i=>dashOrdensFmtDias(i.valor))}</small>
@@ -2640,7 +2690,7 @@ function retrabalhoPainelHTML(resumo,limite){
   const r=resumo||retrabalhoResumo();
   const visiveis=r.linhas.slice(0,limite||8);
   return `<div class="dash-ordens-painel retrabalho-painel">
-    <div class="painel-prio-cab"><h4>Retrabalho (${escapeHtml(r.rotuloPeriodoCurto)})</h4>
+    <div class="painel-prio-cab"><h4>Retrabalho (${escapeHtml(r.rotuloPeriodoCurto)})${infoIconeHTML('Mesma TAG e falha semelhante voltando em até 30 dias depois de uma corretiva encerrada/concluída. Confirme ou descarte cada um; descartado não entra no percentual.','Retrabalho')}</h4>
     <span class="retrabalho-botoes">
       <button type="button" class="btn btn-outline-light btn-sm" onclick="baixarRetrabalhoExcel()"><i class="fas fa-file-excel"></i> Excel</button>
       <button type="button" class="btn btn-outline-light btn-sm" onclick="baixarRetrabalhoPDF()"><i class="fas fa-file-pdf"></i> PDF</button>
@@ -2648,11 +2698,11 @@ function retrabalhoPainelHTML(resumo,limite){
     <div class="retrabalho-resumo">
       <strong class="retrabalho-pct">${retrabalhoPctTexto(r.pct)}</strong>
       <span>${r.totalRetrabalho} de ${r.totalCorretivas} corretiva(s) foram retrabalho no período
-      <small>${r.confirmados} confirmado(s) · ${r.pendentes} aguardando confirmação${r.descartados?' · '+r.descartados+' descartado(s), fora do %':''}. Mesma falha voltando em até 30 dias: confirme ou descarte cada um.</small></span>
+      <small>${r.confirmados} confirmado(s) · ${r.pendentes} aguardando confirmação${r.descartados?' · '+r.descartados+' descartado(s), fora do %':''}</small></span>
     </div>
     ${visiveis.length?`<div class="retrabalho-lista">${visiveis.map(retrabalhoLinhaHTML).join('')}</div>`
       :'<p class="dash-ordens-vazio">Nenhum retrabalho detectado neste período.</p>'}
-    ${r.linhas.length>visiveis.length?`<small class="retrabalho-mais">Mostrando ${visiveis.length} de ${r.linhas.length}. A lista completa sai no Excel/PDF acima e na tela de Ordens, pela etiqueta RETRABALHO.</small>`:''}
+    ${r.linhas.length>visiveis.length?`<small class="retrabalho-mais">Mostrando ${visiveis.length} de ${r.linhas.length} — lista completa no Excel/PDF.</small>`:''}
   </div>`;
 }
 // ---- Taxa de falhas (literatura PCM, prévia aprovada 26/12/2026) ----
@@ -2728,14 +2778,13 @@ function taxaFalhasPainelHTML(resumo){
       </div>`).join('')
     :'<p class="dash-ordens-vazio">Nenhuma falha (ordem corretiva) neste período.</p>';
   return `<div class="dash-ordens-painel taxa-falhas-painel">
-    <h4>📉 Taxa de falhas — ${escapeHtml(r.rotuloPeriodoCurto)}</h4>
+    <h4>📉 Taxa de falhas — ${escapeHtml(r.rotuloPeriodoCurto)}${infoIconeHTML('Calculado das ordens corretivas do período (tipo Corretiva ou código de corretiva configurado). Dias: mês passado conta o mês cheio, mês atual até hoje.','Taxa de falhas')}</h4>
     <div class="taxa-falhas-cards">
       <div class="taxa-falhas-card"><span>Falhas no período</span><strong>${r.totalFalhas}</strong><small>ordens corretivas</small></div>
       <div class="taxa-falhas-card"><span>Taxa geral</span><strong>${taxaFalhasTaxaTexto(r.taxa)}</strong><small>${r.totalFalhas} ${r.totalFalhas===1?'falha':'falhas'} em ${r.dias} ${r.dias===1?'dia':'dias'}</small></div>
     </div>
     <div class="taxa-falhas-ranking-titulo">Equipamentos que mais falham</div>
     ${linhas}
-    <small class="taxa-falhas-nota">Calculado das ordens corretivas do período (tipo Corretiva ou código de corretiva configurado), sem digitar nada a mais. Dias: mês passado conta o mês cheio, mês atual até hoje.</small>
   </div>`;
 }
 function atualizarTaxaFalhasIndicadores(){
@@ -3227,14 +3276,14 @@ function novoEquipamento(id=null){
   <div class="om-span-2"><label>Nome / Descrição</label><input class="form-control" name="nome" value="${v('nome')}" maxlength="160" placeholder="Ex.: Prensa Hidráulica 100t"></div>
   <div><label>Área / Setor</label><input class="form-control" name="area" value="${v('area')}" maxlength="100" placeholder="Ex.: Utilidades" list="eq-areas"><datalist id="eq-areas">${[...new Set(todosEq.map(e=>String(e.area||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR')).map(a=>`<option value="${escapeHtml(a)}"></option>`).join('')}</datalist></div>
   <div><label>Equipamento-pai (árvore)</label><select class="form-control" name="paiTag"><option value="">Sem pai — raiz da área</option>${opcoesPai}</select></div>
-  <div class="om-span-2 eq-crit-matriz"><label>Matriz de criticidade (A/B/C)</label>
-  <div class="eq-crit-perguntas">${CRIT_PERGUNTAS.map(([k,titulo,pergunta])=>`<div><label>${titulo}<small>${pergunta}</small></label><select class="form-control" name="${k}" onchange="atualizarResultadoCriticidadeForm()"><option value="">—</option>${[['baixo','Baixo'],['medio','Médio'],['alto','Alto']].map(([v,r])=>`<option value="${v}" ${critNivelValido(atual?.[k])===v?'selected':''}>${r}</option>`).join('')}</select></div>`).join('')}
-  <div><label>Reserva<small>Tem equipamento reserva?</small></label><select class="form-control" name="critReserva" onchange="atualizarResultadoCriticidadeForm()"><option value="">—</option><option value="sim" ${critReservaValida(atual?.critReserva)==='sim'?'selected':''}>Sim</option><option value="nao" ${critReservaValida(atual?.critReserva)==='nao'?'selected':''}>Não</option></select></div></div>
+  <div class="om-span-2 eq-crit-matriz"><label>Matriz de criticidade (A/B/C)${infoIconeHTML('Cinco perguntas calculam A (mais crítico), B ou C: Baixo=1, Médio=2, Alto=3, sem reserva +2. A com 11+ pontos ou Segurança/Produção Alto sem reserva; B 7–10; C até 6. Dá para ajustar na mão; na planilha entra só a letra.','Matriz de criticidade')}</label>
+  <div class="eq-crit-perguntas">${CRIT_PERGUNTAS.map(([k,titulo,pergunta])=>`<div><label>${titulo}${infoIconeHTML(pergunta,titulo)}</label><select class="form-control" name="${k}" onchange="atualizarResultadoCriticidadeForm()"><option value="">—</option>${[['baixo','Baixo'],['medio','Médio'],['alto','Alto']].map(([v,r])=>`<option value="${v}" ${critNivelValido(atual?.[k])===v?'selected':''}>${r}</option>`).join('')}</select></div>`).join('')}
+  <div><label>Reserva${infoIconeHTML('Tem equipamento reserva para assumir se este parar? Sem reserva soma 2 pontos.','Reserva')}</label><select class="form-control" name="critReserva" onchange="atualizarResultadoCriticidadeForm()"><option value="">—</option><option value="sim" ${critReservaValida(atual?.critReserva)==='sim'?'selected':''}>Sim</option><option value="nao" ${critReservaValida(atual?.critReserva)==='nao'?'selected':''}>Não</option></select></div></div>
   <div id="eq-crit-resultado" class="eq-crit-resultado"></div>
   <label class="eq-crit-manual-rotulo">Criticidade</label><select class="form-control" name="criticidadeModo" onchange="atualizarResultadoCriticidadeForm()">
   <option value="automatica" ${!atual?.criticidadeManual?'selected':''}>Automática — calculada pela matriz</option>
   ${['A','B','C'].map(l=>`<option value="${l}" ${atual?.criticidadeManual&&criticidadeLetraEq(atual)===l?'selected':''}>Manual: ${l} (${criticidadeValidaEq(l)})</option>`).join('')}</select>
-  <small class="text-muted">Regra: Baixo=1, Médio=2, Alto=3; sem reserva +2. A: 11+ pontos ou Segurança/Produção Alto sem reserva · B: 7–10 · C: até 6.</small></div>
+</div>
   <div><label>Fabricante / Modelo</label><input class="form-control" name="fabricanteModelo" value="${v('fabricanteModelo')}" maxlength="120" placeholder="Opcional"></div>
   <div><label>Ano</label><input class="form-control" name="ano" type="number" min="1900" max="2100" step="1" value="${v('ano')}" placeholder="Opcional"></div>
   <div class="om-span-2"><label>Observações</label><textarea class="form-control" name="observacoes" maxlength="1500" placeholder="Dados técnicos, particularidades, acesso...">${v('observacoes')}</textarea></div>
@@ -3663,9 +3712,8 @@ function painelPrioridadeDashboardHTML(){
   if(!linhas.length)return '';
   const top=linhas.slice(0,5);
   return `<div class="dash-ordens-painel painel-prio-dash">
-    <div class="painel-prio-cab"><h4>Prioridade dos equipamentos</h4>
+    <div class="painel-prio-cab"><h4>Prioridade dos equipamentos${infoIconeHTML('Onde atacar primeiro nesta semana. Clique num equipamento abre a ficha técnica.','Prioridade dos equipamentos')}</h4>
     <button type="button" class="btn btn-outline-light btn-sm" onclick="irParaPainelPrioridade()">Ver todos</button></div>
-    <p class="painel-prio-sub">Onde atacar primeiro nesta semana — clique abre a ficha técnica.</p>
     <div class="painel-prio-lista">${top.map((l,i)=>painelPrioridadeLinhaHTML(l,i+1)).join('')}</div>
   </div>`;
 }
@@ -3685,9 +3733,8 @@ function painelPrioridadeHTML(lista,filtrados){
   const exibidas=visiveis.slice(0,painelPrioLimite);
   const mais=visiveis.length>exibidas.length
     ?`<button type="button" class="btn btn-outline-light painel-prio-mais" onclick="mostrarMaisPainelPrioridade()">Mostrar mais (${exibidas.length} de ${visiveis.length})</button>`:'';
-  return `<div class="painel-prio-cab"><h4>Prioridade dos equipamentos</h4>
+  return `<div class="painel-prio-cab"><h4>Prioridade dos equipamentos${infoIconeHTML('Onde atacar primeiro nesta semana — clique abre a ficha técnica. '+PAINEL_PRIORIDADE_REGRA,'Prioridade dos equipamentos')}</h4>
     <span class="painel-prio-resumo">${resumo.total} equipamento(s) · alta: ${resumo.alta} · média-alta: ${resumo.mediaAlta} · média: ${resumo.media} · baixa: ${resumo.baixa}</span></div>
-    <p class="painel-prio-sub">Onde atacar primeiro nesta semana — clique abre a ficha técnica. ${escapeHtml(PAINEL_PRIORIDADE_REGRA)}</p>
     <div class="painel-prio-lista">${exibidas.map(l=>painelPrioridadeLinhaHTML(l,posicaoPorId.get(l.id))).join('')}</div>${mais}`;
 }
 const PAINEL_PRIO_COLUNAS=['Posição','TAG','Equipamento','Área/Setor','Criticidade','Pontos','Faixa','Maior RPN (FMEA)','Corretiva aberta','Ordens atrasadas','Ordens abertas','Corretivas 30 dias','Retrabalhos 30 dias','Motivos'];
@@ -4308,8 +4355,7 @@ let assistenteSugestoesAtual=null;
 function assistenteSugestoesFMEAHTML(eq){
   if(!assistenteSugestoesAtivo())return '';
   return `<div class="assistente-sugestoes-ui fmea-assistente" data-equipamento="${escapeHtml(eq?.nome||'')}" data-tag="${escapeHtml(eq?.tag||'')}" data-criticidade="${escapeHtml(eq?criticidadeLetraEq(eq):'')}">
-    <button type="button" class="btn btn-outline-light" onclick="mostrarSugestoesFMEA()"><i class="fas fa-lightbulb"></i> Sugestões</button>
-    <small>Teste local: clique num campo do FMEA e as sugestões aparecem logo abaixo dele — um toque preenche. O botão Sugestões mostra tudo junto, com a pontuação G/O/D. Confira antes de salvar; nada sai do aparelho.</small>
+    <button type="button" class="btn btn-outline-light" onclick="mostrarSugestoesFMEA()"><i class="fas fa-lightbulb"></i> Sugestões</button>${infoIconeHTML('Teste local: clique num campo e as sugestões aparecem logo abaixo dele — um toque preenche. Este botão mostra tudo junto, com a pontuação G/O/D. Confira antes de salvar; nada sai do aparelho.','Sugestões')}
     <div id="fmea-assistente-resultado" aria-live="polite"></div>
   </div>`;
 }
@@ -4982,18 +5028,18 @@ function abrirFMEA(eqId,editarId){
       <div class="ficha-cab-texto">
         <strong>${escapeHtml(eq.nome||eq.tag)}</strong>
         <span>${escapeHtml(eq.tag)}${eqAreaEfetiva(eq,lerEquipamentos())?' · '+escapeHtml(eqAreaEfetiva(eq,lerEquipamentos())):''} · Criticidade ${criticidadeLetraEq(eq)}</span>
-        <small>${resumo.total?`${resumo.total} modo(s) de falha · maior RPN ${resumo.maiorRPN} · ${resumo.alto} alto(s), ${resumo.medio} médio(s), ${resumo.baixo} baixo(s). Maior RPN = atacar primeiro.`:'FMEA: listar como o equipamento pode falhar e pontuar gravidade, ocorrência e detecção. O RPN mostra onde atacar primeiro.'}</small>
+        ${resumo.total?`<small>${resumo.total} modo(s) de falha · maior RPN ${resumo.maiorRPN} · ${resumo.alto} alto(s), ${resumo.medio} médio(s), ${resumo.baixo} baixo(s)</small>`:''}
       </div>
     </div>
     <div class="fmea-lista">${listaHTML}</div>
-    <h4 class="ficha-secao-titulo">${editando?'Editar modo de falha':'Novo modo de falha'}</h4>
+    <h4 class="ficha-secao-titulo">${editando?'Editar modo de falha':'Novo modo de falha'}${infoIconeHTML('FMEA: liste como o equipamento pode falhar e pontue Gravidade, Ocorrência e Detecção. RPN = G × O × D: 150+ vermelho (atacar primeiro), 80–149 amarelo, abaixo de 80 verde.','FMEA')}</h4>
     <form id="form-fmea" onsubmit="salvarFMEAForm(event,'${eq.id}',${editando?`'${editando.id}'`:'null'})">
       <div class="om-form-grid">
-        <div class="om-span-2"><label>Modo de falha *<small>Como ele pode falhar? Ex.: rolamento trava</small></label><input class="form-control" name="modo" value="${v('modo')}" required maxlength="200" placeholder="Ex.: ROLAMENTO TRAVA" onfocus="mostrarSugestoesInlineFMEA('modo')" onclick="mostrarSugestoesInlineFMEA('modo')" oninput="agendarSugestoesInlineFMEA('modo')">${fmeaSugestoesInlineHTML('modo')}</div>
-        <div class="om-span-2"><label>Efeito da falha<small>O que acontece se falhar? Ex.: compressor para, produção sem ar</small></label><input class="form-control" name="efeito" value="${v('efeito')}" maxlength="300" placeholder="Ex.: COMPRESSOR PARA, PRODUÇÃO SEM AR" onfocus="mostrarSugestoesInlineFMEA('efeito')" onclick="mostrarSugestoesInlineFMEA('efeito')" oninput="agendarSugestoesInlineFMEA('efeito')">${fmeaSugestoesInlineHTML('efeito')}</div>
-        <div class="om-span-2"><label>Causa provável<small>Por que isso acontece? Ex.: falta de lubrificação</small></label><input class="form-control" name="causa" value="${v('causa')}" maxlength="300" placeholder="Ex.: FALTA DE LUBRIFICAÇÃO" onfocus="mostrarSugestoesInlineFMEA('causa')" onclick="mostrarSugestoesInlineFMEA('causa')" oninput="agendarSugestoesInlineFMEA('causa')">${fmeaSugestoesInlineHTML('causa')}</div>
-        <div class="om-span-2"><label>Ação recomendada<small>O que fazer para evitar ou perceber antes? Pode virar plano ou ordem depois, pelo botão.</small></label><input class="form-control" name="acao" value="${v('acao')}" maxlength="300" placeholder="Ex.: INSPECIONAR E LUBRIFICAR TODO MÊS" onfocus="mostrarSugestoesInlineFMEA('acao')" onclick="mostrarSugestoesInlineFMEA('acao')" oninput="agendarSugestoesInlineFMEA('acao')">${fmeaSugestoesInlineHTML('acao')}</div>
-        ${FMEA_AJUDAS.map(([k,titulo,ajuda])=>`<div><label>${titulo} (1 a 10) *<small>${ajuda}</small></label><select class="form-control" name="${k}" required onfocus="mostrarSugestoesInlineFMEA('${k}')" onclick="mostrarSugestoesInlineFMEA('${k}')" onchange="atualizarRPNFormFMEA();mostrarSugestoesInlineFMEA('${k}')">${fmeaOpcoesNota(editando?.[k])}</select>${fmeaSugestoesInlineHTML(k)}</div>`).join('')}
+        <div class="om-span-2"><label>Modo de falha *${infoIconeHTML('Como ele pode falhar? Ex.: rolamento trava','Modo de falha')}</label><input class="form-control" name="modo" value="${v('modo')}" required maxlength="200" placeholder="Ex.: ROLAMENTO TRAVA" onfocus="mostrarSugestoesInlineFMEA('modo')" onclick="mostrarSugestoesInlineFMEA('modo')" oninput="agendarSugestoesInlineFMEA('modo')">${fmeaSugestoesInlineHTML('modo')}</div>
+        <div class="om-span-2"><label>Efeito da falha${infoIconeHTML('O que acontece se falhar? Ex.: compressor para, produção sem ar','Efeito da falha')}</label><input class="form-control" name="efeito" value="${v('efeito')}" maxlength="300" placeholder="Ex.: COMPRESSOR PARA, PRODUÇÃO SEM AR" onfocus="mostrarSugestoesInlineFMEA('efeito')" onclick="mostrarSugestoesInlineFMEA('efeito')" oninput="agendarSugestoesInlineFMEA('efeito')">${fmeaSugestoesInlineHTML('efeito')}</div>
+        <div class="om-span-2"><label>Causa provável${infoIconeHTML('Por que isso acontece? Ex.: falta de lubrificação','Causa provável')}</label><input class="form-control" name="causa" value="${v('causa')}" maxlength="300" placeholder="Ex.: FALTA DE LUBRIFICAÇÃO" onfocus="mostrarSugestoesInlineFMEA('causa')" onclick="mostrarSugestoesInlineFMEA('causa')" oninput="agendarSugestoesInlineFMEA('causa')">${fmeaSugestoesInlineHTML('causa')}</div>
+        <div class="om-span-2"><label>Ação recomendada${infoIconeHTML('O que fazer para evitar ou perceber antes? Pode virar plano ou ordem depois, pelo botão.','Ação recomendada')}</label><input class="form-control" name="acao" value="${v('acao')}" maxlength="300" placeholder="Ex.: INSPECIONAR E LUBRIFICAR TODO MÊS" onfocus="mostrarSugestoesInlineFMEA('acao')" onclick="mostrarSugestoesInlineFMEA('acao')" oninput="agendarSugestoesInlineFMEA('acao')">${fmeaSugestoesInlineHTML('acao')}</div>
+        ${FMEA_AJUDAS.map(([k,titulo,ajuda])=>`<div><label>${titulo} (1 a 10) *${infoIconeHTML(ajuda,titulo)}</label><select class="form-control" name="${k}" required onfocus="mostrarSugestoesInlineFMEA('${k}')" onclick="mostrarSugestoesInlineFMEA('${k}')" onchange="atualizarRPNFormFMEA();mostrarSugestoesInlineFMEA('${k}')">${fmeaOpcoesNota(editando?.[k])}</select>${fmeaSugestoesInlineHTML(k)}</div>`).join('')}
       </div>
       ${assistenteSugestoesFMEAHTML(eq)}
       <div id="fmea-rpn-resultado" class="fmea-rpn-resultado"></div>
@@ -5006,7 +5052,7 @@ function abrirFMEA(eqId,editarId){
       <button type="button" class="btn btn-primary" onclick="baixarFMEAExcel('${eq.id}')"><i class="fas fa-file-excel"></i> Baixar FMEA (Excel)</button>
       <button type="button" class="btn btn-outline-light" onclick="baixarFMEAPDF('${eq.id}')"><i class="fas fa-file-pdf"></i> Baixar FMEA (PDF)</button>
     </div>
-    <small class="text-muted">Regra das cores: RPN 150 ou mais = vermelho (alto, atacar primeiro) · 80 a 149 = amarelo (médio) · abaixo de 80 = verde (baixo).</small>`;
+`;
   abrirVisualizacaoRapida('FMEA do equipamento','fa-triangle-exclamation',corpo,
     `<button type="button" class="btn btn-sm btn-outline-light" onclick="abrirFichaTecnica('${eq.id}')"><i class="fas fa-id-card"></i> Ficha técnica</button>`);
   atualizarRPNFormFMEA();
@@ -5652,7 +5698,7 @@ function novoPlano(id=null){
   <div><label>Tempo estimado — HH prevista (horas)</label><input class="form-control" name="hhPrevista" type="number" min="0" step="0.01" value="${v('hhPrevista')}" placeholder="Ex.: 2,5"></div>
   <div><label>Data da última manutenção</label><input class="form-control" name="ultimaData" type="date" value="${v('ultimaData')}"></div>
   <div class="om-span-2"><label>Tarefas / checklist (uma por linha)</label><textarea class="form-control" name="tarefas" maxlength="3000" placeholder="Verificar nível de óleo&#10;Inspecionar correias&#10;Limpar e lubrificar">${v('tarefas')}</textarea></div>
-  <div class="om-span-2"><label>Peças necessárias / sobressalentes (uma por linha: código;quantidade)</label><textarea class="form-control" name="pecasNecessarias" maxlength="2000" placeholder="ROL-6205;2&#10;OLEO-68;5">${v('pecasNecessarias')}</textarea><small class="text-muted">Código de peça cadastrada em Sobressalentes vai para Materiais da ordem gerada e, ao concluir, o app pergunta e dá baixa no estoque. Texto livre também pode, mas não baixa automático.</small></div>
+  <div class="om-span-2"><label>Peças necessárias / sobressalentes (uma por linha: código;quantidade)${infoIconeHTML('Código de peça cadastrada vai para Materiais da ordem gerada e, ao concluir, o app pergunta e dá baixa no estoque. Texto livre também pode, mas não baixa automático.','Peças necessárias')}</label><textarea class="form-control" name="pecasNecessarias" maxlength="2000" placeholder="ROL-6205;2&#10;OLEO-68;5">${v('pecasNecessarias')}</textarea></div>
   </div><div class="om-actions"><button class="btn btn-primary" type="submit"><i class="fas fa-save"></i> Salvar plano</button><button class="btn btn-outline-light" type="button" onclick="fecharFormPlano()">Cancelar</button></div></form></section></section>`;
   modal.addEventListener('click',event=>{if(event.target===modal)fecharFormPlano();});
   document.body.appendChild(modal);
@@ -7113,8 +7159,7 @@ function cardAnexoForm(a){
    <button type="button" class="btn btn-sm btn-outline-danger" onclick="excluirAnexoOM('${a.id}')"><i class="fas fa-trash"></i> Excluir anexo</button></div></div>`;
 }
 function secaoAnexosFormOM(){
-  return `<div class="om-span-full om-anexos"><label>Anexos da ordem — fotos e desenhos</label>
-   <p class="om-anexos-hint">Foto da falha, serviço feito ou desenho técnico (imagem/PDF). Imagem é reduzida ao anexar; PDF/arquivo até 2 MB. Vai na folha impressa da OM e no backup completo. Toque na miniatura para abrir em tela cheia.</p>
+  return `<div class="om-span-full om-anexos"><label>Anexos da ordem — fotos e desenhos${infoIconeHTML('Foto da falha, serviço feito ou desenho técnico (imagem/PDF até 2 MB). Vai na folha da OM e no backup. Toque na miniatura para tela cheia.','Anexos da ordem')}</label>
    <div class="om-anexos-botoes">
     <button type="button" class="btn btn-primary om-anexo-btn" onclick="document.getElementById('om-anexo-foto').click()"><i class="fas fa-camera"></i> Foto<small>câmera ou galeria</small></button>
     <button type="button" class="btn btn-primary om-anexo-btn" onclick="document.getElementById('om-anexo-desenho').click()"><i class="fas fa-drafting-compass"></i> Desenho<small>imagem ou PDF</small></button>
@@ -7486,8 +7531,7 @@ function rotuloTipoVinculo(tipo){ return tipo==='compra'?'Pedido de compra':'Req
 function secaoItensFormOM(){
   const opcoes=lerItensSistema().slice().sort((a,b)=>String(a.codigo||'').localeCompare(String(b.codigo||''),'pt-BR',{numeric:true}))
     .map(p=>`<option value="${escapeHtml(p.codigo)}">${escapeHtml(p.codigo)} — ${escapeHtml(p.descricao||'')}${ehSobressalente(p)?' (sobressalente, estoque '+escapeHtml(fmtQtdEstoque(p.estoque))+' '+escapeHtml(p.unidade||'un')+')':' (só catálogo)'}</option>`).join('');
-  return `<div class="om-span-full om-itens"><label>Itens do sistema vinculados — requisição de estoque ou pedido de compra</label>
-   <p class="om-itens-hint">Digite/busque o código do item. <strong>Requisição de estoque</strong> baixa o sobressalente ao concluir a ordem; <strong>pedido de compra</strong> não baixa (item sem estoque, ex.: redutor). Na ordem saem só código e descrição; a narrativa fica guardada no item para a compra e abre aqui ao clicar em “Ver narrativa”.</p>
+  return `<div class="om-span-full om-itens"><label>Itens do sistema vinculados — requisição de estoque ou pedido de compra${infoIconeHTML('Requisição de estoque baixa o sobressalente ao concluir a ordem; pedido de compra não baixa. Na ordem saem só código e descrição; a narrativa abre em Ver narrativa.','Itens vinculados')}</label>
    <div class="om-itens-add">
     <input type="text" id="om-item-codigo" class="form-control om-item-codigo" list="om-itens-codigos" maxlength="60" placeholder="Código do item — ex.: RED-R2" onkeydown="if(event.key==='Enter'){event.preventDefault();adicionarItemVinculadoOM();}">
     <datalist id="om-itens-codigos">${opcoes}</datalist>
@@ -12719,8 +12763,7 @@ function novaAnalise(tipo,id=null){
   const v=k=>escapeHtml(atual?.[k]??'');
   const ordens=lerOrdens();
   anCausaRaizSugerida='';
-  area.innerHTML=`<section class="om-form" id="an-editor"><div class="d-flex justify-content-between align-items-center flex-wrap gap-2"><h3><i class="fas fa-search-plus"></i> ${atual?'Editar':'Nova'} análise — ${escapeHtml(AN_TIPOS[tipo])}</h3><button class="btn btn-sm btn-outline-light" onclick="fecharFormAnalise()">Fechar</button></div>
-  ${assistenteSugestoesAtivo()?'<div class="assistente-sugestoes-ui fmea-assistente"><small><i class="fas fa-lightbulb"></i> Assistente de sugestões (teste): toque num campo da análise e as sugestões aparecem logo abaixo dele — um toque preenche ou acrescenta, sempre editável. Confira antes de salvar; nada sai do aparelho.</small></div>':''}
+  area.innerHTML=`<section class="om-form" id="an-editor"><div class="d-flex justify-content-between align-items-center flex-wrap gap-2"><h3><i class="fas fa-search-plus"></i> ${atual?'Editar':'Nova'} análise — ${escapeHtml(AN_TIPOS[tipo])}${assistenteSugestoesAtivo()?infoIconeHTML('Assistente de sugestões (teste): toque num campo e as sugestões aparecem logo abaixo dele — um toque preenche ou acrescenta, sempre editável. Confira antes de salvar; nada sai do aparelho.','Assistente de sugestões'):''}</h3><button class="btn btn-sm btn-outline-light" onclick="fecharFormAnalise()">Fechar</button></div>
   <form id="form-analise" data-analise-id="${atual?atual.id:''}" data-tipo="${tipo}" onsubmit="salvarAnalise(event)">
   <div class="om-form-grid">
     <div class="om-span-2"><label>Título da análise *</label><input class="form-control" name="titulo" value="${v('titulo')}" required maxlength="200" placeholder="Ex.: Falha repetida da bomba BBA-01"></div>

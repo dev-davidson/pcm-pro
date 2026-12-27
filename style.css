@@ -2642,3 +2642,12 @@ body.assistente-sugestoes-desligado .assistente-sugestoes-ui{display:none!import
 /* Sugestões inline nas Análises PCM (mesmos chips do FMEA) */
 .an-sugestoes-inline{margin:8px 0 12px}
 #form-analise .an-sugestoes-inline{grid-column:1/-1}
+
+/* ℹ️ discreto: explicação só no popup pequeno neutro (hover/toque) */
+.info-icone{display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;margin-left:6px;padding:0;border:1px solid #8296AB;border-radius:50%;background:transparent;color:#8296AB;font-size:10px;font-weight:700;font-style:italic;line-height:1;cursor:pointer;vertical-align:middle;flex:none}
+.info-icone:hover,.info-icone:focus-visible{color:#c7d3e0;border-color:#c7d3e0;outline:none}
+.info-popup{position:fixed;z-index:4000;max-width:min(280px,calc(100vw - 24px));background:#2b2f36;color:#e8eaed;border:1px solid rgba(255,255,255,.14);border-radius:10px;padding:10px 12px;font-size:.85rem;line-height:1.45;box-shadow:0 10px 28px rgba(0,0,0,.55)}
+.info-popup[hidden]{display:none!important}
+.info-popup::after{content:'';position:absolute;left:var(--info-seta,24px);width:10px;height:10px;background:#2b2f36;transform:rotate(45deg)}
+.info-popup.abaixo::after{top:-6px;border-left:1px solid rgba(255,255,255,.14);border-top:1px solid rgba(255,255,255,.14)}
+.info-popup.acima::after{bottom:-6px;border-right:1px solid rgba(255,255,255,.14);border-bottom:1px solid rgba(255,255,255,.14)}
