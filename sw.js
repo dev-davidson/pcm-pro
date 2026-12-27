@@ -1,11 +1,11 @@
 /* PCM Pro — service worker (app instalável / offline) */
-const CACHE = 'pcm-pro-v165-20261227anotacoes-relogio';
+const CACHE = 'pcm-pro-v166-20261227-anotacoes-relogio';
 const APP_SHELL = [
   './',
   './index.html',
-  './style.css?v=20261227chips-fecham',
-  './script.js?v=20261227chips-fecham',
-  './pwa.js?v=20261227carga',
+  './style.css?v=20261227v166-relogio',
+  './script.js?v=20261227v166-relogio',
+  './pwa.js?v=20261227v166-relogio',
   './manifest.webmanifest',
   './icon-192.png',
   './icon-512.png',
@@ -31,7 +31,7 @@ const CDN_ASSETS = [
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE)
-      .then((cache) => cache.addAll(APP_SHELL)
+      .then((cache) => cache.addAll(APP_SHELL.map((url) => new Request(url, { cache: 'reload' })))
         .then(() => Promise.allSettled(CDN_ASSETS.map((url) => cache.add(url)))))
       // Sem skipWaiting aqui: a nova versão espera o usuário tocar em Atualizar.
   );
