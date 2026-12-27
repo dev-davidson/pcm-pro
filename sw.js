@@ -1,5 +1,5 @@
 /* PCM Pro — service worker (app instalável / offline) */
-const CACHE = 'pcm-pro-v164-20261227chips-fecham';
+const CACHE = 'pcm-pro-v165-20261227anotacoes-relogio';
 const APP_SHELL = [
   './',
   './index.html',
