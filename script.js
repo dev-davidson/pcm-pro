@@ -580,6 +580,7 @@ document.getElementById('nome-usuario-header').innerText = usuarioAtual;
 document.getElementById('config-nome-usuario').innerText = usuarioAtual;
 if(typeof preencherCodigoCorretivaConfig==='function')preencherCodigoCorretivaConfig();
 if(typeof preencherRecomendacoesSegurancaConfig==='function')preencherRecomendacoesSegurancaConfig();
+if(typeof preencherAssistenteSugestoesConfig==='function')preencherAssistenteSugestoesConfig();
 
 inicializarPeriodo();
 exibirHistorico();
@@ -622,6 +623,7 @@ document.getElementById('nome-usuario-header').innerText = usuarioAtual;
 document.getElementById('config-nome-usuario').innerText = usuarioAtual;
 if(typeof preencherCodigoCorretivaConfig==='function')preencherCodigoCorretivaConfig();
 if(typeof preencherRecomendacoesSegurancaConfig==='function')preencherRecomendacoesSegurancaConfig();
+if(typeof preencherAssistenteSugestoesConfig==='function')preencherAssistenteSugestoesConfig();
 
 inicializarPeriodo();
 exibirHistorico();
@@ -4044,6 +4046,186 @@ function imprimirFichaTecnica(id){
 }
 
 
+
+// ---- Assistente de sugestões do FMEA (teste local e reversível) ----
+// Não é IA externa: nenhuma API, nuvem ou envio de dados. Uma base local
+// de regras de manutenção lê o modo/efeito/equipamento digitados e sugere
+// causas, verificações e ações para conferir e editar antes de salvar.
+// Desligar em Configurações esconde o botão/painel e volta ao FMEA como
+// era, sem apagar nem alterar nenhum dado já cadastrado.
+function chaveAssistenteSugestoes(){ return `pcm_assistente_sugestoes_${usuarioAtual||'geral'}`; }
+function assistenteSugestoesAtivo(){
+  try{return localStorage.getItem(chaveAssistenteSugestoes())!=='0';}catch(e){return true;}
+}
+function aplicarAssistenteSugestoesUI(){
+  const ativo=assistenteSugestoesAtivo();
+  if(typeof document!=='undefined'&&document.body)document.body.classList.toggle('assistente-sugestoes-desligado',!ativo);
+  const campo=typeof document!=='undefined'?document.getElementById('config-assistente-sugestoes'):null;
+  if(campo)campo.checked=ativo;
+  return ativo;
+}
+function preencherAssistenteSugestoesConfig(){ return aplicarAssistenteSugestoesUI(); }
+function salvarAssistenteSugestoes(ativo){
+  try{
+    if(ativo)localStorage.removeItem(chaveAssistenteSugestoes());
+    else localStorage.setItem(chaveAssistenteSugestoes(),'0');
+  }catch(e){alert('Não foi possível salvar esta preferência neste aparelho.');return false;}
+  aplicarAssistenteSugestoesUI();
+  if(!ativo){
+    const painel=document.getElementById('fmea-assistente-resultado');
+    if(painel)painel.innerHTML='';
+  }
+  alert(ativo
+    ?'Assistente de sugestões (teste) ligado no FMEA. As sugestões são locais e devem ser conferidas antes de salvar.'
+    :'Assistente de sugestões desligado. O botão some do FMEA e os dados continuam como estavam.');
+  return true;
+}
+const ASSISTENTE_REGRAS_FMEA=[
+ {id:'vazamento',titulo:'Vazamento / vedação',termos:['vazamento','vaza','vedacao','retentor','junta','gaxeta','oring','o-ring','selo mecanico','pingando'],
+  causas:['VEDAÇÃO OU RETENTOR DESGASTADO','APERTO INCORRETO OU JUNTA DANIFICADA','EIXO/FLANGE COM RISCO, CORROSÃO OU EMPENO'],
+  verificacoes:['IDENTIFICAR O PONTO EXATO DO VAZAMENTO COM O EQUIPAMENTO LIMPO','CONFERIR APERTO, JUNTA, RETENTOR E ESTADO DO EIXO/FLANGE','VERIFICAR PRESSÃO, TEMPERATURA E COMPATIBILIDADE DO FLUIDO COM A VEDAÇÃO'],
+  acoes:['TROCAR VEDAÇÃO/RETENTOR E REAPERTAR COM O TORQUE CORRETO','CORRIGIR RISCO/EMPENO DO EIXO OU FLANGE ANTES DE MONTAR A VEDAÇÃO NOVA','INSPECIONAR O PONTO APÓS O TESTE E INCLUIR A VEDAÇÃO NA PREVENTIVA']},
+ {id:'rolamento',titulo:'Rolamento',termos:['rolamento','mancal','bucha','folga no eixo','eixo travando','rolamento trava'],
+  causas:['FALTA OU EXCESSO DE LUBRIFICAÇÃO','DESGASTE/FADIGA DO ROLAMENTO','CONTAMINAÇÃO, DESALINHAMENTO OU MONTAGEM INCORRETA'],
+  verificacoes:['MEDIR FOLGA, TEMPERATURA E RUÍDO DO MANCAL','CONFERIR QUANTIDADE E ESTADO DO LUBRIFICANTE','INSPECIONAR PISTA, ESFERAS/ROLOS, VEDAÇÃO E ALINHAMENTO DO EIXO'],
+  acoes:['TROCAR O ROLAMENTO E CORRIGIR A CAUSA DO DESGASTE','PADRONIZAR TIPO, QUANTIDADE E INTERVALO DE LUBRIFICAÇÃO','INCLUIR MEDIÇÃO DE TEMPERATURA/VIBRAÇÃO NA INSPEÇÃO PERIÓDICA']},
+ {id:'correia',titulo:'Correia / transmissão',termos:['correia','polia','corrente','engrenagem','acoplamento','transmissao'],
+  causas:['CORREIA DESGASTADA, RESSECADA OU COM TENSÃO INCORRETA','POLIAS DESALINHADAS OU COM CANAL DANIFICADO','SOBRECARGA, TRAVAMENTO OU PARTIDA COM CARGA EXCESSIVA'],
+  verificacoes:['CONFERIR TENSÃO, TRINCAS, DESGASTE E ALINHAMENTO DAS POLIAS','VERIFICAR SE O EQUIPAMENTO ACIONADO GIRA LIVRE SEM CARGA','CONFERIR PROTEÇÃO, FIXAÇÃO E ESTADO DO ACOPLAMENTO/CHAVETA'],
+  acoes:['TROCAR O JOGO DE CORREIAS E AJUSTAR TENSÃO/ALINHAMENTO','CORRIGIR SOBRECARGA OU TRAVAMENTO DO EQUIPAMENTO ACIONADO','INCLUIR INSPEÇÃO DE CORREIA E TENSÃO NO PLANO PREVENTIVO']},
+ {id:'vibracao',titulo:'Vibração',termos:['vibracao','vibrando','trepidacao','oscilacao','desbalanceamento'],
+  causas:['DESBALANCEAMENTO DO ROTOR/PEÇA GIRANTE','DESALINHAMENTO OU FOLGA EM MANCAL/ACOPLAMENTO','BASE, FIXAÇÃO OU ESTRUTURA SOLTA/TRINCADA'],
+  verificacoes:['MEDIR VIBRAÇÃO NOS MANCAIS NAS DIREÇÕES HORIZONTAL, VERTICAL E AXIAL','CONFERIR APERTO DA BASE, PARAFUSOS, ACOPLAMENTO E FOLGAS','INSPECIONAR ROTOR QUANTO A DEPÓSITO, DESGASTE E PEÇA SOLTA'],
+  acoes:['BALANCEAR O CONJUNTO GIRANTE E RECONFERIR A VIBRAÇÃO','ALINHAR EIXOS E CORRIGIR FOLGAS/FIXAÇÕES','CRIAR TENDÊNCIA DE VIBRAÇÃO NA INSPEÇÃO PARA AGIR ANTES DA QUEBRA']},
+ {id:'ruido',titulo:'Ruído anormal',termos:['ruido','barulho','chiado','rangido','batida','estalo','zumbido'],
+  causas:['DESGASTE OU FOLGA EM ROLAMENTO/ENGRENAGEM','PEÇA SOLTA, ROÇANDO OU COM CONTATO INDEVIDO','LUBRIFICAÇÃO INSUFICIENTE OU CONTAMINADA'],
+  verificacoes:['LOCALIZAR A ORIGEM DO RUÍDO E RELACIONAR COM ROTAÇÃO/CARGA','CONFERIR FOLGAS, FIXAÇÕES, PROTEÇÕES E PEÇAS ROÇANDO','VERIFICAR LUBRIFICANTE E TEMPERATURA DO MANCAL/REDUTOR'],
+  acoes:['CORRIGIR FOLGA/PEÇA SOLTA E TROCAR O COMPONENTE DESGASTADO','RESTABELECER A LUBRIFICAÇÃO CORRETA E MONITORAR O RUÍDO','REGISTRAR O PADRÃO SONORO APÓS O REPARO PARA COMPARAR NAS INSPEÇÕES']},
+ {id:'temperatura',titulo:'Temperatura / superaquecimento',termos:['temperatura','superaquecimento','esquentando','aquecimento','quente demais','sobretemperatura'],
+  causas:['LUBRIFICAÇÃO INSUFICIENTE, EXCESSIVA OU DEGRADADA','SOBRECARGA, ATRITO OU DESALINHAMENTO','VENTILAÇÃO/REFRIGERAÇÃO OBSTRUÍDA OU AMBIENTE MUITO QUENTE'],
+  verificacoes:['MEDIR TEMPERATURA E COMPARAR COM O LIMITE DO FABRICANTE','CONFERIR LUBRIFICANTE, CARGA, CORRENTE E ALINHAMENTO','INSPECIONAR VENTILADOR, ALETAS, FILTROS E PASSAGENS DE AR/ÁGUA'],
+  acoes:['ELIMINAR A FONTE DE ATRITO/SOBRECARGA E RESTABELECER A REFRIGERAÇÃO','TROCAR LUBRIFICANTE DEGRADADO E CONFERIR A QUANTIDADE','INCLUIR LIMITE E REGISTRO DE TEMPERATURA NA INSPEÇÃO']},
+ {id:'eletrico',titulo:'Elétrico / motor',termos:['motor','eletrico','eletrica','queima','curto','disjuntor','contator','inversor','sobrecorrente','nao liga','nao parte'],
+  causas:['SOBRECARGA OU ROTOR TRAVADO AUMENTANDO A CORRENTE','FALHA DE ISOLAÇÃO, CONEXÃO SOLTA OU CONTATOR DESGASTADO','ALIMENTAÇÃO, FASE OU PARAMETRIZAÇÃO DO INVERSOR INCORRETA'],
+  verificacoes:['MEDIR CORRENTE, TENSÃO DAS FASES E ISOLAÇÃO DO MOTOR','CONFERIR APERTO/AQUECIMENTO DE BORNES, CABOS E CONTATOR','VERIFICAR SE O EIXO GIRA LIVRE E SE A PROTEÇÃO ESTÁ REGULADA'],
+  acoes:['CORRIGIR SOBRECARGA/TRAVAMENTO E REAJUSTAR A PROTEÇÃO','REFAZER CONEXÕES DANIFICADAS E TROCAR COMPONENTE ELÉTRICO DESGASTADO','INCLUIR MEDIÇÃO DE CORRENTE E TERMOGRAFIA NA PREVENTIVA']},
+ {id:'lubrificacao',titulo:'Lubrificação',termos:['lubrificacao','lubrificante','graxa','oleo baixo','sem oleo','falta de oleo','nivel de oleo'],
+  causas:['INTERVALO OU QUANTIDADE DE LUBRIFICAÇÃO INCORRETO','LUBRIFICANTE ERRADO, CONTAMINADO OU DEGRADADO','PONTO DE LUBRIFICAÇÃO OBSTRUÍDO OU INACESSÍVEL'],
+  verificacoes:['CONFERIR NÍVEL, COR, VISCOSIDADE E CONTAMINAÇÃO DO LUBRIFICANTE','VERIFICAR SE A GRAXA/ÓLEO CHEGA AO PONTO DE ATRITO','REVISAR PLANO, QUANTIDADE E RESPONSÁVEL PELA LUBRIFICAÇÃO'],
+  acoes:['TROCAR/FILTRAR O LUBRIFICANTE E LIMPAR O CIRCUITO','PADRONIZAR PRODUTO, QUANTIDADE E INTERVALO POR PONTO','IDENTIFICAR OS PONTOS E CRIAR ROTA DE LUBRIFICAÇÃO CONFERÍVEL']},
+ {id:'desalinhamento',titulo:'Desalinhamento',termos:['desalinhamento','desalinhado','alinhamento','eixo torto','empeno'],
+  causas:['MONTAGEM OU BASE FORA DE NÍVEL/ALINHAMENTO','CALÇO, FIXAÇÃO OU ACOPLAMENTO INCORRETO','MOVIMENTAÇÃO DA BASE, TUBULAÇÃO FORÇANDO O EQUIPAMENTO'],
+  verificacoes:['MEDIR ALINHAMENTO PARALELO E ANGULAR DO ACOPLAMENTO','CONFERIR NÍVEL, CALÇOS, APERTO E PÉ MANCO DA BASE','VERIFICAR ESFORÇO DE TUBULAÇÃO/CABOS SOBRE O EQUIPAMENTO'],
+  acoes:['REALINHAR O CONJUNTO E RECONFERIR VIBRAÇÃO/TEMPERATURA','CORRIGIR BASE, CALÇOS E ESFORÇOS EXTERNOS','EXIGIR REGISTRO DE ALINHAMENTO APÓS TODA INTERVENÇÃO NO ACOPLAMENTO']},
+ {id:'sujeira-filtro',titulo:'Sujeira / filtro',termos:['sujeira','filtro','entupimento','entupido','contaminacao','poeira','obstruido','saturado'],
+  causas:['FILTRO SATURADO OU INTERVALO DE TROCA VENCIDO','ENTRADA DE POEIRA/ÁGUA POR VEDAÇÃO OU RESPIRO DANIFICADO','LIMPEZA INADEQUADA OU MATERIAL ACUMULADO NO PROCESSO'],
+  verificacoes:['MEDIR PERDA DE CARGA/VAZÃO E INSPECIONAR O ELEMENTO FILTRANTE','CONFERIR VEDAÇÕES, RESPIROS E PONTOS DE ENTRADA DE CONTAMINAÇÃO','VERIFICAR HISTÓRICO E INTERVALO REAL DE LIMPEZA/TROCA'],
+  acoes:['LIMPAR/TROCAR O FILTRO E CORRIGIR A ENTRADA DE CONTAMINAÇÃO','AJUSTAR INTERVALO PELA CONDIÇÃO REAL E MANTER SOBRESSALENTE','INCLUIR INDICADOR/INSPEÇÃO DE SATURAÇÃO NA ROTINA']},
+ {id:'trinca-solda',titulo:'Trinca / solda / estrutura',termos:['trinca','solda','rachadura','estrutura','suporte quebrado','quebra do suporte','fadiga'],
+  causas:['FADIGA POR VIBRAÇÃO OU ESFORÇO CÍCLICO','SOLDA COM DEFEITO, PENETRAÇÃO INSUFICIENTE OU MATERIAL INADEQUADO','SOBRECARGA, IMPACTO OU CONCENTRAÇÃO DE TENSÃO NO DETALHE'],
+  verificacoes:['MAPEAR EXTENSÃO DA TRINCA COM LIMPEZA E ENSAIO VISUAL/LÍQUIDO PENETRANTE','CONFERIR VIBRAÇÃO, APOIOS, CARGAS E MUDANÇAS RECENTES NO PROCESSO','INSPECIONAR SOLDAS VIZINHAS E PONTOS DE CONCENTRAÇÃO DE TENSÃO'],
+  acoes:['REPARAR COM PROCEDIMENTO DE SOLDA QUALIFICADO E REFORÇO QUANDO NECESSÁRIO','ELIMINAR VIBRAÇÃO/SOBRECARGA QUE ORIGINOU A FADIGA','INCLUIR INSPEÇÃO PERIÓDICA DAS SOLDAS CRÍTICAS']},
+ {id:'pressao',titulo:'Pressão / vazão',termos:['pressao','vazao','sem pressao','pressao baixa','pressao alta','bomba fraca','nao bombeia','cavitacao'],
+  causas:['DESGASTE INTERNO, FOLGA OU CAVITAÇÃO NA BOMBA/COMPRESSOR','FILTRO, VÁLVULA OU LINHA PARCIALMENTE OBSTRUÍDA','VAZAMENTO, AR NA SUCÇÃO OU INSTRUMENTO DESCALIBRADO'],
+  verificacoes:['MEDIR PRESSÃO E VAZÃO E COMPARAR COM A CURVA DO EQUIPAMENTO','CONFERIR FILTROS, VÁLVULAS, NÍVEL E CONDIÇÃO DA SUCÇÃO','CALIBRAR/CONFRONTAR O INSTRUMENTO COM OUTRO MEDIDOR CONFIÁVEL'],
+  acoes:['CORRIGIR OBSTRUÇÃO/VAZAMENTO E RESTABELECER A CONDIÇÃO DE SUCÇÃO','REVISAR COMPONENTE DESGASTADO E TESTAR PRESSÃO/VAZÃO APÓS O REPARO','REGISTRAR PRESSÃO/VAZÃO DE REFERÊNCIA PARA A INSPEÇÃO']},
+ {id:'sensor',titulo:'Sensor / instrumentação',termos:['sensor','instrumento','transmissor','termopar','pt100','sinal','leitura errada','alarme falso','chave de nivel'],
+  causas:['SENSOR DESCALIBRADO, DANIFICADO OU FORA DA FAIXA','CABO, CONECTOR OU ALIMENTAÇÃO COM MAU CONTATO','INSTALAÇÃO INADEQUADA, SUJEIRA OU INTERFERÊNCIA NO SINAL'],
+  verificacoes:['CONFRONTAR A LEITURA COM INSTRUMENTO PORTÁTIL CALIBRADO','CONFERIR CABO, CONECTOR, ALIMENTAÇÃO E ATERRAMENTO','INSPECIONAR POSIÇÃO, LIMPEZA E CONDIÇÃO DO ELEMENTO SENSOR'],
+  acoes:['CALIBRAR OU TROCAR O SENSOR E TESTAR A MALHA COMPLETA','REFAZER CONEXÃO/CABO DANIFICADO E PROTEGER CONTRA UMIDADE/VIBRAÇÃO','INCLUIR CALIBRAÇÃO PERIÓDICA E REGISTRO DO DESVIO ENCONTRADO']}
+];
+const ASSISTENTE_REGRA_GENERICA={id:'generica',titulo:'Investigação geral',
+ causas:['DESGASTE NATURAL DO COMPONENTE','FALTA OU ATRASO DE PREVENTIVA/INSPEÇÃO','OPERAÇÃO, MONTAGEM OU MATERIAL FORA DO PADRÃO'],
+ verificacoes:['CONFERIR HISTÓRICO DE ORDENS E SE A FALHA JÁ ACONTECEU ANTES','INSPECIONAR COMPONENTE, FIXAÇÕES, LUBRIFICAÇÃO E CONDIÇÃO DE OPERAÇÃO','COMPARAR COM EQUIPAMENTO SEMELHANTE QUE ESTEJA FUNCIONANDO BEM'],
+ acoes:['CORRIGIR A CAUSA CONFIRMADA E TESTAR EM OPERAÇÃO','AJUSTAR PLANO/INSPEÇÃO PARA DETECTAR A FALHA ANTES DA QUEBRA','REGISTRAR O ACHADO PARA COMPARAR SE A FALHA VOLTAR']};
+function assistenteNormalizarTexto(v){
+  return String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+}
+function gerarSugestoesFMEA(texto){
+  const alvo=' '+assistenteNormalizarTexto(texto).replace(/[^a-z0-9]+/g,' ').trim()+' ';
+  if(!alvo.trim())return {categorias:[],causas:[],verificacoes:[],acoes:[],generica:false};
+  const encontradas=ASSISTENTE_REGRAS_FMEA.map(regra=>{
+    let pontos=0; const termos=[];
+    regra.termos.forEach(termo=>{
+      const t=assistenteNormalizarTexto(termo);
+      if(alvo.includes(' '+t+' ')||alvo.includes(t)){pontos+=t.includes(' ')?3:2;termos.push(termo);}
+    });
+    return {...regra,pontos,termos};
+  }).filter(r=>r.pontos>0).sort((a,b)=>b.pontos-a.pontos||a.titulo.localeCompare(b.titulo,'pt-BR')).slice(0,3);
+  const regras=encontradas.length?encontradas:[{...ASSISTENTE_REGRA_GENERICA,pontos:0,termos:[]}];
+  const montar=campo=>{
+    const vistos=new Set(),itens=[];
+    regras.forEach(regra=>(regra[campo]||[]).forEach(textoItem=>{
+      const chave=assistenteNormalizarTexto(textoItem);
+      if(vistos.has(chave)||itens.length>=6)return;
+      vistos.add(chave);
+      itens.push({texto:maiusculasTexto(textoItem),categoria:regra.titulo});
+    }));
+    return itens;
+  };
+  return {categorias:regras.map(r=>r.titulo),causas:montar('causas'),
+    verificacoes:montar('verificacoes'),acoes:montar('acoes'),generica:!encontradas.length};
+}
+let assistenteSugestoesAtual=null;
+function assistenteSugestoesFMEAHTML(eq){
+  if(!assistenteSugestoesAtivo())return '';
+  return `<div class="assistente-sugestoes-ui fmea-assistente" data-equipamento="${escapeHtml(eq?.nome||'')}" data-tag="${escapeHtml(eq?.tag||'')}">
+    <button type="button" class="btn btn-outline-light" onclick="mostrarSugestoesFMEA()"><i class="fas fa-lightbulb"></i> Sugestões</button>
+    <small>Teste local: lê o modo/efeito digitados e sugere causas, verificações e ações. Confira antes de salvar; nada sai do aparelho.</small>
+    <div id="fmea-assistente-resultado" aria-live="polite"></div>
+  </div>`;
+}
+function mostrarSugestoesFMEA(){
+  if(!assistenteSugestoesAtivo())return null;
+  const form=document.getElementById('form-fmea');
+  const caixa=document.getElementById('fmea-assistente-resultado');
+  if(!form||!caixa)return null;
+  const painel=form.querySelector('.fmea-assistente');
+  const valor=nome=>form.querySelector(`[name="${nome}"]`)?.value||'';
+  const texto=[painel?.dataset.equipamento,painel?.dataset.tag,valor('modo'),valor('efeito'),valor('causa'),valor('acao')].filter(Boolean).join(' ');
+  const resultado=gerarSugestoesFMEA(texto);
+  assistenteSugestoesAtual=resultado;
+  if(!resultado.categorias.length){
+    caixa.innerHTML='<div class="fmea-assistente-aviso">Digite primeiro o modo de falha ou o efeito. Ex.: ROLAMENTO TRAVA, VAZAMENTO DE ÓLEO, MOTOR ESQUENTANDO.</div>';
+    return resultado;
+  }
+  const secao=(titulo,tipo,itens)=>`<section class="fmea-assistente-secao"><h5>${titulo}</h5>${itens.map((item,i)=>`
+    <div class="fmea-assistente-item"><span><strong>${escapeHtml(item.categoria)}</strong>${escapeHtml(item.texto)}</span>
+    <button type="button" class="btn btn-sm btn-outline-light" onclick="inserirSugestaoFMEA('${tipo}',${i})">Inserir</button></div>`).join('')}</section>`;
+  caixa.innerHTML=`<div class="fmea-assistente-painel">
+    <p><strong>Sugestões para conferir</strong> — ${escapeHtml(resultado.categorias.join(' · '))}. Clique em Inserir para colocar no campo certo; depois edite do seu jeito antes de salvar.${resultado.generica?' Nenhuma palavra conhecida foi encontrada, então estas são sugestões gerais de investigação.':''}</p>
+    ${secao('Causas prováveis','causas',resultado.causas)}
+    ${secao('Verificações','verificacoes',resultado.verificacoes)}
+    ${secao('Ações / soluções','acoes',resultado.acoes)}
+  </div>`;
+  return resultado;
+}
+function assistenteInserirTextoCampo(campo,texto){
+  if(!campo)return false;
+  const novo=maiusculasTexto(String(texto||'').trim());
+  const atual=String(campo.value||'').trim();
+  if(!novo)return false;
+  if(assistenteNormalizarTexto(atual).includes(assistenteNormalizarTexto(novo))){
+    campo.focus({preventScroll:true});
+    return true;
+  }
+  campo.value=atual?`${atual} ${novo}`:novo;
+  campo.dispatchEvent(new Event('input',{bubbles:true}));
+  campo.focus({preventScroll:true});
+  return true;
+}
+function inserirSugestaoFMEA(tipo,indice){
+  if(!assistenteSugestoesAtivo()||!assistenteSugestoesAtual)return false;
+  const item=assistenteSugestoesAtual[tipo]?.[indice];
+  const form=document.getElementById('form-fmea');
+  if(!item||!form)return false;
+  const campoNome=tipo==='causas'?'causa':'acao';
+  const texto=tipo==='verificacoes'?`VERIFICAR: ${item.texto}`:item.texto;
+  const ok=assistenteInserirTextoCampo(form.querySelector(`[name="${campoNome}"]`),texto);
+  if(ok&&typeof atualizarRPNFormFMEA==='function')atualizarRPNFormFMEA();
+  return ok;
+}
+
 // ---- FMEA do equipamento (literatura PCM: planos centrados em
 // confiabilidade) ----
 // Pensar antes de quebrar: para cada modo de falha do equipamento,
@@ -4189,6 +4371,7 @@ function abrirFMEA(eqId,editarId){
         <div class="om-span-2"><label>Ação recomendada<small>O que fazer para evitar ou perceber antes? Pode virar plano ou ordem depois, pelo botão.</small></label><input class="form-control" name="acao" value="${v('acao')}" maxlength="300" placeholder="Ex.: INSPECIONAR E LUBRIFICAR TODO MÊS"></div>
         ${FMEA_AJUDAS.map(([k,titulo,ajuda])=>`<div><label>${titulo} (1 a 10) *<small>${ajuda}</small></label><select class="form-control" name="${k}" required onchange="atualizarRPNFormFMEA()">${fmeaOpcoesNota(editando?.[k])}</select></div>`).join('')}
       </div>
+      ${assistenteSugestoesFMEAHTML(eq)}
       <div id="fmea-rpn-resultado" class="fmea-rpn-resultado"></div>
       <div class="om-actions">
         <button class="btn btn-primary" type="submit"><i class="fas fa-save"></i> ${editando?'Salvar modo de falha':'Adicionar modo de falha'}</button>
@@ -9805,6 +9988,7 @@ async function fazerBackupCompleto(opcoes){
     fmea:lerFMEA(),
     codigoCorretiva:codigoCorretiva(),
     recomendacoesSegurancaPadrao:recomendacoesSegurancaPadrao(),
+    assistenteSugestoesAtivo:assistenteSugestoesAtivo(),
     mapa52:(()=>{try{const m=JSON.parse(localStorage.getItem('pcmProMapa52')||'null');return m?dadosEmMaiusculas(m):null;}catch(e){return null;}})()};
   const blob=new Blob([JSON.stringify(dados,null,2)],{type:'application/json;charset=utf-8;'});
   const salvo=await salvarArquivoBackup(blob,nomeArquivoBackup());
@@ -9990,6 +10174,13 @@ function restaurarBackupCompleto(event){
         if(segBackup===RECOMENDACOES_SEGURANCA_PADRAO)localStorage.removeItem(chaveRecomendacoesSeguranca());
         else localStorage.setItem(chaveRecomendacoesSeguranca(),segBackup);
       }catch(e){}
+    }
+    if(typeof dados.assistenteSugestoesAtivo==='boolean'&&(modo==='substituir'||localStorage.getItem(chaveAssistenteSugestoes())===null)){
+      try{
+        if(dados.assistenteSugestoesAtivo)localStorage.removeItem(chaveAssistenteSugestoes());
+        else localStorage.setItem(chaveAssistenteSugestoes(),'0');
+      }catch(e){}
+      aplicarAssistenteSugestoesUI();
     }
     // Histórico da Programação do Dia: backup novo traz os dias salvos;
     // backup antigo (só o rascunho) entra no histórico na data dele.

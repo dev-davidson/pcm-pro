@@ -2597,3 +2597,19 @@ html,body{overflow-x:clip}
 /* Listas longas: o navegador pula layout/pintura do que está fora da tela */
 .eq-arvore-no,.painel-prio-linha{content-visibility:auto;contain-intrinsic-size:auto 52px}
 .painel-prio-mais{display:block;margin:14px auto 4px}
+
+
+ /* Assistente local de sugestões do FMEA (teste reversível) */
+body.assistente-sugestoes-desligado .assistente-sugestoes-ui{display:none!important}
+.fmea-assistente{margin-top:14px;padding:12px 14px;border:1px dashed rgba(96,165,250,.55);border-radius:12px;background:rgba(37,99,235,.08)}
+.fmea-assistente>small{display:block;color:#9db4d4;margin-top:7px}
+.fmea-assistente-aviso{margin-top:10px;color:#fde68a}
+.fmea-assistente-painel{margin-top:12px;color:#e5e7eb}
+.fmea-assistente-painel>p{color:#cbd5e1;margin-bottom:10px}
+.fmea-assistente-secao{margin-top:12px}
+.fmea-assistente-secao h5{color:#93c5fd;font-size:.95rem;margin-bottom:7px}
+.fmea-assistente-item{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 10px;border:1px solid #2b3648;border-radius:10px;background:#111827;margin-bottom:7px}
+.fmea-assistente-item span{min-width:0;overflow-wrap:anywhere}
+.fmea-assistente-item strong{display:block;color:#93c5fd;font-size:.72rem;letter-spacing:.04em;text-transform:uppercase}
+.fmea-assistente-item .btn{flex:0 0 auto}
+@media (max-width:640px){.fmea-assistente-item{align-items:stretch;flex-direction:column}.fmea-assistente-item .btn{align-self:flex-end}}
