@@ -1,11 +1,11 @@
 /* PCM Pro — service worker (app instalável / offline) */
-const CACHE = 'pcm-pro-v163-20261227menus-fechados';
+const CACHE = 'pcm-pro-v164-20261227chips-fecham';
 const APP_SHELL = [
   './',
   './index.html',
-  './style.css?v=20261227causa-raiz2',
-  './script.js?v=20261227causa-raiz2',
-  './pwa.js?v=20261226fmea-inline',
+  './style.css?v=20261227chips-fecham',
+  './script.js?v=20261227chips-fecham',
+  './pwa.js?v=20261227carga',
   './manifest.webmanifest',
   './icon-192.png',
   './icon-512.png',

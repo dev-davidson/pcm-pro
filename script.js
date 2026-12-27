@@ -4400,17 +4400,44 @@ function sugerirPontuacaoFMEA(entrada){
     base:`Base: texto digitado + criticidade ${criticidade} + ${daTag.length} corretiva(s) da TAG no app (${n} semelhante(s) em 12 meses${retrabalhos?`, ${retrabalhos} retrabalho(s)`:''}). Sugestão para conferir — a nota final é sua.`
   };
 }
+let assistenteAplicandoSugestao=false;
+let assistenteInlineTimer=null;
+let anSugestaoTimer=null;
+const assistenteSugestoesFechadas=new WeakSet();
+function fecharSugestoesInlineAssistente(campo){
+  if(campo&&typeof campo==='object')assistenteSugestoesFechadas.add(campo);
+  clearTimeout(assistenteInlineTimer);
+  clearTimeout(anSugestaoTimer);
+  if(typeof document!=='undefined'){
+    document.querySelectorAll('.fmea-sugestoes-inline,.an-sugestoes-inline')
+      .forEach(el=>{el.hidden=true;});
+  }
+}
+function assistenteSugestoesDevemFicarFechadas(campo){
+  return assistenteAplicandoSugestao||
+    !!(campo&&typeof campo==='object'&&assistenteSugestoesFechadas.has(campo));
+}
 function aplicarPontuacaoFMEA(){
   if(!assistenteSugestoesAtivo()||!assistenteSugestoesAtual?.pontuacao)return false;
   const form=document.getElementById('form-fmea');
   if(!form)return false;
   const p=assistenteSugestoesAtual.pontuacao;
-  [['gravidade',p.gravidade.nota],['ocorrencia',p.ocorrencia.nota],['deteccao',p.deteccao.nota]]
-    .forEach(([nome,nota])=>{
-      const campo=form.querySelector(`[name="${nome}"]`);
-      if(campo){campo.value=String(nota);campo.dispatchEvent(new Event('change',{bubbles:true}));}
-    });
-  if(typeof atualizarRPNFormFMEA==='function')atualizarRPNFormFMEA();
+  assistenteAplicandoSugestao=true;
+  try{
+    [['gravidade',p.gravidade.nota],['ocorrencia',p.ocorrencia.nota],['deteccao',p.deteccao.nota]]
+      .forEach(([nome,nota])=>{
+        const campo=form.querySelector(`[name="${nome}"]`);
+        if(campo){
+          fecharSugestoesInlineAssistente(campo);
+          campo.value=String(nota);
+          campo.dispatchEvent(new Event('change',{bubbles:true}));
+        }
+      });
+    if(typeof atualizarRPNFormFMEA==='function')atualizarRPNFormFMEA();
+  }finally{
+    assistenteAplicandoSugestao=false;
+    fecharSugestoesInlineAssistente();
+  }
   const btn=document.getElementById('fmea-aplicar-pontuacao');
   if(btn)btn.innerHTML='<i class="fas fa-check"></i> Pontuação aplicada — edite se precisar';
   return true;
@@ -4488,15 +4515,25 @@ function inserirSugestaoFMEA(tipo,indice){
   if(!item||!form)return false;
   const campoNome=tipo==='causas'?'causa':'acao';
   const texto=item.texto; // sem prefixo: a verificação já começa com o verbo (evita 'VERIFICAR: VERIFICAR')
-  const ok=assistenteInserirTextoCampo(form.querySelector(`[name="${campoNome}"]`),texto);
-  if(ok&&typeof atualizarRPNFormFMEA==='function')atualizarRPNFormFMEA();
+  const campo=form.querySelector(`[name="${campoNome}"]`);
+  assistenteAplicandoSugestao=true;
+  fecharSugestoesInlineAssistente(campo);
+  let ok=false;
+  try{
+    ok=assistenteInserirTextoCampo(campo,texto);
+    if(ok&&typeof atualizarRPNFormFMEA==='function')atualizarRPNFormFMEA();
+  }finally{
+    assistenteAplicandoSugestao=false;
+    fecharSugestoesInlineAssistente(campo);
+  }
   return ok;
 }
 
 // ---- Sugestões inline no próprio campo do FMEA ----
 // Pedido de Davidson (26/12/2026): clicar/focar no campo faz a sugestão
-// aparecer logo abaixo dele; um toque no chip preenche automaticamente,
-// sem depender do painel de baixo. Atualiza ao digitar, usa o contexto
+// aparecer logo abaixo dele; um toque no chip preenche automaticamente
+// e fecha a lista (só reabre ao tocar/focar no campo de novo), sem
+// depender do painel de baixo. Atualiza ao digitar, usa o contexto
 // já digitado + equipamento/TAG/histórico, continua editável e some
 // tudo com o interruptor do teste desligado.
 const FMEA_SUGESTOES_POR_CATEGORIA={
@@ -4530,7 +4567,6 @@ const FMEA_SUGESTOES_POR_CATEGORIA={
     efeitos:['EQUIPAMENTO PARA','PRODUÇÃO REDUZIDA OU PARADA','DANO MAIOR SE CONTINUAR OPERANDO','RISCO DE ACIDENTE']}
 };
 let assistenteInlineAtual={};
-let assistenteInlineTimer=null;
 function fmeaSugestoesInlineHTML(campo){
   if(!assistenteSugestoesAtivo())return '';
   return `<div class="assistente-sugestoes-ui fmea-sugestoes-inline" data-campo="${campo}" hidden></div>`;
@@ -4579,9 +4615,11 @@ function itensSugestaoInlineFMEA(campo,ctx){
   return [];
 }
 function mostrarSugestoesInlineFMEA(campo){
-  if(!assistenteSugestoesAtivo())return null;
+  if(!assistenteSugestoesAtivo()||assistenteAplicandoSugestao)return null;
   const ctx=contextoFMEAAtual();
   if(!ctx)return null;
+  const alvo=ctx.form.querySelector(`[name="${campo}"]`);
+  if(assistenteSugestoesDevemFicarFechadas(alvo))return null;
   const caixa=ctx.form.querySelector(`.fmea-sugestoes-inline[data-campo="${campo}"]`);
   if(!caixa)return null;
   ctx.form.querySelectorAll('.fmea-sugestoes-inline').forEach(el=>{if(el!==caixa)el.hidden=true;});
@@ -4603,8 +4641,16 @@ function mostrarSugestoesInlineFMEA(campo){
   caixa.hidden=false;
   return itens;
 }
+function abrirSugestoesInlineFMEA(campo){
+  if(assistenteAplicandoSugestao)return null;
+  const alvo=document.getElementById('form-fmea')?.querySelector(`[name="${campo}"]`);
+  if(alvo)assistenteSugestoesFechadas.delete(alvo);
+  return mostrarSugestoesInlineFMEA(campo);
+}
 function agendarSugestoesInlineFMEA(campo){
-  if(!assistenteSugestoesAtivo())return;
+  if(!assistenteSugestoesAtivo()||assistenteAplicandoSugestao)return;
+  const alvo=document.getElementById('form-fmea')?.querySelector(`[name="${campo}"]`);
+  if(assistenteSugestoesDevemFicarFechadas(alvo))return;
   clearTimeout(assistenteInlineTimer);
   assistenteInlineTimer=setTimeout(()=>mostrarSugestoesInlineFMEA(campo),220);
 }
@@ -4614,18 +4660,24 @@ function aplicarSugestaoInlineFMEA(campo,indice){
   const form=document.getElementById('form-fmea');
   const alvo=form?.querySelector(`[name="${campo}"]`);
   if(!item||!alvo)return false;
-  if(item.nota){
-    alvo.value=String(item.nota);
-    alvo.dispatchEvent(new Event('change',{bubbles:true}));
-    if(typeof atualizarRPNFormFMEA==='function')atualizarRPNFormFMEA();
-  }else if(campo==='modo'||campo==='efeito'){
-    alvo.value=maiusculasTexto(item.texto);
-    alvo.dispatchEvent(new Event('input',{bubbles:true}));
-    alvo.focus({preventScroll:true});
-  }else{
-    assistenteInserirTextoCampo(alvo,item.texto);
+  assistenteAplicandoSugestao=true;
+  fecharSugestoesInlineAssistente(alvo);
+  try{
+    if(item.nota){
+      alvo.value=String(item.nota);
+      alvo.dispatchEvent(new Event('change',{bubbles:true}));
+      if(typeof atualizarRPNFormFMEA==='function')atualizarRPNFormFMEA();
+    }else if(campo==='modo'||campo==='efeito'){
+      alvo.value=maiusculasTexto(item.texto);
+      alvo.dispatchEvent(new Event('input',{bubbles:true}));
+      alvo.focus({preventScroll:true});
+    }else{
+      assistenteInserirTextoCampo(alvo,item.texto);
+    }
+  }finally{
+    assistenteAplicandoSugestao=false;
+    fecharSugestoesInlineAssistente(alvo);
   }
-  mostrarSugestoesInlineFMEA(campo);
   return true;
 }
 
@@ -4900,9 +4952,10 @@ function contextoAnaliseAtual(){
     historico,hoje:dataLocalISO()};
 }
 let anSugestaoAtual=null;
-let anSugestaoTimer=null;
-function mostrarSugestoesInlineAnalise(el){
-  if(!assistenteSugestoesAtivo())return null;
+function mostrarSugestoesInlineAnalise(el,reabrir){
+  if(!assistenteSugestoesAtivo()||assistenteAplicandoSugestao)return null;
+  if(reabrir)assistenteSugestoesFechadas.delete(el);
+  else if(assistenteSugestoesDevemFicarFechadas(el))return null;
   const desc=anCampoSugestao(el);
   const ctx=contextoAnaliseAtual();
   if(!desc||!ctx)return null;
@@ -4933,23 +4986,29 @@ function aplicarSugestaoInlineAnalise(indice){
   const {el,desc,itens}=anSugestaoAtual;
   const item=itens[indice];
   if(!item||!el||!el.isConnected)return false;
-  if(desc.modo==='valor'||item.valor){
-    el.value=item.valor??item.texto;
-    el.dispatchEvent(new Event('change',{bubbles:true}));
-    el.dispatchEvent(new Event('input',{bubbles:true}));
-  }else if(desc.modo==='acrescentar'){
-    assistenteInserirTextoCampo(el,item.texto);
-  }else{
-    el.value=maiusculasTexto(item.texto);
-    el.dispatchEvent(new Event('input',{bubbles:true}));
-    el.focus({preventScroll:true});
+  assistenteAplicandoSugestao=true;
+  fecharSugestoesInlineAssistente(el);
+  try{
+    if(desc.modo==='valor'||item.valor){
+      el.value=item.valor??item.texto;
+      el.dispatchEvent(new Event('change',{bubbles:true}));
+      el.dispatchEvent(new Event('input',{bubbles:true}));
+    }else if(desc.modo==='acrescentar'){
+      assistenteInserirTextoCampo(el,item.texto);
+    }else{
+      el.value=maiusculasTexto(item.texto);
+      el.dispatchEvent(new Event('input',{bubbles:true}));
+      el.focus({preventScroll:true});
+    }
+    if(el.classList?.contains('an-porque')&&typeof anSugerirCausaRaiz==='function')anSugerirCausaRaiz();
+    if(el.id==='an-problema'){
+      const area=document.getElementById('an-espinha-area');
+      if(area&&typeof anEspinhaSVG==='function')area.innerHTML=anEspinhaSVG({problema:el.value});
+    }
+  }finally{
+    assistenteAplicandoSugestao=false;
+    fecharSugestoesInlineAssistente(el);
   }
-  if(el.classList?.contains('an-porque')&&typeof anSugerirCausaRaiz==='function')anSugerirCausaRaiz();
-  if(el.id==='an-problema'){
-    const area=document.getElementById('an-espinha-area');
-    if(area&&typeof anEspinhaSVG==='function')area.innerHTML=anEspinhaSVG({problema:el.value});
-  }
-  mostrarSugestoesInlineAnalise(el);
   return true;
 }
 let anSugestoesLigadas=false;
@@ -4957,13 +5016,14 @@ function ligarSugestoesAnalises(){
   if(anSugestoesLigadas||typeof document==='undefined')return;
   anSugestoesLigadas=true;
   document.addEventListener('focusin',evento=>{
-    if(anCampoSugestao(evento.target))mostrarSugestoesInlineAnalise(evento.target);
+    if(anCampoSugestao(evento.target))mostrarSugestoesInlineAnalise(evento.target,true);
   });
   document.addEventListener('click',evento=>{
-    if(anCampoSugestao(evento.target))mostrarSugestoesInlineAnalise(evento.target);
+    if(anCampoSugestao(evento.target))mostrarSugestoesInlineAnalise(evento.target,true);
   });
   document.addEventListener('input',evento=>{
     const el=evento.target;
+    if(assistenteSugestoesDevemFicarFechadas(el))return;
     if(!anSugestaoAtual||anSugestaoAtual.el!==el)return;
     if(!el._anSugestoesCaixa||el._anSugestoesCaixa.hidden)return;
     clearTimeout(anSugestaoTimer);
@@ -5115,11 +5175,11 @@ function abrirFMEA(eqId,editarId){
     <h4 class="ficha-secao-titulo">${editando?'Editar modo de falha':'Novo modo de falha'}${infoIconeHTML('FMEA: liste como o equipamento pode falhar e pontue Gravidade, Ocorrência e Detecção. RPN = G × O × D: 150+ vermelho (atacar primeiro), 80–149 amarelo, abaixo de 80 verde.','FMEA')}</h4>
     <form id="form-fmea" onsubmit="salvarFMEAForm(event,'${eq.id}',${editando?`'${editando.id}'`:'null'})">
       <div class="om-form-grid">
-        <div class="om-span-2"><label>Modo de falha *${infoIconeHTML('Como ele pode falhar? Ex.: rolamento trava','Modo de falha')}</label><input class="form-control" name="modo" value="${v('modo')}" required maxlength="200" placeholder="Ex.: ROLAMENTO TRAVA" onfocus="mostrarSugestoesInlineFMEA('modo')" onclick="mostrarSugestoesInlineFMEA('modo')" oninput="agendarSugestoesInlineFMEA('modo')">${fmeaSugestoesInlineHTML('modo')}</div>
-        <div class="om-span-2"><label>Efeito da falha${infoIconeHTML('O que acontece se falhar? Ex.: compressor para, produção sem ar','Efeito da falha')}</label><input class="form-control" name="efeito" value="${v('efeito')}" maxlength="300" placeholder="Ex.: COMPRESSOR PARA, PRODUÇÃO SEM AR" onfocus="mostrarSugestoesInlineFMEA('efeito')" onclick="mostrarSugestoesInlineFMEA('efeito')" oninput="agendarSugestoesInlineFMEA('efeito')">${fmeaSugestoesInlineHTML('efeito')}</div>
-        <div class="om-span-2"><label>Causa provável${infoIconeHTML('Por que isso acontece? Ex.: falta de lubrificação','Causa provável')}</label><input class="form-control" name="causa" value="${v('causa')}" maxlength="300" placeholder="Ex.: FALTA DE LUBRIFICAÇÃO" onfocus="mostrarSugestoesInlineFMEA('causa')" onclick="mostrarSugestoesInlineFMEA('causa')" oninput="agendarSugestoesInlineFMEA('causa')">${fmeaSugestoesInlineHTML('causa')}</div>
-        <div class="om-span-2"><label>Ação recomendada${infoIconeHTML('O que fazer para evitar ou perceber antes? Pode virar plano ou ordem depois, pelo botão.','Ação recomendada')}</label><input class="form-control" name="acao" value="${v('acao')}" maxlength="300" placeholder="Ex.: INSPECIONAR E LUBRIFICAR TODO MÊS" onfocus="mostrarSugestoesInlineFMEA('acao')" onclick="mostrarSugestoesInlineFMEA('acao')" oninput="agendarSugestoesInlineFMEA('acao')">${fmeaSugestoesInlineHTML('acao')}</div>
-        ${FMEA_AJUDAS.map(([k,titulo,ajuda])=>`<div><label>${titulo} (1 a 10) *${infoIconeHTML(ajuda,titulo)}</label><select class="form-control" name="${k}" required onfocus="mostrarSugestoesInlineFMEA('${k}')" onclick="mostrarSugestoesInlineFMEA('${k}')" onchange="atualizarRPNFormFMEA();mostrarSugestoesInlineFMEA('${k}')">${fmeaOpcoesNota(editando?.[k])}</select>${fmeaSugestoesInlineHTML(k)}</div>`).join('')}
+        <div class="om-span-2"><label>Modo de falha *${infoIconeHTML('Como ele pode falhar? Ex.: rolamento trava','Modo de falha')}</label><input class="form-control" name="modo" value="${v('modo')}" required maxlength="200" placeholder="Ex.: ROLAMENTO TRAVA" onfocus="abrirSugestoesInlineFMEA('modo')" onclick="abrirSugestoesInlineFMEA('modo')" oninput="agendarSugestoesInlineFMEA('modo')">${fmeaSugestoesInlineHTML('modo')}</div>
+        <div class="om-span-2"><label>Efeito da falha${infoIconeHTML('O que acontece se falhar? Ex.: compressor para, produção sem ar','Efeito da falha')}</label><input class="form-control" name="efeito" value="${v('efeito')}" maxlength="300" placeholder="Ex.: COMPRESSOR PARA, PRODUÇÃO SEM AR" onfocus="abrirSugestoesInlineFMEA('efeito')" onclick="abrirSugestoesInlineFMEA('efeito')" oninput="agendarSugestoesInlineFMEA('efeito')">${fmeaSugestoesInlineHTML('efeito')}</div>
+        <div class="om-span-2"><label>Causa provável${infoIconeHTML('Por que isso acontece? Ex.: falta de lubrificação','Causa provável')}</label><input class="form-control" name="causa" value="${v('causa')}" maxlength="300" placeholder="Ex.: FALTA DE LUBRIFICAÇÃO" onfocus="abrirSugestoesInlineFMEA('causa')" onclick="abrirSugestoesInlineFMEA('causa')" oninput="agendarSugestoesInlineFMEA('causa')">${fmeaSugestoesInlineHTML('causa')}</div>
+        <div class="om-span-2"><label>Ação recomendada${infoIconeHTML('O que fazer para evitar ou perceber antes? Pode virar plano ou ordem depois, pelo botão.','Ação recomendada')}</label><input class="form-control" name="acao" value="${v('acao')}" maxlength="300" placeholder="Ex.: INSPECIONAR E LUBRIFICAR TODO MÊS" onfocus="abrirSugestoesInlineFMEA('acao')" onclick="abrirSugestoesInlineFMEA('acao')" oninput="agendarSugestoesInlineFMEA('acao')">${fmeaSugestoesInlineHTML('acao')}</div>
+        ${FMEA_AJUDAS.map(([k,titulo,ajuda])=>`<div><label>${titulo} (1 a 10) *${infoIconeHTML(ajuda,titulo)}</label><select class="form-control" name="${k}" required onfocus="abrirSugestoesInlineFMEA('${k}')" onclick="abrirSugestoesInlineFMEA('${k}')" onchange="atualizarRPNFormFMEA();mostrarSugestoesInlineFMEA('${k}')">${fmeaOpcoesNota(editando?.[k])}</select>${fmeaSugestoesInlineHTML(k)}</div>`).join('')}
       </div>
       ${assistenteSugestoesFMEAHTML(eq)}
       <div id="fmea-rpn-resultado" class="fmea-rpn-resultado"></div>
