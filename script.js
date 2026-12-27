@@ -10739,9 +10739,8 @@ async function salvarPlanilhaApp(wb,nomeBase){
 async function salvarPdfApp(doc,nomeBase){
   return salvarArquivoApp(doc.output('blob'),nomeBase);
 }
-async function fazerBackupCompleto(opcoes){
-  if(!usuarioAtual){alert('Entre no sistema para fazer backup.');return false;}
-  const dados={app:'pcm-4.0-dashboard',versao:1,usuario:usuarioAtual,geradoEm:new Date().toISOString(),
+function coletarDadosBackupAtual(){
+  return {app:'pcm-4.0-dashboard',versao:1,usuario:usuarioAtual,geradoEm:new Date().toISOString(),
     equipamentos:lerEquipamentos(),
     planos:lerPlanos(),
     ordens:lerOrdens(),
@@ -10759,6 +10758,10 @@ async function fazerBackupCompleto(opcoes){
     recomendacoesSegurancaPadrao:recomendacoesSegurancaPadrao(),
     assistenteSugestoesAtivo:assistenteSugestoesAtivo(),
     mapa52:(()=>{try{const m=JSON.parse(localStorage.getItem('pcmProMapa52')||'null');return m?dadosEmMaiusculas(m):null;}catch(e){return null;}})()};
+}
+async function fazerBackupCompleto(opcoes){
+  if(!usuarioAtual){alert('Entre no sistema para fazer backup.');return false;}
+  const dados=coletarDadosBackupAtual();
   const blob=new Blob([JSON.stringify(dados,null,2)],{type:'application/json;charset=utf-8;'});
   const salvo=await salvarArquivoBackup(blob,nomeArquivoBackup());
   dados.arquivoBackup=salvo;
@@ -10835,6 +10838,283 @@ function confirmarZerarApp(){
     if(typeof window[fn]==='function')window[fn]();
   });
   alert('App zerado. Pronto para importar os dados atualizados pelo Excel em Configurações e Importação → Subir planilha preenchida.');
+  return true;
+}
+// ==================== MESCLAR BACKUPS ====================
+// Pedido de Davidson (27/12/2026): subir 2, 3 ou mais backups JSON de
+// períodos diferentes e analisar o período grande junto, sem duplicar.
+// A mescla NUNCA apaga o que já está no aparelho: registro que só existe
+// aqui fica; registro repetido (mesmo id/número/TAG/código) fica com a
+// versão mais recente — pela data de atualização do registro e, sem ela,
+// pela data em que o backup foi gerado. Antes de gravar, o app baixa o
+// backup automático dos dados atuais, igual à importação de planilha.
+const MESCLA_COLECOES=[
+  ['equipamentos','Equipamentos',r=>normalizarTextoEq(r.tag)||String(r.id||'')],
+  ['planos','Planos',r=>chavePlanoEquip(r)||String(r.id||'')],
+  ['ordens','Ordens',r=>normalizarTextoEq(r.numeroExterno)||normalizarTextoEq(r.numero)||String(r.id||'')],
+  ['tecnicos','Técnicos',r=>normalizarTextoEq(r.chapa)||String(r.id||'')||normalizarTextoEq(r.nome)],
+  ['sobressalentes','Itens/Sobressalentes',r=>normalizarTextoEq(r.codigo)||String(r.id||'')],
+  ['movimentacoesEstoque','Movimentações de estoque',r=>String(r.id||'')],
+  ['anotacoes','Anotações',r=>String(r.id||'')],
+  ['historico','Indicadores salvos',r=>String(r.id||'')],
+  ['analises','Análises PCM',r=>String(r.id||'')],
+  ['fmea','FMEA',r=>String(r.id||'')||(normalizarTextoEq(r.tag)+'|'+normalizarTextoEq(r.modoFalha||r.modo||''))]
+];
+function mesclaTempoRegistro(r){
+  if(!r||typeof r!=='object')return 0;
+  let maior=0;
+  ['atualizadaEm','atualizadoEm','modificadaEm','modificadoEm','updatedAt','criadaEm','criadoEm','createdAt','salvaEm','timestamp'].forEach(k=>{
+    const t=r[k]?new Date(r[k]).getTime():0;
+    if(Number.isFinite(t)&&t>maior)maior=t;
+  });
+  return maior;
+}
+function mesclaClonar(v){return v===undefined?undefined:JSON.parse(JSON.stringify(v));}
+function mesclarBackupsDados(atual,backups){
+  const fontes=(backups||[])
+    .filter(b=>b&&b.dados&&b.dados.app==='pcm-4.0-dashboard')
+    .slice()
+    .sort((a,b)=>(new Date(a.dados.geradoEm||0).getTime()||0)-(new Date(b.dados.geradoEm||0).getTime()||0));
+  const dados=mesclaClonar(atual)||{};
+  const relatorio={arquivos:fontes.map(f=>({nome:f.nome||'backup.json',geradoEm:f.dados.geradoEm||'',ordens:Array.isArray(f.dados.ordens)?f.dados.ordens.length:0})),
+    colecoes:{},novos:0,atualizados:0,duplicados:0,conflitosMantidos:0,outrosNovos:0,outrosConflitos:0};
+  MESCLA_COLECOES.forEach(([chave,rotulo,identidade])=>{
+    const rel={rotulo,antes:Array.isArray(dados[chave])?dados[chave].length:0,novos:0,atualizados:0,duplicados:0,conflitosMantidos:0,depois:0};
+    const lista=[];
+    const porChave=new Map();
+    const extras=[];
+    (Array.isArray(dados[chave])?dados[chave]:[]).forEach(r=>{
+      const id=r&&typeof r==='object'?identidade(r):'';
+      if(id&&!porChave.has(id)){
+        const item={registro:r,tempo:mesclaTempoRegistro(r),fonteTempo:0,origem:'atual'};
+        porChave.set(id,item);lista.push(item);
+      }else extras.push(r); // duplicado que já existia aqui: não apaga
+    });
+    fontes.forEach(fonte=>{
+      const fonteTempo=new Date(fonte.dados.geradoEm||0).getTime()||0;
+      (Array.isArray(fonte.dados[chave])?fonte.dados[chave]:[]).forEach(bruto=>{
+        if(!bruto||typeof bruto!=='object')return;
+        const r=dadosEmMaiusculas(mesclaClonar(bruto));
+        const id=identidade(r);
+        if(!id){extras.push(r);rel.novos++;return;}
+        const existente=porChave.get(id);
+        if(!existente){
+          const item={registro:r,tempo:mesclaTempoRegistro(r),fonteTempo,origem:'backup'};
+          porChave.set(id,item);lista.push(item);rel.novos++;return;
+        }
+        if(JSON.stringify(existente.registro)===JSON.stringify(r)){rel.duplicados++;return;}
+        const tempoNovo=mesclaTempoRegistro(r);
+        const maisRecente=(tempoNovo&&existente.tempo&&tempoNovo>existente.tempo)
+          ||(existente.origem==='backup'&&fonteTempo>=existente.fonteTempo&&(!tempoNovo||!existente.tempo||tempoNovo>=existente.tempo))
+          ||(existente.origem==='atual'&&!existente.tempo&&false);
+        if(maisRecente){
+          existente.registro=r;existente.tempo=tempoNovo;existente.fonteTempo=fonteTempo;existente.origem='backup';
+          rel.atualizados++;
+        }else rel.conflitosMantidos++;
+      });
+    });
+    dados[chave]=[...lista.map(x=>x.registro),...extras];
+    rel.depois=dados[chave].length;
+    relatorio.colecoes[chave]=rel;
+    relatorio.novos+=rel.novos;relatorio.atualizados+=rel.atualizados;
+    relatorio.duplicados+=rel.duplicados;relatorio.conflitosMantidos+=rel.conflitosMantidos;
+  });
+  // Programação semanal: junta os dias; dia repetido fica com o backup
+  // mais recente, sem apagar dia que só existe aqui.
+  {
+    const cfg=dados.programacao&&typeof dados.programacao==='object'?progNormalizarConfig(mesclaClonar(dados.programacao)):progNormalizarConfig(null);
+    fontes.forEach(fonte=>{
+      if(!fonte.dados.programacao||typeof fonte.dados.programacao!=='object')return;
+      const outra=progNormalizarConfig(dadosEmMaiusculas(mesclaClonar(fonte.dados.programacao)));
+      ['Mecânica','Elétrica'].forEach(eq=>{
+        const atualEq=cfg.padrao[eq]||{tecnicos:'',horas:''};
+        const outraEq=outra.padrao[eq]||{tecnicos:'',horas:''};
+        if((!atualEq.tecnicos&&!atualEq.horas)&&(outraEq.tecnicos||outraEq.horas)){cfg.padrao[eq]=outraEq;relatorio.outrosNovos++;}
+      });
+      Object.entries(outra.porData||{}).forEach(([data,equipes])=>{
+        if(!cfg.porData[data]){cfg.porData[data]=equipes;relatorio.outrosNovos++;}
+        else if(JSON.stringify(cfg.porData[data])!==JSON.stringify(equipes)){cfg.porData[data]=equipes;relatorio.outrosConflitos++;}
+      });
+    });
+    dados.programacao=cfg;
+  }
+  // Programação do Dia: histórico junta por data (mais recente vence);
+  // o dia aberto atual não é trocado se já tiver linhas preenchidas.
+  {
+    const hist=pdNormalizarHistorico(dados.programacaoDiaHistorico?dadosEmMaiusculas(mesclaClonar(dados.programacaoDiaHistorico)):null);
+    const tempos={};
+    Object.entries(hist.dias).forEach(([data,dia])=>{tempos[data]=mesclaTempoRegistro(dia);});
+    fontes.forEach(fonte=>{
+      const fonteTempo=new Date(fonte.dados.geradoEm||0).getTime()||0;
+      const outro=pdNormalizarHistorico(fonte.dados.programacaoDiaHistorico?dadosEmMaiusculas(mesclaClonar(fonte.dados.programacaoDiaHistorico)):null);
+      if(fonte.dados.programacaoDia&&typeof fonte.dados.programacaoDia==='object'){
+        const rascunho=pdNormalizarDiaHistorico(dadosEmMaiusculas(mesclaClonar(fonte.dados.programacaoDia)),fonte.dados.programacaoDia.data);
+        if(rascunho.linhas.some(pdLinhaPreenchida)&&!outro.dias[rascunho.data]){
+          rascunho.linhas=rascunho.linhas.filter(pdLinhaPreenchida);
+          outro.dias[rascunho.data]=rascunho;
+        }
+      }
+      Object.entries(outro.dias).forEach(([data,dia])=>{
+        const tempo=mesclaTempoRegistro(dia)||fonteTempo;
+        if(!hist.dias[data]){hist.dias[data]=dia;tempos[data]=tempo;relatorio.outrosNovos++;}
+        else if(JSON.stringify(hist.dias[data])!==JSON.stringify(dia)){
+          if(tempo>(tempos[data]||0)){hist.dias[data]=dia;tempos[data]=tempo;relatorio.outrosConflitos++;}
+          else relatorio.outrosConflitos++;
+        }
+      });
+    });
+    dados.programacaoDiaHistorico=hist;
+    const diaAtual=dados.programacaoDia?pdNormalizarEstado(dadosEmMaiusculas(mesclaClonar(dados.programacaoDia))):pdNormalizarEstado(null);
+    if(!diaAtual.linhas.some(pdLinhaPreenchida)){
+      for(let i=fontes.length-1;i>=0;i--){
+        const d=fontes[i].dados.programacaoDia;
+        if(d&&typeof d==='object'){
+          const candidato=pdNormalizarEstado(dadosEmMaiusculas(mesclaClonar(d)));
+          if(candidato.linhas.some(pdLinhaPreenchida)){dados.programacaoDia=candidato;relatorio.outrosNovos++;break;}
+        }
+      }
+    }
+  }
+  // Configurações e Mapa 52: o que já está definido aqui fica; só
+  // completa o que falta, do backup mais recente que tiver.
+  ['codigoCorretiva','recomendacoesSegurancaPadrao','mapa52'].forEach(chave=>{
+    if(dados[chave])return;
+    for(let i=fontes.length-1;i>=0;i--){
+      if(fontes[i].dados[chave]){dados[chave]=dadosEmMaiusculas(mesclaClonar(fontes[i].dados[chave]));relatorio.outrosNovos++;break;}
+    }
+  });
+  return {dados,relatorio};
+}
+function mesclaEstimativaArmazenamento(dados){
+  // O navegador guarda ~4–5 milhões de caracteres por site. Estima o
+  // total depois da mescla trocando as chaves do usuário atual.
+  const substituidas=new Set([
+    chaveEquipamentos(),chavePlanos(),chaveOrdens(),chaveTecnicos(),chaveSobressalentes(),
+    chaveMovEstoque(),chaveAnalises(),chaveFMEA(),chaveProgramacao(),chaveProgramacaoDia(),
+    chaveProgramacaoDiaHistorico(),`pcm_anotacoes_${usuarioAtual}`,`historicoMetricas_${usuarioAtual}`,'pcmProMapa52']);
+  let total=0;
+  for(let i=0;i<localStorage.length;i++){
+    const chave=localStorage.key(i);
+    if(!chave||substituidas.has(chave))continue;
+    total+=chave.length+String(localStorage.getItem(chave)||'').length;
+  }
+  const valores={
+    [chaveEquipamentos()]:dados.equipamentos,[chavePlanos()]:dados.planos,[chaveOrdens()]:dados.ordens,
+    [chaveTecnicos()]:dados.tecnicos,[chaveSobressalentes()]:dados.sobressalentes,
+    [chaveMovEstoque()]:dados.movimentacoesEstoque,[chaveAnalises()]:dados.analises,[chaveFMEA()]:dados.fmea,
+    [chaveProgramacao()]:dados.programacao,[chaveProgramacaoDia()]:dados.programacaoDia,
+    [chaveProgramacaoDiaHistorico()]:dados.programacaoDiaHistorico,
+    [`pcm_anotacoes_${usuarioAtual}`]:dados.anotacoes,[`historicoMetricas_${usuarioAtual}`]:dados.historico,
+    pcmProMapa52:dados.mapa52};
+  Object.entries(valores).forEach(([chave,valor])=>{
+    if(valor!==undefined&&valor!==null)total+=chave.length+JSON.stringify(dadosEmMaiusculas(valor)).length;
+  });
+  return total;
+}
+let mesclaBackupPendente=null;
+async function mesclarBackupsSelecionados(event){
+  const arquivos=[...(event.target.files||[])];event.target.value='';
+  if(!arquivos.length)return;
+  if(!usuarioAtual){alert('Entre no sistema para mesclar backups.');return;}
+  const backups=[];const invalidos=[];
+  for(const arquivo of arquivos){
+    try{
+      const dados=JSON.parse(await arquivo.text());
+      if(!dados||dados.app!=='pcm-4.0-dashboard'||!Array.isArray(dados.ordens))invalidos.push(arquivo.name);
+      else backups.push({nome:arquivo.name,dados});
+    }catch(e){invalidos.push(arquivo.name);}
+  }
+  if(!backups.length){alert('Nenhum arquivo válido: escolha backups JSON gerados pelo PCM Pro.');return;}
+  const {dados,relatorio}=mesclarBackupsDados(coletarDadosBackupAtual(),backups);
+  const caracteres=mesclaEstimativaArmazenamento(dados);
+  mesclaBackupPendente={dados,relatorio,caracteres};
+  const mb=(caracteres/1000000).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1});
+  const avisoEspaco=caracteres>4500000
+    ?`<p class="imp-erro"><strong>Atenção ao espaço:</strong> depois da mescla o app ficaria com cerca de ${mb} milhões de caracteres guardados, acima do limite que o navegador costuma aceitar (4 a 5 milhões). A gravação pode falhar — nesse caso nada é alterado. Para períodos muito grandes, mescle menos arquivos por vez ou analise um período de cada vez.</p>`
+    :caracteres>3500000
+      ?`<p class="imp-aviso"><strong>Perto do limite de espaço:</strong> depois da mescla o app ficaria com cerca de ${mb} milhões de caracteres guardados; o navegador costuma aceitar de 4 a 5 milhões. Fotos anexadas ocupam muito espaço.</p>`
+      :`<p>Espaço estimado depois da mescla: cerca de ${mb} milhões de caracteres (o navegador costuma aceitar de 4 a 5 milhões).</p>`;
+  const linhas=Object.values(relatorio.colecoes).map(r=>`<tr><td>${escapeHtml(r.rotulo)}</td><td>${r.antes}</td><td>+${r.novos}</td><td>${r.atualizados}</td><td>${r.duplicados}</td><td>${r.conflitosMantidos}</td><td><strong>${r.depois}</strong></td></tr>`).join('');
+  const corpo=`
+    <div class="imp-previa-box">
+      <p><strong>${backups.length} backup(s) lido(s)</strong>${invalidos.length?` — ignorado(s) por não ser backup do PCM Pro: ${invalidos.map(escapeHtml).join(', ')}`:''}:</p>
+      <ul>${relatorio.arquivos.map(a=>`<li>${escapeHtml(a.nome)}${a.geradoEm?` — gerado em ${escapeHtml(new Date(a.geradoEm).toLocaleString('pt-BR'))}`:''} (${a.ordens} ordens)</li>`).join('')}</ul>
+      <p>Mesclar <strong>nunca apaga</strong> o que já está neste aparelho. Registro repetido (mesmo número/TAG/código) fica com a <strong>versão mais recente</strong>. Confira a prévia — nada foi gravado ainda:</p>
+      <div class="table-responsive"><table class="table table-sm">
+        <thead><tr><th>Cadastro</th><th>Agora</th><th>Novos</th><th>Atualizados</th><th>Duplicados iguais</th><th>Conflitos mantidos</th><th>Depois</th></tr></thead>
+        <tbody>${linhas}</tbody>
+      </table></div>
+      <p>Programação, dias salvos e configurações: ${relatorio.outrosNovos} item(ns) completado(s)${relatorio.outrosConflitos?`, ${relatorio.outrosConflitos} conflito(s) resolvido(s) pelo mais recente`:''}.</p>
+      ${avisoEspaco}
+      <p>Ao confirmar, o app primeiro baixa o <strong>backup automático dos dados atuais</strong> e só depois grava a mescla. Guarde esse arquivo: é ele que permite voltar atrás.</p>
+      <div class="zerar-acoes">
+        <button type="button" class="btn btn-outline-light" onclick="cancelarMesclaBackups()">Cancelar</button>
+        <button type="button" class="btn btn-success" onclick="confirmarMesclaBackups()">Mesclar agora</button>
+      </div>
+    </div>`;
+  abrirVisualizacaoRapida('Mesclar backups','fa-layer-group',corpo,'');
+}
+function cancelarMesclaBackups(){mesclaBackupPendente=null;fecharVisualizacaoRapida();}
+async function confirmarMesclaBackups(){
+  if(!mesclaBackupPendente||!usuarioAtual)return false;
+  const {dados,relatorio}=mesclaBackupPendente;
+  const backup=await fazerBackupCompleto({silencioso:true,origem:'automatico-mescla-backups'});
+  if(!backup)return false;
+  // Fotografia das chaves atuais para voltar atrás se o espaço acabar
+  // no meio da gravação: ou grava tudo, ou não muda nada.
+  const chaves=[
+    chaveEquipamentos(),chavePlanos(),chaveOrdens(),chaveTecnicos(),chaveSobressalentes(),
+    chaveMovEstoque(),chaveAnalises(),chaveFMEA(),chaveProgramacao(),chaveProgramacaoDia(),
+    chaveProgramacaoDiaHistorico(),`pcm_anotacoes_${usuarioAtual}`,`historicoMetricas_${usuarioAtual}`,'pcmProMapa52'];
+  const fotografia={};
+  chaves.forEach(c=>{fotografia[c]=localStorage.getItem(c);});
+  backupSujoSuprimido=true;
+  const resultados=[
+    salvarEquipamentos(dados.equipamentos||[]),
+    salvarPlanos(dados.planos||[]),
+    salvarOrdens(dados.ordens||[]),
+    salvarTecnicos(dados.tecnicos||[]),
+    salvarSobressalentes(dados.sobressalentes||[]),
+    salvarMovEstoque(dados.movimentacoesEstoque||[]),
+    salvarAnalises(dados.analises||[]),
+    salvarFMEA(dados.fmea||[]),
+    salvarLocalStorage(chaveProgramacao(),dados.programacao||progNormalizarConfig(null)),
+    salvarLocalStorage(chaveProgramacaoDia(),dados.programacaoDia||pdNormalizarEstado(null)),
+    salvarLocalStorage(chaveProgramacaoDiaHistorico(),dados.programacaoDiaHistorico||pdNormalizarHistorico(null)),
+    salvarLocalStorage(`pcm_anotacoes_${usuarioAtual}`,dados.anotacoes||[]),
+    salvarLocalStorage(`historicoMetricas_${usuarioAtual}`,dados.historico||[])
+  ];
+  if(dados.mapa52)resultados.push(salvarLocalStorage('pcmProMapa52',dados.mapa52));
+  backupSujoSuprimido=false;
+  if(resultados.some(ok=>!ok)){
+    chaves.forEach(c=>{
+      try{
+        if(fotografia[c]===null)localStorage.removeItem(c);
+        else localStorage.setItem(c,fotografia[c]);
+      }catch(e){}
+    });
+    if(typeof cacheLeituraLocal!=='undefined')cacheLeituraLocal.clear();
+    mesclaBackupPendente=null;
+    fecharVisualizacaoRapida();
+    alert('A mescla não coube no espaço do navegador e nada foi alterado. Mescle menos arquivos por vez ou analise um período de cada vez. O backup automático dos dados atuais foi baixado mesmo assim.');
+    return false;
+  }
+  if(dados.codigoCorretiva&&!localStorage.getItem(chaveCodigoCorretiva())){
+    const cod=String(dados.codigoCorretiva).trim().toUpperCase();
+    if(/^[A-Z0-9][A-Z0-9._/-]{0,19}$/.test(cod))try{localStorage.setItem(chaveCodigoCorretiva(),cod);}catch(e){}
+  }
+  if(dados.recomendacoesSegurancaPadrao&&!localStorage.getItem(chaveRecomendacoesSeguranca())){
+    const seg=maiusculasTexto(String(dados.recomendacoesSegurancaPadrao).trim());
+    if(seg&&seg!==RECOMENDACOES_SEGURANCA_PADRAO)try{localStorage.setItem(chaveRecomendacoesSeguranca(),seg);}catch(e){}
+  }
+  pdEstado=null;pdUsuarioEstado='';pdHistorico=null;pdUsuarioHistorico='';
+  mesclaBackupPendente=null;
+  fecharVisualizacaoRapida();
+  ['renderizarEquipamentos','renderizarPlanos','renderizarOrdens','renderizarProgramacao','renderizarProgramacaoDia','renderizarTecnicos','renderizarSobressalentes','renderizarItensSistema','renderizarAnalises','carregarAnotacoes','exibirHistorico','atualizarDashboard','atualizarBackupUI'].forEach(fn=>{
+    if(typeof window[fn]==='function')window[fn]();
+  });
+  marcarDadosAlterados('mescla-backups');
+  alert(`Backups mesclados: ${relatorio.novos} registro(s) novo(s), ${relatorio.atualizados} atualizado(s) pela versão mais recente, ${relatorio.duplicados} duplicado(s) igual(is) ignorado(s) e ${relatorio.conflitosMantidos} conflito(s) mantendo a versão que já estava aqui. Agora são ${(dados.ordens||[]).length} ordens no total. Use o seletor de período no topo para analisar os meses juntos.`);
   return true;
 }
 function restaurarBackupCompleto(event){
