@@ -4074,6 +4074,7 @@ function salvarAssistenteSugestoes(ativo){
   if(!ativo){
     const painel=document.getElementById('fmea-assistente-resultado');
     if(painel)painel.innerHTML='';
+    document.querySelectorAll('.fmea-sugestoes-inline').forEach(el=>{el.innerHTML='';el.hidden=true;});
   }
   alert(ativo
     ?'Assistente de sugestões (teste) ligado no FMEA. As sugestões são locais e devem ser conferidas antes de salvar.'
@@ -4163,7 +4164,7 @@ function gerarSugestoesFMEA(texto){
     }));
     return itens;
   };
-  return {categorias:regras.map(r=>r.titulo),causas:montar('causas'),
+  return {categorias:regras.map(r=>r.titulo),categoriasIds:regras.map(r=>r.id),causas:montar('causas'),
     verificacoes:montar('verificacoes'),acoes:montar('acoes'),generica:!encontradas.length};
 }
 
@@ -4308,7 +4309,7 @@ function assistenteSugestoesFMEAHTML(eq){
   if(!assistenteSugestoesAtivo())return '';
   return `<div class="assistente-sugestoes-ui fmea-assistente" data-equipamento="${escapeHtml(eq?.nome||'')}" data-tag="${escapeHtml(eq?.tag||'')}" data-criticidade="${escapeHtml(eq?criticidadeLetraEq(eq):'')}">
     <button type="button" class="btn btn-outline-light" onclick="mostrarSugestoesFMEA()"><i class="fas fa-lightbulb"></i> Sugestões</button>
-    <small>Teste local: lê o modo/efeito digitados e sugere causas, verificações, ações e a pontuação G/O/D com justificativa. Confira antes de salvar; nada sai do aparelho.</small>
+    <small>Teste local: clique num campo do FMEA e as sugestões aparecem logo abaixo dele — um toque preenche. O botão Sugestões mostra tudo junto, com a pontuação G/O/D. Confira antes de salvar; nada sai do aparelho.</small>
     <div id="fmea-assistente-resultado" aria-live="polite"></div>
   </div>`;
 }
@@ -4364,7 +4365,7 @@ function assistenteInserirTextoCampo(campo,texto){
     campo.focus({preventScroll:true});
     return true;
   }
-  campo.value=atual?`${atual} ${novo}`:novo;
+  campo.value=atual?`${atual.replace(/[;\s]+$/,'')}; ${novo}`:novo;
   campo.dispatchEvent(new Event('input',{bubbles:true}));
   campo.focus({preventScroll:true});
   return true;
@@ -4375,10 +4376,146 @@ function inserirSugestaoFMEA(tipo,indice){
   const form=document.getElementById('form-fmea');
   if(!item||!form)return false;
   const campoNome=tipo==='causas'?'causa':'acao';
-  const texto=tipo==='verificacoes'?`VERIFICAR: ${item.texto}`:item.texto;
+  const texto=item.texto; // sem prefixo: a verificação já começa com o verbo (evita 'VERIFICAR: VERIFICAR')
   const ok=assistenteInserirTextoCampo(form.querySelector(`[name="${campoNome}"]`),texto);
   if(ok&&typeof atualizarRPNFormFMEA==='function')atualizarRPNFormFMEA();
   return ok;
+}
+
+// ---- Sugestões inline no próprio campo do FMEA ----
+// Pedido de Davidson (26/12/2026): clicar/focar no campo faz a sugestão
+// aparecer logo abaixo dele; um toque no chip preenche automaticamente,
+// sem depender do painel de baixo. Atualiza ao digitar, usa o contexto
+// já digitado + equipamento/TAG/histórico, continua editável e some
+// tudo com o interruptor do teste desligado.
+const FMEA_SUGESTOES_POR_CATEGORIA={
+  vazamento:{modos:['VAZAMENTO DE ÓLEO/FLUIDO','VEDAÇÃO/RETENTOR VAZANDO','VAZAMENTO NA JUNTA/FLANGE'],
+    efeitos:['PERDA DE FLUIDO E SUJEIRA NA ÁREA','NÍVEL BAIXO PREJUDICA A LUBRIFICAÇÃO','RISCO DE ESCORREGÃO E CONTAMINAÇÃO']},
+  rolamento:{modos:['ROLAMENTO TRAVA','ROLAMENTO COM FOLGA/RUÍDO','MANCAL SUPERAQUECE'],
+    efeitos:['EQUIPAMENTO PARA','VIBRAÇÃO E RUÍDO AUMENTAM ATÉ TRAVAR','DANO AO EIXO E AO MANCAL']},
+  correia:{modos:['CORREIA ARREBENTA','CORREIA PATINA/DESALINHA','TRANSMISSÃO PERDE FORÇA'],
+    efeitos:['EQUIPAMENTO ACIONADO PARA','PRODUÇÃO PARA SEM O ACIONAMENTO','DESGASTE ACELERADO DAS POLIAS']},
+  vibracao:{modos:['VIBRAÇÃO EXCESSIVA','EQUIPAMENTO TREME EM OPERAÇÃO'],
+    efeitos:['SOLTA FIXAÇÕES E TRINCA ESTRUTURA','DESGASTE ACELERADO DE ROLAMENTOS','PARADA NÃO PLANEJADA']},
+  ruido:{modos:['RUÍDO ANORMAL EM OPERAÇÃO','BATIDA/ESTALO NO CONJUNTO'],
+    efeitos:['SINAL DE DESGASTE QUE PODE TRAVAR O EQUIPAMENTO','DESCONFORTO E RISCO DE QUEBRA MAIOR']},
+  temperatura:{modos:['SUPERAQUECIMENTO EM OPERAÇÃO','TEMPERATURA ACIMA DO LIMITE'],
+    efeitos:['DEGRADA LUBRIFICANTE E VEDAÇÃO','DESARME/QUEIMA DO MOTOR','PARADA PARA RESFRIAR']},
+  eletrico:{modos:['MOTOR NÃO PARTE','MOTOR DESARMA/QUEIMA','FALHA ELÉTRICA INTERMITENTE'],
+    efeitos:['EQUIPAMENTO PARADO SEM ACIONAMENTO','PRODUÇÃO PARA ATÉ REPARAR','RISCO DE DANO MAIOR NO MOTOR']},
+  lubrificacao:{modos:['FALTA DE LUBRIFICAÇÃO','LUBRIFICANTE CONTAMINADO/DEGRADADO','PONTO SEM GRAXA/ÓLEO'],
+    efeitos:['DESGASTE ACELERADO E SUPERAQUECIMENTO','ROLAMENTO TRAVA','VIDA ÚTIL DO COMPONENTE CAI']},
+  desalinhamento:{modos:['DESALINHAMENTO DE EIXOS','ACOPLAMENTO FORÇANDO O CONJUNTO'],
+    efeitos:['VIBRAÇÃO, RUÍDO E DESGASTE DE ROLAMENTO','QUEBRA DE ACOPLAMENTO','SUPERAQUECIMENTO DO MANCAL']},
+  'sujeira-filtro':{modos:['FILTRO SATURADO/ENTUPIDO','CONTAMINAÇÃO DO SISTEMA'],
+    efeitos:['PERDA DE VAZÃO/PRESSÃO','DESGASTE INTERNO ACELERADO','PARADA PARA LIMPEZA/TROCA']},
+  'trinca-solda':{modos:['TRINCA NA ESTRUTURA/SOLDA','SUPORTE QUEBRA'],
+    efeitos:['RISCO DE QUEDA/QUEBRA MAIOR','EQUIPAMENTO FORA DE OPERAÇÃO','RISCO DE ACIDENTE']},
+  pressao:{modos:['PRESSÃO/VAZÃO BAIXA','BOMBA/COMPRESSOR NÃO ATINGE A PRESSÃO','CAVITAÇÃO'],
+    efeitos:['PROCESSO SEM PRESSÃO/VAZÃO SUFICIENTE','PRODUÇÃO REDUZIDA OU PARADA','DANO INTERNO POR CAVITAÇÃO']},
+  sensor:{modos:['SENSOR COM LEITURA ERRADA','ALARME FALSO/SEM SINAL'],
+    efeitos:['OPERAÇÃO SEM CONFIAR NO INSTRUMENTO','PARADA DESNECESSÁRIA POR ALARME FALSO','FALHA REAL SEM DETECÇÃO']},
+  generica:{modos:['FALHA AO PARTIR','PARADA INESPERADA EM OPERAÇÃO','VAZAMENTO','VIBRAÇÃO EXCESSIVA','SUPERAQUECIMENTO','RUÍDO ANORMAL'],
+    efeitos:['EQUIPAMENTO PARA','PRODUÇÃO REDUZIDA OU PARADA','DANO MAIOR SE CONTINUAR OPERANDO','RISCO DE ACIDENTE']}
+};
+let assistenteInlineAtual={};
+let assistenteInlineTimer=null;
+function fmeaSugestoesInlineHTML(campo){
+  if(!assistenteSugestoesAtivo())return '';
+  return `<div class="assistente-sugestoes-ui fmea-sugestoes-inline" data-campo="${campo}" hidden></div>`;
+}
+function contextoFMEAAtual(){
+  const form=document.getElementById('form-fmea');
+  if(!form)return null;
+  const painel=form.querySelector('.fmea-assistente');
+  const valor=nome=>form.querySelector(`[name="${nome}"]`)?.value||'';
+  const valores={modo:valor('modo'),efeito:valor('efeito'),causa:valor('causa'),acao:valor('acao')};
+  const texto=[painel?.dataset.equipamento,painel?.dataset.tag,valores.modo,valores.efeito,valores.causa,valores.acao].filter(Boolean).join(' ');
+  let resultado=gerarSugestoesFMEA(texto);
+  if(!resultado.categorias.length){
+    resultado=gerarSugestoesFMEA('investigacao geral sem palavra conhecida');
+    resultado.categoriasIds=['generica'];
+  }
+  const pontuacao=sugerirPontuacaoFMEA({
+    equipamento:painel?.dataset.equipamento,tag:painel?.dataset.tag,
+    criticidade:painel?.dataset.criticidade,
+    modo:valores.modo,efeito:valores.efeito,causa:valores.causa,acao:valores.acao,
+    ordens:typeof lerOrdens==='function'?lerOrdens():[]});
+  return {form,valores,resultado,pontuacao};
+}
+function itensSugestaoInlineFMEA(campo,ctx){
+  const ids=(ctx.resultado.categoriasIds&&ctx.resultado.categoriasIds.length)?ctx.resultado.categoriasIds:['generica'];
+  const dedup=lista=>{const v=new Set(),out=[];lista.forEach(t=>{const k=assistenteNormalizarTexto(t);if(t&&!v.has(k)){v.add(k);out.push(maiusculasTexto(t));}});return out;};
+  if(campo==='modo'||campo==='efeito'){
+    const chave=campo==='modo'?'modos':'efeitos';
+    let itens=dedup(ids.flatMap(id=>(FMEA_SUGESTOES_POR_CATEGORIA[id]||FMEA_SUGESTOES_POR_CATEGORIA.generica)[chave]));
+    const digitado=assistenteNormalizarTexto(ctx.valores[campo]).trim();
+    if(digitado){
+      const filtrados=itens.filter(t=>assistenteNormalizarTexto(t).includes(digitado));
+      if(filtrados.length)itens=filtrados;
+    }
+    return itens.slice(0,6).map(texto=>({texto}));
+  }
+  if(campo==='causa')return ctx.resultado.causas.slice(0,6).map(i=>({texto:i.texto,grupo:i.categoria}));
+  if(campo==='acao'){
+    return [...ctx.resultado.verificacoes.map(i=>({texto:i.texto,grupo:'Verificar · '+i.categoria})),
+            ...ctx.resultado.acoes.map(i=>({texto:i.texto,grupo:'Ação · '+i.categoria}))].slice(0,8);
+  }
+  if(['gravidade','ocorrencia','deteccao'].includes(campo)){
+    const item=ctx.pontuacao[campo];
+    return [{texto:`Sugerido: ${item.nota}`,nota:item.nota,justificativa:item.justificativa}];
+  }
+  return [];
+}
+function mostrarSugestoesInlineFMEA(campo){
+  if(!assistenteSugestoesAtivo())return null;
+  const ctx=contextoFMEAAtual();
+  if(!ctx)return null;
+  const caixa=ctx.form.querySelector(`.fmea-sugestoes-inline[data-campo="${campo}"]`);
+  if(!caixa)return null;
+  ctx.form.querySelectorAll('.fmea-sugestoes-inline').forEach(el=>{if(el!==caixa)el.hidden=true;});
+  const itens=itensSugestaoInlineFMEA(campo,ctx);
+  assistenteInlineAtual[campo]=itens;
+  assistenteSugestoesAtual={...ctx.resultado,pontuacao:ctx.pontuacao};
+  const atual=assistenteNormalizarTexto(ctx.form.querySelector(`[name="${campo}"]`)?.value||'');
+  const rotulos={modo:'Toque para preencher o modo de falha',efeito:'Toque para preencher o efeito',
+    causa:'Toque para acrescentar a causa',acao:'Toque para acrescentar à ação recomendada',
+    gravidade:'Toque para aplicar a nota sugerida',ocorrencia:'Toque para aplicar a nota sugerida',
+    deteccao:'Toque para aplicar a nota sugerida'};
+  caixa.innerHTML=`<small class="fmea-inline-rotulo"><i class="fas fa-lightbulb"></i> ${rotulos[campo]||'Sugestões'} — confira e edite</small>
+    <div class="fmea-inline-chips">${itens.map((item,i)=>{
+      const ja= item.nota? String(ctx.form.querySelector(`[name="${campo}"]`)?.value||'')===String(item.nota)
+        : atual.includes(assistenteNormalizarTexto(item.texto));
+      return `<button type="button" class="fmea-inline-chip${ja?' ja-inserido':''}" title="${escapeHtml(item.grupo||item.justificativa||'')}" onclick="aplicarSugestaoInlineFMEA('${campo}',${i})">${ja?'✓ ':''}${escapeHtml(item.texto)}</button>`;
+    }).join('')}</div>
+    ${itens[0]?.justificativa?`<small class="fmea-inline-justificativa">${escapeHtml(itens[0].justificativa)} · RPN sugerido ${ctx.pontuacao.rpn} · confiança ${escapeHtml(ctx.pontuacao.confianca)}</small>`:''}`;
+  caixa.hidden=false;
+  return itens;
+}
+function agendarSugestoesInlineFMEA(campo){
+  if(!assistenteSugestoesAtivo())return;
+  clearTimeout(assistenteInlineTimer);
+  assistenteInlineTimer=setTimeout(()=>mostrarSugestoesInlineFMEA(campo),220);
+}
+function aplicarSugestaoInlineFMEA(campo,indice){
+  if(!assistenteSugestoesAtivo())return false;
+  const item=assistenteInlineAtual[campo]?.[indice];
+  const form=document.getElementById('form-fmea');
+  const alvo=form?.querySelector(`[name="${campo}"]`);
+  if(!item||!alvo)return false;
+  if(item.nota){
+    alvo.value=String(item.nota);
+    alvo.dispatchEvent(new Event('change',{bubbles:true}));
+    if(typeof atualizarRPNFormFMEA==='function')atualizarRPNFormFMEA();
+  }else if(campo==='modo'||campo==='efeito'){
+    alvo.value=maiusculasTexto(item.texto);
+    alvo.dispatchEvent(new Event('input',{bubbles:true}));
+    alvo.focus({preventScroll:true});
+  }else{
+    assistenteInserirTextoCampo(alvo,item.texto);
+  }
+  mostrarSugestoesInlineFMEA(campo);
+  return true;
 }
 
 // ---- FMEA do equipamento (literatura PCM: planos centrados em
@@ -4520,11 +4657,11 @@ function abrirFMEA(eqId,editarId){
     <h4 class="ficha-secao-titulo">${editando?'Editar modo de falha':'Novo modo de falha'}</h4>
     <form id="form-fmea" onsubmit="salvarFMEAForm(event,'${eq.id}',${editando?`'${editando.id}'`:'null'})">
       <div class="om-form-grid">
-        <div class="om-span-2"><label>Modo de falha *<small>Como ele pode falhar? Ex.: rolamento trava</small></label><input class="form-control" name="modo" value="${v('modo')}" required maxlength="200" placeholder="Ex.: ROLAMENTO TRAVA"></div>
-        <div class="om-span-2"><label>Efeito da falha<small>O que acontece se falhar? Ex.: compressor para, produção sem ar</small></label><input class="form-control" name="efeito" value="${v('efeito')}" maxlength="300" placeholder="Ex.: COMPRESSOR PARA, PRODUÇÃO SEM AR"></div>
-        <div class="om-span-2"><label>Causa provável<small>Por que isso acontece? Ex.: falta de lubrificação</small></label><input class="form-control" name="causa" value="${v('causa')}" maxlength="300" placeholder="Ex.: FALTA DE LUBRIFICAÇÃO"></div>
-        <div class="om-span-2"><label>Ação recomendada<small>O que fazer para evitar ou perceber antes? Pode virar plano ou ordem depois, pelo botão.</small></label><input class="form-control" name="acao" value="${v('acao')}" maxlength="300" placeholder="Ex.: INSPECIONAR E LUBRIFICAR TODO MÊS"></div>
-        ${FMEA_AJUDAS.map(([k,titulo,ajuda])=>`<div><label>${titulo} (1 a 10) *<small>${ajuda}</small></label><select class="form-control" name="${k}" required onchange="atualizarRPNFormFMEA()">${fmeaOpcoesNota(editando?.[k])}</select></div>`).join('')}
+        <div class="om-span-2"><label>Modo de falha *<small>Como ele pode falhar? Ex.: rolamento trava</small></label><input class="form-control" name="modo" value="${v('modo')}" required maxlength="200" placeholder="Ex.: ROLAMENTO TRAVA" onfocus="mostrarSugestoesInlineFMEA('modo')" onclick="mostrarSugestoesInlineFMEA('modo')" oninput="agendarSugestoesInlineFMEA('modo')">${fmeaSugestoesInlineHTML('modo')}</div>
+        <div class="om-span-2"><label>Efeito da falha<small>O que acontece se falhar? Ex.: compressor para, produção sem ar</small></label><input class="form-control" name="efeito" value="${v('efeito')}" maxlength="300" placeholder="Ex.: COMPRESSOR PARA, PRODUÇÃO SEM AR" onfocus="mostrarSugestoesInlineFMEA('efeito')" onclick="mostrarSugestoesInlineFMEA('efeito')" oninput="agendarSugestoesInlineFMEA('efeito')">${fmeaSugestoesInlineHTML('efeito')}</div>
+        <div class="om-span-2"><label>Causa provável<small>Por que isso acontece? Ex.: falta de lubrificação</small></label><input class="form-control" name="causa" value="${v('causa')}" maxlength="300" placeholder="Ex.: FALTA DE LUBRIFICAÇÃO" onfocus="mostrarSugestoesInlineFMEA('causa')" onclick="mostrarSugestoesInlineFMEA('causa')" oninput="agendarSugestoesInlineFMEA('causa')">${fmeaSugestoesInlineHTML('causa')}</div>
+        <div class="om-span-2"><label>Ação recomendada<small>O que fazer para evitar ou perceber antes? Pode virar plano ou ordem depois, pelo botão.</small></label><input class="form-control" name="acao" value="${v('acao')}" maxlength="300" placeholder="Ex.: INSPECIONAR E LUBRIFICAR TODO MÊS" onfocus="mostrarSugestoesInlineFMEA('acao')" onclick="mostrarSugestoesInlineFMEA('acao')" oninput="agendarSugestoesInlineFMEA('acao')">${fmeaSugestoesInlineHTML('acao')}</div>
+        ${FMEA_AJUDAS.map(([k,titulo,ajuda])=>`<div><label>${titulo} (1 a 10) *<small>${ajuda}</small></label><select class="form-control" name="${k}" required onfocus="mostrarSugestoesInlineFMEA('${k}')" onclick="mostrarSugestoesInlineFMEA('${k}')" onchange="atualizarRPNFormFMEA();mostrarSugestoesInlineFMEA('${k}')">${fmeaOpcoesNota(editando?.[k])}</select>${fmeaSugestoesInlineHTML(k)}</div>`).join('')}
       </div>
       ${assistenteSugestoesFMEAHTML(eq)}
       <div id="fmea-rpn-resultado" class="fmea-rpn-resultado"></div>
