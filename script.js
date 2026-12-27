@@ -587,6 +587,7 @@ salvarLocalStorage(`pcm_anotacoes_${usuarioAtual}`, []);
 
 document.getElementById('tela-login').style.display = 'none';
 document.getElementById('dashboard-principal').style.display = 'flex';
+fecharMenusLaterais();
 
 document.getElementById('nome-usuario-header').innerText = usuarioAtual;
 document.getElementById('config-nome-usuario').innerText = usuarioAtual;
@@ -608,6 +609,7 @@ if(typeof agendarAjusteTopbar==='function')agendarAjusteTopbar();
 function sair() {
 if (!confirm('Deseja encerrar sua sessão? Seus históricos e anotações serão preservados neste navegador.')) return;
 usuarioAtual = '';
+fecharMenusLaterais();
 if(typeof fecharPopupBackup==='function')fecharPopupBackup();
 localStorage.removeItem('pcm_usuario_atual');
 document.getElementById('tela-login').style.display = 'flex';
@@ -631,6 +633,7 @@ salvarLocalStorage(`pcm_anotacoes_${usuarioAtual}`, []);
 
 document.getElementById('tela-login').style.display = 'none';
 document.getElementById('dashboard-principal').style.display = 'flex';
+fecharMenusLaterais();
 document.getElementById('nome-usuario-header').innerText = usuarioAtual;
 document.getElementById('config-nome-usuario').innerText = usuarioAtual;
 if(typeof preencherCodigoCorretivaConfig==='function')preencherCodigoCorretivaConfig();
@@ -6650,16 +6653,15 @@ function definirMenuSobressalentes(aberto){
   if(!grupo)return;
   grupo.classList.toggle('aberto',!!aberto);
   if(toggle)toggle.setAttribute('aria-expanded',aberto?'true':'false');
-  try{localStorage.setItem('pcm_menu_sobressalentes_aberto',aberto?'1':'0');}catch(e){}
 }
 function alternarMenuSobressalentes(){
   const grupo=document.getElementById('nav-sobressalentes');
   definirMenuSobressalentes(!(grupo&&grupo.classList.contains('aberto')));
 }
-function restaurarMenuSobressalentes(){
-  let aberto=false;
-  try{aberto=localStorage.getItem('pcm_menu_sobressalentes_aberto')==='1';}catch(e){}
-  definirMenuSobressalentes(aberto);
+// Sempre fechado ao iniciar/login: nao lembra estado aberto.
+function fecharMenuSobressalentes(){
+  try{localStorage.removeItem('pcm_menu_sobressalentes_aberto');}catch(e){}
+  definirMenuSobressalentes(false);
 }
 // Formulário do item em janela suspensa na frente da lista (editar e
 // novo, em Sobressalentes e em Itens do sistema), mesmo padrão de
@@ -8083,16 +8085,19 @@ function definirMenuFerramentas(aberto){
   if(!grupo)return;
   grupo.classList.toggle('aberto',!!aberto);
   if(toggle)toggle.setAttribute('aria-expanded',aberto?'true':'false');
-  try{localStorage.setItem('pcm_menu_ferramentas_aberto',aberto?'1':'0');}catch(e){}
 }
 function alternarMenuFerramentas(){
   const grupo=document.getElementById('nav-ferramentas');
   definirMenuFerramentas(!(grupo&&grupo.classList.contains('aberto')));
 }
-function restaurarMenuFerramentas(){
-  let aberto=false;
-  try{aberto=localStorage.getItem('pcm_menu_ferramentas_aberto')==='1';}catch(e){}
-  definirMenuFerramentas(aberto);
+// Sempre fechado ao iniciar/login: nao lembra estado aberto.
+function fecharMenuFerramentas(){
+  try{localStorage.removeItem('pcm_menu_ferramentas_aberto');}catch(e){}
+  definirMenuFerramentas(false);
+}
+function fecharMenusLaterais(){
+  fecharMenuFerramentas();
+  fecharMenuSobressalentes();
 }
 // Ordem vencida: aberta (não concluída/encerrada/cancelada) com data prevista anterior a hoje.
 function ordemVencida(o,hojeISO){
@@ -9047,8 +9052,7 @@ const anotacao = lerListaLocalStorage(`pcm_anotacoes_${usuarioAtual}`).find(a =>
 if (anotacao) abrirModalAlterar(id, anotacao.texto || '');
 });
 
-restaurarMenuFerramentas();
-restaurarMenuSobressalentes();
+fecharMenusLaterais();
 document.querySelectorAll('.nav-item[data-page]').forEach(item => {
 item.addEventListener('click', (e) => {
 e.preventDefault();

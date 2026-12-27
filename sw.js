@@ -1,5 +1,5 @@
 /* PCM Pro — service worker (app instalável / offline) */
-const CACHE = 'pcm-pro-v162-20261227causa-raiz2';
+const CACHE = 'pcm-pro-v163-20261227menus-fechados';
 const APP_SHELL = [
   './',
   './index.html',
