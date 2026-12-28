@@ -10862,16 +10862,65 @@ async function backupPastaComPermissao(handle){
   }catch(e){}
   return null;
 }
+async function backupLimparPasta(){
+  try{
+    const db=await backupIdb();
+    await new Promise((resolve,reject)=>{
+      const tx=db.transaction('handles','readwrite');
+      tx.objectStore('handles').delete(`pastaBackup_${usuarioAtual}`);
+      tx.oncomplete=()=>resolve(true);tx.onerror=()=>reject(tx.error);
+    });
+  }catch(e){}
+  atualizarPastaBackupUI();
+}
+// Pastas que o Chrome recusa ou que não servem de pasta lembrada
+// (print de Davidson, 27/12/2026: "contém arquivos de sistema" ao
+// escolher pasta protegida, duas vezes): raiz e pastas do sistema.
+// O certo é uma subpasta própria, ex.: Documentos > PCM Pro.
+function pastaNomeBloqueado(nome){
+  const n=String(nome||'').trim().toLowerCase();
+  return !n||['downloads','download','desktop','área de trabalho','area de trabalho','documents','documentos','users','usuários','usuarios','windows','system32','program files','arquivos de programas','appdata','home','root','c:','d:'].includes(n);
+}
+// Instrução curta ANTES do seletor do sistema, em janela do app:
+// o clique em "Escolher pasta" mantém o gesto do usuário para abrir
+// o seletor. Cancelar aqui = baixar do jeito normal, sem perder nada.
+function backupInstrucaoPasta(){
+  return new Promise(resolve=>{
+    const fundo=document.createElement('div');
+    fundo.className='item-detalhe-modal';fundo.style.zIndex='3300';
+    fundo.innerHTML=`<div class="item-detalhe-janela" style="max-width:480px"><div class="item-detalhe-topo"><h3>Pasta dos arquivos</h3></div><div class="item-detalhe-corpo"><p>Escolha ou crie uma <strong>subpasta própria</strong>, por exemplo <strong>Documentos &gt; PCM Pro</strong> (botão Nova pasta dentro do seletor).</p><p>Não escolha <strong>Downloads</strong>, <strong>Área de trabalho</strong>, <strong>Documentos</strong> direto nem a raiz do disco: o navegador recusa pasta de sistema.</p><div style="display:flex;gap:10px;justify-content:flex-end;margin-top:16px"><button type="button" class="btn btn-outline-light" data-acao="cancelar">Baixar normal</button><button type="button" class="btn btn-primary" data-acao="escolher">Escolher pasta</button></div></div></div>`;
+    const fechar=v=>{fundo.remove();resolve(v);};
+    fundo.addEventListener('click',e=>{
+      const b=e.target.closest('[data-acao]');
+      if(b)fechar(b.dataset.acao==='escolher');
+      else if(e.target===fundo)fechar(false);
+    });
+    document.body.appendChild(fundo);
+  });
+}
 async function backupEscolherPasta(){
   if(!backupSuportaPasta())return null;
-  try{
-    const handle=await window.showDirectoryPicker({id:'pcm-pro-backup',mode:'readwrite'});
-    if(handle)await backupGuardarPasta(handle);
-    return handle||null;
-  }catch(e){
-    // Cancelar a escolha não trava nada: quem chamou cai no download normal.
-    return null;
+  if(!(await backupInstrucaoPasta()))return null;
+  for(let tentativa=0;tentativa<2;tentativa++){
+    try{
+      // startIn documents: seletor abre em Documentos, não na última
+      // pasta de sistema que o Chrome lembrava.
+      const handle=await window.showDirectoryPicker({id:'pcm-pro-backup',mode:'readwrite',startIn:'documents'});
+      if(!handle)return null;
+      if(pastaNomeBloqueado(handle.name)){
+        await backupLimparPasta();
+        alert(`A pasta "${handle.name}" não pode ser a pasta dos arquivos. Crie uma subpasta própria, ex.: Documentos > PCM Pro, e escolha ela.`);
+        continue;
+      }
+      await backupGuardarPasta(handle);
+      return handle;
+    }catch(e){
+      // Cancelar/recusar no seletor não trava nada: quem chamou cai
+      // no download normal e o arquivo não se perde.
+      return null;
+    }
   }
+  return null;
 }
 // Botão do card Backup completo: escolher/trocar a pasta sem fazer backup.
 async function escolherPastaBackup(){
@@ -10917,7 +10966,10 @@ function nomeArquivoSemSobrepor(nomeBase,agora){
 async function salvarArquivoApp(blob,nomeBase){
   const nomeComCarimbo=nomeArquivoSemSobrepor(nomeBase);
   if(backupSuportaPasta()){
-    let pasta=await backupPastaComPermissao(await backupPastaGuardada());
+    const guardada=await backupPastaGuardada();
+    let pasta=await backupPastaComPermissao(guardada);
+    if(guardada&&!pasta)await backupLimparPasta(); // permissão negada/pasta inválida: não insistir nela
+    if(pasta&&pastaNomeBloqueado(pasta.name)){await backupLimparPasta();pasta=null;}
     if(!pasta)pasta=await backupEscolherPasta();
     if(pasta){
       try{
@@ -10935,7 +10987,7 @@ async function salvarArquivoApp(blob,nomeBase){
         await gravador.close();
         atualizarPastaBackupUI();
         return {nome,pasta:pasta.name,via:'pasta'};
-      }catch(e){/* pasta sumiu/sem acesso: cai no download normal abaixo */}
+      }catch(e){await backupLimparPasta();alert('A pasta lembrada não aceitou o arquivo e foi esquecida. O arquivo vai baixar do jeito normal, para Downloads.');/* cai no download normal abaixo */}
     }
   }
   const url=URL.createObjectURL(blob);const a=document.createElement('a');
