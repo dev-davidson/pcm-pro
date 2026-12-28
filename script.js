@@ -6965,8 +6965,9 @@ function fecharMenuSobressalentes(){
 // novo, em Sobressalentes e em Itens do sistema), mesmo padrão de
 // Ordens/Planos/Equipamentos/Técnicos: modal com X, clique fora/Esc
 // fecham, rolagem interna e, ao fechar/salvar, a posição e o foco da
-// lista são restaurados. Movimentação e importação continuam na página;
-// fecharFormPeca também limpa essas áreas, como antes.
+// lista são restaurados. Movimentação e histórico têm janela própria
+// (logo abaixo); a importação continua na página e fecharFormPeca
+// também limpa essa área, como antes.
 let formPecaEstado=null;
 function teclaFormPeca(event){ if(event.key==='Escape')fecharFormPeca(); }
 function fecharFormPeca(){
@@ -7188,26 +7189,91 @@ function excluirPeca(id){
   if(salvarSobressalentes(lerSobressalentes().filter(p=>p.id!==id))){
     salvarMovEstoque(lerMovEstoque().filter(m=>m.pecaId!==id));
     fecharDetalheItem();
-    const detalheSb=document.getElementById('sb-detalhe-area');if(detalheSb)detalheSb.innerHTML='';
+    fecharMovimentacaoPeca();fecharHistoricoPeca();
     renderizarSobressalentes();renderizarItensSistema();
   }
+}
+// Entrada/saída e histórico em janela suspensa na frente da tela
+// (mesmo padrão das Análises): antes abriam no fim da página de
+// Sobressalentes — com muitos itens, rolar até lá demorava; e os
+// botões de Itens do sistema escreviam nessas áreas da outra página,
+// oculta, então pareciam não funcionar. Agora os dois botões abrem o
+// mesmo popup a partir de Sobressalentes e de Itens do sistema: X,
+// clique fora/Esc fecham (Esc fecha só a janela de cima), rolagem
+// interna, fundo parado e, ao fechar, a posição e o foco da lista são
+// restaurados. Movimentar a partir do histórico abre por cima dele;
+// registrar atualiza o histórico embaixo, sem perder busca/filtro.
+let sbMovModalEstado=null;
+let sbHistModalEstado=null;
+function teclaPopupEstoque(event){
+  if(event.key!=='Escape')return;
+  if(typeof infoPopupAtual!=='undefined'&&infoPopupAtual&&!infoPopupAtual.hidden)return;
+  if(document.getElementById('sb-mov-modal'))fecharMovimentacaoPeca();
+  else if(document.getElementById('sb-hist-modal'))fecharHistoricoPeca();
+}
+function capturarEstadoPopupEstoque(acaoFoco,pecaId){
+  return {overflowAnterior:document.body.style.overflow||'',scrollX:window.scrollX||0,scrollY:window.scrollY||0,elementoAnterior:document.activeElement||null,acaoFoco,pecaId};
+}
+function restaurarEstadoPopupEstoque(estado){
+  if(!estado)return;
+  // Com outra janela de estoque ainda aberta embaixo, o fundo continua
+  // parado e a posição da lista não é mexida ainda.
+  const outraAberta=document.getElementById('sb-mov-modal')||document.getElementById('sb-hist-modal');
+  if(!outraAberta){
+    document.body.style.overflow=estado.overflowAnterior||'';
+    window.scrollTo(estado.scrollX,estado.scrollY);
+  }
+  let el=estado.elementoAnterior;
+  // Registrar/estornar redesenha as listas e o botão original some:
+  // devolve o foco ao botão equivalente da página aberta.
+  if((!el||!document.contains(el))&&estado.acaoFoco&&estado.pecaId){
+    el=[...document.querySelectorAll('.page.active button[onclick]')]
+      .find(b=>String(b.getAttribute('onclick')||'').includes(`${estado.acaoFoco}('${estado.pecaId}')`));
+  }
+  if(el&&document.contains(el)&&typeof el.focus==='function')el.focus({preventScroll:true});
+}
+function fecharMovimentacaoPeca(){
+  const modal=document.getElementById('sb-mov-modal');
+  if(modal)modal.remove();
+  if(!document.getElementById('sb-hist-modal'))document.removeEventListener('keydown',teclaPopupEstoque);
+  const estado=sbMovModalEstado; sbMovModalEstado=null;
+  restaurarEstadoPopupEstoque(estado);
+}
+function fecharHistoricoPeca(){
+  const modalMov=document.getElementById('sb-mov-modal');
+  if(modalMov){modalMov.remove();sbMovModalEstado=null;}
+  const modal=document.getElementById('sb-hist-modal');
+  if(modal)modal.remove();
+  document.removeEventListener('keydown',teclaPopupEstoque);
+  const estado=sbHistModalEstado; sbHistModalEstado=null;
+  restaurarEstadoPopupEstoque(estado);
 }
 function abrirMovimentacaoPeca(id){
   const peca=lerSobressalentes().find(p=>p.id===id);
   if(!peca) return;
-  const area=document.getElementById('sb-form-area');
+  fecharMovimentacaoPeca();
   const opcoesOM=lerOrdens().filter(o=>!['Concluída','Encerrada','Cancelada'].includes(o.status))
     .map(o=>`<option value="${escapeHtml(o.numero)}">${escapeHtml(o.numero)} — ${escapeHtml(o.equipamento||'')}</option>`).join('');
-  area.innerHTML=`<section class="om-form" id="sb-mov"><div class="d-flex justify-content-between align-items-center flex-wrap gap-2"><h3><i class="fas fa-exchange-alt"></i> Movimentar ${escapeHtml(peca.codigo)} — ${escapeHtml(peca.descricao||'')}</h3><button class="btn btn-sm btn-outline-light" onclick="fecharFormPeca()">Fechar</button></div>
+  sbMovModalEstado=capturarEstadoPopupEstoque('abrirMovimentacaoPeca',id);
+  const modal=document.createElement('div');
+  modal.id='sb-mov-modal';
+  modal.className='item-detalhe-modal om-form-modal sb-mov-modal';
+  modal.setAttribute('role','dialog');
+  modal.setAttribute('aria-modal','true');
+  modal.setAttribute('aria-labelledby','sb-mov-titulo');
+  modal.innerHTML=`<section class="item-detalhe-janela om-form-janela sb-mov-janela"><section class="om-form" id="sb-mov"><div class="om-form-topo"><h3 id="sb-mov-titulo"><i class="fas fa-exchange-alt"></i> Movimentar ${escapeHtml(peca.codigo)} — ${escapeHtml(peca.descricao||'')}</h3><button type="button" class="item-detalhe-fechar" aria-label="Fechar entrada e saída de estoque" title="Fechar" onclick="fecharMovimentacaoPeca()"><i class="fas fa-times"></i></button></div>
   <p class="text-muted">Estoque atual: <strong>${escapeHtml(fmtQtdEstoque(peca.estoque))} ${escapeHtml(peca.unidade||'un')}</strong> · mínimo ${escapeHtml(fmtQtdEstoque(peca.minimo))}${peca.local?' · '+escapeHtml(peca.local):''}</p>
   <form id="form-sb-mov" onsubmit="salvarMovimentacaoPeca(event,'${peca.id}')"><div class="om-form-grid">
   <div><label>Tipo</label><select class="form-control" name="tipo"><option value="saida">Saída (usou na manutenção)</option><option value="entrada">Entrada (chegou compra)</option></select></div>
   <div><label>Quantidade *</label><input class="form-control" name="quantidade" type="number" min="0.01" step="any" required placeholder="Ex.: 1"></div>
   <div><label>Ordem de manutenção (OM)</label><input class="form-control" name="om" maxlength="40" list="sb-oms" placeholder="Ex.: OM-2026-0002"><datalist id="sb-oms">${opcoesOM}</datalist></div>
   <div class="om-span-2"><label>Motivo</label><input class="form-control" name="motivo" maxlength="200" placeholder="Ex.: troca na preventiva da prensa / compra NF 123"></div>
-  </div><div class="om-actions"><button class="btn btn-primary" type="submit"><i class="fas fa-save"></i> Registrar movimentação</button><button class="btn btn-outline-light" type="button" onclick="fecharFormPeca()">Cancelar</button></div></form></section>`;
-  area.scrollIntoView({behavior:'smooth',block:'start'});
-  area.querySelector('input[name="quantidade"]')?.focus();
+  </div><div class="om-actions"><button class="btn btn-primary" type="submit"><i class="fas fa-save"></i> Registrar movimentação</button><button class="btn btn-outline-light" type="button" onclick="fecharMovimentacaoPeca()">Cancelar</button></div></form></section></section>`;
+  modal.addEventListener('click',event=>{if(event.target===modal)fecharMovimentacaoPeca();});
+  document.body.appendChild(modal);
+  document.body.style.overflow='hidden';
+  document.addEventListener('keydown',teclaPopupEstoque);
+  modal.querySelector('input[name="quantidade"]')?.focus({preventScroll:true});
 }
 function salvarMovimentacaoPeca(event,id){
   event.preventDefault();
@@ -7234,42 +7300,120 @@ function salvarMovimentacaoPeca(event,id){
   lista[i]={...peca,estoque:novo,atualizadaEm:new Date().toISOString()};
   if(salvarSobressalentes(lista)){
     registrarMovEstoque(lista[i],dados.tipo,qtd,dados.motivo,dados.om);
-    fecharFormPeca();renderizarSobressalentes();renderizarItensSistema();
+    const tinhaHistorico=!!document.getElementById('sb-hist-modal');
+    const posicao=sbMovModalEstado?{scrollX:sbMovModalEstado.scrollX,scrollY:sbMovModalEstado.scrollY}:null;
+    fecharMovimentacaoPeca();renderizarSobressalentes();renderizarItensSistema();
+    if(tinhaHistorico){
+      // O histórico continua aberto embaixo, já com o estoque e a
+      // movimentação novos (busca/filtro dele são mantidos).
+      atualizarHistoricoPecaPopup();
+      document.querySelector('#sb-hist-modal .sb-hist-movimentar')?.focus({preventScroll:true});
+    }else{
+      // As listas foram redesenhadas: volta à mesma posição e devolve o
+      // foco ao botão de movimentar do item.
+      if(posicao)window.scrollTo(posicao.scrollX,posicao.scrollY);
+      const alvo=[...document.querySelectorAll('button[onclick]')]
+        .find(b=>String(b.getAttribute('onclick')||'').includes(`abrirMovimentacaoPeca('${peca.id}')`));
+      if(alvo&&typeof alvo.focus==='function')alvo.focus({preventScroll:true});
+    }
     const st=statusPeca(lista[i]);
     alert(`${dados.tipo==='entrada'?'Entrada':'Saída'} registrada: ${peca.codigo} agora tem ${fmtQtdEstoque(novo)} ${peca.unidade||'un'}${st.classe==='zerada'?' — ESTOQUE ZERADO!':st.classe==='abaixo'?' — abaixo do mínimo, entrou na lista de compra.':''}`);
   }
 }
-function abrirHistoricoPeca(id){
-  const peca=lerSobressalentes().find(p=>p.id===id);
-  if(!peca) return;
-  const movs=lerMovEstoque().filter(m=>m.pecaId===id||normalizarTextoEq(m.codigo)===normalizarTextoEq(peca.codigo));
+function movsDaPeca(peca){
+  return lerMovEstoque().filter(m=>m.pecaId===peca.id||normalizarTextoEq(m.codigo)===normalizarTextoEq(peca.codigo));
+}
+function linhasHistoricoPecaHTML(peca,movs){
   const rotulo={entrada:'Entrada',saida:'Saída',ajuste:'Ajuste',estorno:'Estorno'};
-  const linhas=movs.length?movs.map(m=>`<tr>
+  if(!movs.length)return '<tr><td colspan="6" class="om-empty">Nenhuma movimentação encontrada para a busca/filtro.</td></tr>';
+  return movs.map(m=>`<tr>
       <td>${escapeHtml(dataBRPlano(m.data))}</td>
       <td><span class="sb-mov ${escapeHtml(m.tipo)}">${escapeHtml(rotulo[m.tipo]||m.tipo)}</span></td>
       <td>${m.tipo==='saida'?'−':(m.tipo==='ajuste'||m.tipo==='estorno')&&numEstoque(m.quantidade)<0?'':'+'}${escapeHtml(fmtQtdEstoque(m.quantidade))} ${escapeHtml(peca.unidade||'un')}</td>
       <td>${escapeHtml(m.om||'—')}</td>
       <td>${escapeHtml(m.motivo||'—')}${m.estornadaEm?'<br><small class="sb-estornada">estornada</small>':''}</td>
       <td>${m.tipo==='estorno'||m.estornadaEm?'—':`<button class="om-icon-btn" title="Estornar esta movimentação (devolve o estoque)" onclick="estornarMovEstoque('${m.id}')"><i class="fas fa-undo"></i></button>`}</td>
-    </tr>`).join('')
-    : '<tr><td colspan="6" class="om-empty">Nenhuma movimentação registrada para esta peça.</td></tr>';
-  const area=document.getElementById('sb-detalhe-area');
-  area.innerHTML=`<section class="eq-detalhe" id="sb-detalhe">
-    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-      <h3><i class="fas fa-boxes"></i> ${escapeHtml(peca.codigo)} — ${escapeHtml(peca.descricao||'')}</h3>
-      <span><button class="btn btn-sm btn-outline-light" onclick="abrirMovimentacaoPeca('${peca.id}')"><i class="fas fa-exchange-alt"></i> Movimentar</button>
-      <button class="btn btn-sm btn-outline-light" onclick="document.getElementById('sb-detalhe-area').innerHTML=''">Fechar</button></span>
+    </tr>`).join('');
+}
+function movsHistoricoFiltradas(peca){
+  const movs=movsDaPeca(peca);
+  const busca=normalizarTextoEq(sbHistModalEstado?.busca||'');
+  const tipo=sbHistModalEstado?.tipo||'';
+  const rotulo={entrada:'Entrada',saida:'Saída',ajuste:'Ajuste',estorno:'Estorno'};
+  const filtradas=movs.filter(m=>(!tipo||m.tipo===tipo)
+    &&(!busca||[dataBRPlano(m.data),rotulo[m.tipo]||m.tipo,m.om,m.motivo,fmtQtdEstoque(m.quantidade),m.estornadaEm?'estornada':''].some(x=>normalizarTextoEq(x).includes(busca))));
+  return {movs,filtradas};
+}
+function htmlHistoricoPeca(peca){
+  const {movs,filtradas}=movsHistoricoFiltradas(peca);
+  const busca=sbHistModalEstado?.busca||'';
+  const tipo=sbHistModalEstado?.tipo||'';
+  const opcao=(v,r)=>`<option value="${v}"${tipo===v?' selected':''}>${r}</option>`;
+  return `<section class="eq-detalhe sb-hist-detalhe" id="sb-detalhe">
+    <div class="sb-hist-topo">
+      <h3 id="sb-hist-titulo"><i class="fas fa-history"></i> ${escapeHtml(peca.codigo)} — ${escapeHtml(peca.descricao||'')}</h3>
+      <span class="item-detalhe-acoes"><button type="button" class="btn btn-sm btn-outline-light sb-hist-movimentar" onclick="abrirMovimentacaoPeca('${peca.id}')"><i class="fas fa-exchange-alt"></i> Movimentar</button>
+      <button type="button" class="item-detalhe-fechar" aria-label="Fechar histórico de movimentações" title="Fechar" onclick="fecharHistoricoPeca()"><i class="fas fa-times"></i></button></span>
     </div>
+    <div class="sb-hist-corpo">
     <p class="text-muted mb-2">Estoque: <strong>${escapeHtml(fmtQtdEstoque(peca.estoque))} ${escapeHtml(peca.unidade||'un')}</strong> · mínimo ${escapeHtml(fmtQtdEstoque(peca.minimo))} · local: <strong>${escapeHtml(peca.local||'—')}</strong>${peca.equipamentos?' · equipamentos: <strong>'+escapeHtml(peca.equipamentos)+'</strong>':''}</p>
     ${peca.marca?`<p class="mb-2">Marca/fabricante: <strong>${escapeHtml(peca.marca)}</strong> · ${ehSobressalente(peca)?'Sobressalente (com estoque)':'Só catálogo (não sobressalente)'}</p>`:''}
     ${peca.narrativa?`<p class="mb-3"><strong>Narrativa:</strong> ${escapeHtml(peca.narrativa)}</p>`:''}
     ${peca.observacoes?`<p class="mb-3">${escapeHtml(peca.observacoes)}</p>`:''}
-    <h4 class="mb-2">Histórico de movimentações (${movs.length})</h4>
-    <div class="table-responsive"><table class="table table-hover align-middle"><thead><tr><th>Data</th><th>Tipo</th><th>Quantidade</th><th>OM</th><th>Motivo</th><th>Ações</th></tr></thead><tbody>${linhas}</tbody></table></div>
+    <h4 class="mb-2" id="sb-hist-contagem">Histórico de movimentações (${filtradas.length===movs.length?movs.length:filtradas.length+' de '+movs.length})</h4>
+    <div class="sb-hist-filtros">
+      <input type="text" id="sb-hist-busca" class="form-control" placeholder="Buscar por motivo, OM, data..." value="${escapeHtml(busca)}" oninput="filtrarHistoricoPeca()">
+      <select id="sb-hist-tipo" class="form-control" onchange="filtrarHistoricoPeca()">${opcao('','Todos os tipos')}${opcao('entrada','Entradas')}${opcao('saida','Saídas')}${opcao('ajuste','Ajustes')}${opcao('estorno','Estornos')}</select>
+    </div>
+    <div class="table-responsive"><table class="table table-hover align-middle"><thead><tr><th>Data</th><th>Tipo</th><th>Quantidade</th><th>OM</th><th>Motivo</th><th>Ações</th></tr></thead><tbody id="sb-hist-linhas">${linhasHistoricoPecaHTML(peca,filtradas)}</tbody></table></div>
+    </div>
   </section>`;
-  area.scrollIntoView({behavior:'smooth',block:'start'});
 }
-
+function filtrarHistoricoPeca(){
+  if(!sbHistModalEstado)return;
+  sbHistModalEstado.busca=document.getElementById('sb-hist-busca')?.value||'';
+  sbHistModalEstado.tipo=document.getElementById('sb-hist-tipo')?.value||'';
+  const peca=lerSobressalentes().find(p=>p.id===sbHistModalEstado.pecaId);
+  if(!peca)return;
+  // Só linhas e contagem: o campo de busca não perde o foco ao digitar.
+  const {movs,filtradas}=movsHistoricoFiltradas(peca);
+  const tbody=document.getElementById('sb-hist-linhas');
+  if(tbody)tbody.innerHTML=linhasHistoricoPecaHTML(peca,filtradas);
+  const contagem=document.getElementById('sb-hist-contagem');
+  if(contagem)contagem.textContent=`Histórico de movimentações (${filtradas.length===movs.length?movs.length:filtradas.length+' de '+movs.length})`;
+}
+function atualizarHistoricoPecaPopup(){
+  const modal=document.getElementById('sb-hist-modal');
+  if(!modal||!sbHistModalEstado)return;
+  const peca=lerSobressalentes().find(p=>p.id===sbHistModalEstado.pecaId);
+  if(!peca){fecharHistoricoPeca();return;}
+  const corpoAnterior=modal.querySelector('.sb-hist-corpo');
+  const rolagem=corpoAnterior?corpoAnterior.scrollTop:0;
+  modal.querySelector('.sb-hist-janela').innerHTML=htmlHistoricoPeca(peca);
+  const corpo=modal.querySelector('.sb-hist-corpo');
+  if(corpo)corpo.scrollTop=rolagem;
+}
+function abrirHistoricoPeca(id){
+  const peca=lerSobressalentes().find(p=>p.id===id);
+  if(!peca) return;
+  fecharMovimentacaoPeca();
+  const jaAberto=document.getElementById('sb-hist-modal');
+  if(jaAberto&&sbHistModalEstado&&sbHistModalEstado.pecaId===id){atualizarHistoricoPecaPopup();return;}
+  fecharHistoricoPeca();
+  sbHistModalEstado={...capturarEstadoPopupEstoque('abrirHistoricoPeca',id),pecaId:id,busca:'',tipo:''};
+  const modal=document.createElement('div');
+  modal.id='sb-hist-modal';
+  modal.className='item-detalhe-modal om-form-modal sb-hist-modal';
+  modal.setAttribute('role','dialog');
+  modal.setAttribute('aria-modal','true');
+  modal.setAttribute('aria-labelledby','sb-hist-titulo');
+  modal.innerHTML=`<section class="item-detalhe-janela om-form-janela sb-hist-janela">${htmlHistoricoPeca(peca)}</section>`;
+  modal.addEventListener('click',event=>{if(event.target===modal)fecharHistoricoPeca();});
+  document.body.appendChild(modal);
+  document.body.style.overflow='hidden';
+  document.addEventListener('keydown',teclaPopupEstoque);
+  modal.querySelector('.sb-hist-movimentar')?.focus({preventScroll:true});
+}
 // Estorno: desfaz uma movimentacao errada devolvendo o estoque, sem apagar
 // o historico. A movimentacao original fica marcada como estornada e entra
 // uma linha de estorno. E assim que se corrige uma saida duplicada.
@@ -7317,7 +7461,7 @@ function estornarMovEstoque(movId){
     }
   }
   renderizarSobressalentes();renderizarItensSistema();
-  abrirHistoricoPeca(peca.id);
+  atualizarHistoricoPecaPopup();
   alert(`Estorno registrado: ${peca.codigo} agora tem ${fmtQtdEstoque(novo)} ${peca.unidade||'un'}.`);
 }
 function abrirImportarPecas(){

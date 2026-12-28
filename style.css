@@ -2121,6 +2121,22 @@ mark.doc-destaque{background:#facc15;color:#111827;border-radius:3px;padding:0 2
 
 /* Formulário do item (Sobressalentes/Itens) em janela suspensa */
 .item-detalhe-janela.sb-form-janela{width:min(980px,100%)}
+/* Entrada/saída e histórico de estoque em janela suspensa (Sobressalentes
+   e Itens do sistema): mesmo padrão das Análises, visual preto mesmo fora
+   da página; movimentação abre por cima do histórico. */
+.sb-mov-modal{z-index:3100}
+.item-detalhe-janela.sb-mov-janela{width:min(860px,100%)}
+.item-detalhe-janela.sb-hist-janela{width:min(980px,100%)}
+.sb-mov-modal .form-control,.sb-hist-modal .form-control{background:#0b1220!important;border:1px solid #334155;color:#f8fafc!important}
+.sb-mov-modal .form-control::placeholder,.sb-hist-modal .form-control::placeholder{color:#64748b}
+.sb-mov-modal .text-muted,.sb-hist-modal .text-muted{color:#94a3b8!important}
+.sb-hist-detalhe{margin-top:0;border:0;border-radius:0;padding:0;display:flex;flex-direction:column;min-height:0;max-height:inherit;background:#111827}
+.sb-hist-topo{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;padding:18px 22px 12px;border-bottom:1px solid #263449;background:#111827}
+.sb-hist-topo h3{margin:0;overflow-wrap:anywhere}
+.sb-hist-corpo{overflow-y:auto;overscroll-behavior:contain;padding:16px 22px 22px;background:#000}
+.sb-hist-filtros{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.sb-hist-filtros .form-control{flex:1 1 220px;min-height:42px}
+@media(max-width:640px){.sb-hist-topo{padding:16px}.sb-hist-corpo{padding:14px 16px 18px}}
 /* Sobressalentes/Itens: editar abre com todos os campos bloqueados;
    só libera digitando o código atual (Desbloquear edição) */
 .sb-campo-travado,.sb-codigo-travado{background:#1e293b!important;color:#94a3b8!important;cursor:not-allowed;border-style:dashed}

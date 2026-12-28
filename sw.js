@@ -1,11 +1,11 @@
 /* PCM Pro — service worker (app instalável / offline) */
-const CACHE = 'pcm-pro-v173-20261227-postits';
+const CACHE = 'pcm-pro-v174-20261227-estoque-popup';
 const APP_SHELL = [
   './',
   './index.html',
-  './style.css?v=20261227v173-postits',
-  './script.js?v=20261227v173-postits',
-  './pwa.js?v=20261227v173-postits',
+  './style.css?v=20261227v174-estoque-popup',
+  './script.js?v=20261227v174-estoque-popup',
+  './pwa.js?v=20261227v174-estoque-popup',
   './manifest.webmanifest',
   './icon-192.png',
   './icon-512.png',
