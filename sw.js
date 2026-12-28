@@ -1,11 +1,11 @@
 /* PCM Pro — service worker (app instalável / offline) */
-const CACHE = 'pcm-pro-v172-20261227-linhas-justinhas';
+const CACHE = 'pcm-pro-v173-20261227-postits';
 const APP_SHELL = [
   './',
   './index.html',
-  './style.css?v=20261227v172-linhas-justinhas',
-  './script.js?v=20261227v172-linhas-justinhas',
-  './pwa.js?v=20261227v172-linhas-justinhas',
+  './style.css?v=20261227v173-postits',
+  './script.js?v=20261227v173-postits',
+  './pwa.js?v=20261227v173-postits',
   './manifest.webmanifest',
   './icon-192.png',
   './icon-512.png',

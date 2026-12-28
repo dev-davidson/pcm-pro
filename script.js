@@ -892,6 +892,243 @@ salvarLocalStorage(`pcm_anotacoes_${usuarioAtual}`, []);
 carregarAnotacoes();
 }
 }
+// ==================== POST-ITS ====================
+// Pedido de Davidson (27/12/2026): as informações do dia a dia que ele
+// anotava em TXT solto (pessoas/HH do turno, nomes dos mecânicos) viram
+// papelzinhos coloridos dentro do app, abaixo da Programação do Dia.
+// Separado das Anotações (fila de corretivas): chave própria por usuário,
+// autosave a cada mudança, backup/restaurar/mescla e TXT para fora.
+const POSTIT_CORES=['amarelo','verde','azul','rosa','roxo','laranja'];
+let postItSelecionadoId=null;
+function chavePostIts(){ return `pcm_postits_${usuarioAtual}`; }
+function postItCorValida(cor){
+  const c=String(cor||'').trim().toLowerCase();
+  return POSTIT_CORES.includes(c)?c:'amarelo';
+}
+function postItNormalizar(p){
+  if(!p||typeof p!=='object')return null;
+  const titulo=String(p.titulo||'').trim(), texto=String(p.texto||'').trim();
+  if(!titulo&&!texto)return null;
+  return {
+    id:p.id||('postit-'+Date.now()+'-'+Math.random().toString(36).slice(2,8)),
+    titulo:titulo||'SEM TÍTULO',
+    texto,
+    cor:postItCorValida(p.cor),
+    fixado:!!p.fixado,
+    criadaEm:p.criadaEm||'',
+    atualizadaEm:p.atualizadaEm||p.criadaEm||''
+  };
+}
+function lerPostIts(){
+  return lerListaLocalStorage(chavePostIts()).map(postItNormalizar).filter(Boolean);
+}
+function salvarPostIts(lista){
+  const ok=salvarLocalStorage(chavePostIts(),(lista||[]).map(postItNormalizar).filter(Boolean));
+  if(ok)marcarDadosAlterados('postits');
+  return ok;
+}
+function postItsOrdenados(lista){
+  return (lista||[]).slice().sort((a,b)=>
+    (Number(b.fixado)-Number(a.fixado))||
+    String(b.atualizadaEm||'').localeCompare(String(a.atualizadaEm||''))||
+    String(b.criadaEm||'').localeCompare(String(a.criadaEm||'')));
+}
+function postItDataRotulo(p){
+  const t=p.atualizadaEm||p.criadaEm;
+  if(!t)return '';
+  const d=new Date(t);
+  return Number.isNaN(d.getTime())?'':d.toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'});
+}
+function renderizarPostIts(){
+  const grade=document.getElementById('postits-grade');
+  if(!grade)return;
+  const todos=postItsOrdenados(lerPostIts());
+  const busca=normalizarTextoEq(document.getElementById('postits-busca')?.value||'');
+  const visiveis=busca
+    ?todos.filter(p=>normalizarTextoEq(p.titulo+' '+p.texto).includes(busca))
+    :todos;
+  if(postItSelecionadoId&&!todos.some(p=>String(p.id)===String(postItSelecionadoId)))postItSelecionadoId=null;
+  const contagem=document.getElementById('postits-contagem');
+  if(contagem)contagem.textContent=todos.length
+    ?`${visiveis.length} de ${todos.length} post-it${todos.length===1?'':'s'}`
+    :'';
+  const btnSel=document.getElementById('postits-baixar-selecionado');
+  if(btnSel)btnSel.disabled=!postItSelecionadoId;
+  if(!todos.length){
+    grade.innerHTML='<div class="postits-vazio">Nenhum post-it ainda.</div>';
+    return;
+  }
+  if(!visiveis.length){
+    grade.innerHTML='<div class="postits-vazio">Nenhum post-it encontrado na busca.</div>';
+    return;
+  }
+  grade.innerHTML=visiveis.map(p=>`
+<article class="postit postit-${p.cor}${String(p.id)===String(postItSelecionadoId)?' selecionado':''}" data-postit-id="${escapeHtml(String(p.id))}" onclick="selecionarPostIt('${escapeHtml(String(p.id))}')" tabindex="0" aria-label="${escapeHtml(p.titulo)}">
+  <div class="postit-topo"><strong>${escapeHtml(p.titulo)}</strong>${p.fixado?'<span class="postit-fixado" title="Fixado no topo"><i class="fas fa-thumbtack"></i></span>':''}</div>
+  <div class="postit-texto">${escapeHtml(p.texto)}</div>
+  <div class="postit-rodape">
+    <span class="postit-data">${escapeHtml(postItDataRotulo(p))}</span>
+    <span class="postit-acoes">
+      <button type="button" onclick="event.stopPropagation();alternarFixarPostIt('${escapeHtml(String(p.id))}')" title="${p.fixado?'Desafixar':'Fixar no topo'}"><i class="fas fa-thumbtack"></i> ${p.fixado?'Desafixar':'Fixar'}</button>
+      <button type="button" onclick="event.stopPropagation();novoPostIt('${escapeHtml(String(p.id))}')" title="Editar"><i class="fas fa-edit"></i> Editar</button>
+      <button type="button" onclick="event.stopPropagation();baixarPostItsTxt('${escapeHtml(String(p.id))}')" title="Baixar TXT deste post-it"><i class="fas fa-download"></i> TXT</button>
+      <button type="button" onclick="event.stopPropagation();excluirPostIt('${escapeHtml(String(p.id))}')" title="Excluir"><i class="fas fa-trash"></i> Excluir</button>
+    </span>
+  </div>
+</article>`).join('');
+}
+function selecionarPostIt(id){
+  postItSelecionadoId=String(postItSelecionadoId)===String(id)?null:id;
+  renderizarPostIts();
+}
+function postItCoresHTML(corAtual){
+  const atual=postItCorValida(corAtual);
+  return `<div class="postit-cores" role="radiogroup" aria-label="Cor do post-it">${POSTIT_CORES.map(cor=>`
+    <label class="postit-cor-opcao" title="${cor}"><input type="radio" name="postit-cor" value="${cor}"${cor===atual?' checked':''}><span class="postit-cor-amostra postit-${cor}"></span><span>${cor}</span></label>`).join('')}</div>`;
+}
+function postItCorEscolhida(){
+  return postItCorValida(document.querySelector('input[name="postit-cor"]:checked')?.value);
+}
+function novoPostIt(id){
+  const existente=id?lerPostIts().find(p=>String(p.id)===String(id)):null;
+  if(id&&!existente){alert('Post-it não encontrado.');return;}
+  const corpo=`
+  <div class="postit-form">
+    <label>Título<input type="text" id="postit-titulo" class="form-control" value="${escapeHtml(existente?.titulo||'')}" placeholder="Ex.: TURNO DE HOJE"></label>
+    <label>Texto<textarea id="postit-texto" class="form-control" rows="9" placeholder="Ex.: 5 MECÂNICOS — BRUNO, CARLOS, DIEGO... HH DISPONÍVEL: 50:00">${escapeHtml(existente?.texto||'')}</textarea></label>
+    <div><span class="postit-form-rotulo">Cor</span>${postItCoresHTML(existente?.cor||'amarelo')}</div>
+    <label class="postit-form-fixar"><input type="checkbox" id="postit-fixado"${existente?.fixado?' checked':''}> Fixar no topo</label>
+    <div class="postit-form-acoes">
+      <button type="button" class="btn btn-outline-light" onclick="fecharVisualizacaoRapida()">Cancelar</button>
+      <button type="button" class="btn btn-primary" onclick="salvarPostItForm('${existente?escapeHtml(String(existente.id)):''}')"><i class="fas fa-save"></i> Salvar post-it</button>
+    </div>
+  </div>`;
+  abrirVisualizacaoRapida(existente?'Editar post-it':'Novo post-it','fa-note-sticky',corpo,'');
+  document.getElementById('postit-titulo')?.focus({preventScroll:true});
+}
+function salvarPostItForm(id){
+  const titulo=String(document.getElementById('postit-titulo')?.value||'').trim();
+  const texto=String(document.getElementById('postit-texto')?.value||'').trim();
+  if(!titulo&&!texto){alert('Digite o título ou o texto do post-it.');return false;}
+  const agora=new Date().toISOString();
+  const lista=lerPostIts();
+  const indice=id?lista.findIndex(p=>String(p.id)===String(id)):-1;
+  const registro={
+    id:indice>=0?lista[indice].id:('postit-'+Date.now()+'-'+Math.random().toString(36).slice(2,8)),
+    titulo:titulo||'SEM TÍTULO',
+    texto,
+    cor:postItCorEscolhida(),
+    fixado:!!document.getElementById('postit-fixado')?.checked,
+    criadaEm:indice>=0?(lista[indice].criadaEm||agora):agora,
+    atualizadaEm:agora
+  };
+  if(indice>=0)lista[indice]=registro; else lista.push(registro);
+  if(!salvarPostIts(lista))return false;
+  postItSelecionadoId=registro.id;
+  fecharVisualizacaoRapida();
+  renderizarPostIts();
+  return true;
+}
+function alternarFixarPostIt(id){
+  const lista=lerPostIts();
+  const p=lista.find(x=>String(x.id)===String(id));
+  if(!p)return false;
+  p.fixado=!p.fixado;
+  p.atualizadaEm=new Date().toISOString();
+  if(!salvarPostIts(lista))return false;
+  renderizarPostIts();
+  return true;
+}
+function excluirPostIt(id){
+  const p=lerPostIts().find(x=>String(x.id)===String(id));
+  if(!p)return false;
+  if(!confirm(`Excluir o post-it "${p.titulo}"?`))return false;
+  if(!salvarPostIts(lerPostIts().filter(x=>String(x.id)!==String(id))))return false;
+  if(String(postItSelecionadoId)===String(id))postItSelecionadoId=null;
+  renderizarPostIts();
+  return true;
+}
+function postItTituloDoTexto(texto,padrao){
+  const primeira=String(texto||'').split(/\r?\n/).map(l=>l.trim()).find(Boolean)||'';
+  return (primeira?primeira.slice(0,60):(padrao||'ANOTAÇÃO DO TXT'));
+}
+function criarPostItDeTexto(texto,titulo,cor){
+  const limpo=String(texto||'').replace(/\r\n/g,'\n').trim();
+  if(!limpo)return null;
+  const agora=new Date().toISOString();
+  const registro={
+    id:'postit-'+Date.now()+'-'+Math.random().toString(36).slice(2,8),
+    titulo:String(titulo||'').trim()||postItTituloDoTexto(limpo),
+    texto:limpo,
+    cor:postItCorValida(cor||'amarelo'),
+    fixado:false,
+    criadaEm:agora,
+    atualizadaEm:agora
+  };
+  const lista=lerPostIts();lista.push(registro);
+  if(!salvarPostIts(lista))return null;
+  postItSelecionadoId=registro.id;
+  renderizarPostIts();
+  return registro;
+}
+function abrirColarTxtPostIt(){
+  const corpo=`
+  <div class="postit-form">
+    <label>Título (opcional)<input type="text" id="postit-colar-titulo" class="form-control" placeholder="Sem título, sai da primeira linha"></label>
+    <label>Texto do TXT<textarea id="postit-colar-texto" class="form-control" rows="12" placeholder="Cole aqui o texto do seu TXT..."></textarea></label>
+    <div><span class="postit-form-rotulo">Cor</span>${postItCoresHTML('amarelo')}</div>
+    <div class="postit-form-acoes">
+      <button type="button" class="btn btn-outline-light" onclick="fecharVisualizacaoRapida()">Cancelar</button>
+      <button type="button" class="btn btn-primary" onclick="confirmarColarTxtPostIt()"><i class="fas fa-note-sticky"></i> Criar post-it</button>
+    </div>
+  </div>`;
+  abrirVisualizacaoRapida('Colar TXT','fa-paste',corpo,'');
+  document.getElementById('postit-colar-texto')?.focus({preventScroll:true});
+}
+function confirmarColarTxtPostIt(){
+  const texto=String(document.getElementById('postit-colar-texto')?.value||'').trim();
+  if(!texto){alert('Cole o texto do TXT antes de criar o post-it.');return false;}
+  const titulo=String(document.getElementById('postit-colar-titulo')?.value||'').trim();
+  const criado=criarPostItDeTexto(texto,titulo,postItCorEscolhida());
+  if(!criado)return false;
+  fecharVisualizacaoRapida();
+  renderizarPostIts();
+  return true;
+}
+async function importarPostItTxt(event){
+  const arquivo=event?.target?.files&&event.target.files[0];
+  if(event?.target)event.target.value='';
+  if(!arquivo)return false;
+  let texto='';
+  try{ texto=await arquivo.text(); }
+  catch(e){ alert('Não foi possível ler esse arquivo TXT.'); return false; }
+  if(!String(texto||'').trim()){alert('Esse TXT está vazio: nenhum post-it foi criado.');return false;}
+  const titulo=String(arquivo.name||'').replace(/\.[^.]+$/,'').trim();
+  const criado=criarPostItDeTexto(texto,titulo,'amarelo');
+  if(!criado)return false;
+  alert(`Post-it criado do TXT "${arquivo.name}": ${criado.titulo}.`);
+  return true;
+}
+function postItsParaTxt(lista){
+  return postItsOrdenados(lista||[])
+    .map(p=>[maiusculasTexto(p.titulo),'',maiusculasTexto(p.texto)].join('\r\n').trim())
+    .join('\r\n\r\n----------------------------------------\r\n\r\n')+'\r\n';
+}
+async function baixarPostItsTxt(id){
+  const todos=lerPostIts();
+  const lista=id?todos.filter(p=>String(p.id)===String(id)):postItsOrdenados(todos);
+  if(!lista.length){alert(id?'Post-it não encontrado.':'Nenhum post-it para baixar em TXT.');return false;}
+  const nome=id
+    ?'postit-'+String(lista[0].titulo||'sem-titulo').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40)+'.txt'
+    :'postits-pcm.txt';
+  await salvarArquivoApp(new Blob(['\ufeff'+postItsParaTxt(lista)],{type:'text/plain;charset=utf-8;'}),nome);
+  return true;
+}
+function baixarPostItSelecionadoTxt(){
+  if(!postItSelecionadoId){alert('Selecione um post-it para baixar só ele em TXT.');return false;}
+  return baixarPostItsTxt(postItSelecionadoId);
+}
+
 
 // ==================== LIMPAR FORMULÁRIO ====================
 function limparFormulario() {
@@ -979,7 +1216,7 @@ function alternarTopbarMenu(evento,botao){
 function topbarBotaoPrincipal(pageId,rotulo,botoes){
   const botoesBtn=Array.from(botoes.querySelectorAll(':scope > button, :scope > label.btn'));
   if(pageId==='programacao-dia'&&rotulo==='Saída') return botoes.querySelector('.pd-copiar-principal');
-  if(rotulo==='Cadastro'||rotulo==='Relatório'||rotulo==='Anotação') return botoesBtn[0]||null;
+  if(rotulo==='Cadastro'||rotulo==='Relatório'||rotulo==='Anotação'||rotulo==='Post-it') return botoesBtn[0]||null;
   if(rotulo==='Cálculo') return botoesBtn.find(b=>b.classList.contains('btn-primary'))||null;
   if(pageId==='mapa52'&&rotulo==='Mapa') return botoesBtn.find(b=>b.classList.contains('btn-primary'))||null;
   if(pageId==='programacao'&&rotulo==='Semana') return botoesBtn.find(b=>b.classList.contains('btn-primary'))||null;
@@ -1249,7 +1486,7 @@ function alternarPagina(pageId) {
 // (pedido de Davidson, 22/12/2026); nas outras telas continua igual:
 // Enter filtra o Histórico.
 const buscaWrap=document.getElementById('busca-global-wrap');
-if(buscaWrap)buscaWrap.hidden=(pageId==='dashboard'||pageId==='metricas'||pageId==='equipamentos'||pageId==='planos'||pageId==='ordens'||pageId==='programacao'||pageId==='programacao-dia'||pageId==='tecnicos'||pageId==='sobressalentes'||pageId==='itens-sistema'||pageId==='analises'||pageId==='mapa52'||pageId==='anotacoes'||pageId==='historico'||pageId==='config'||pageId==='documentacao'||pageId==='agenda'||pageId==='codigos'||pageId==='dashboard-executivo');
+if(buscaWrap)buscaWrap.hidden=(pageId==='dashboard'||pageId==='metricas'||pageId==='equipamentos'||pageId==='planos'||pageId==='ordens'||pageId==='programacao'||pageId==='programacao-dia'||pageId==='tecnicos'||pageId==='sobressalentes'||pageId==='itens-sistema'||pageId==='analises'||pageId==='mapa52'||pageId==='postits'||pageId==='anotacoes'||pageId==='historico'||pageId==='config'||pageId==='documentacao'||pageId==='agenda'||pageId==='codigos'||pageId==='dashboard-executivo');
 document.querySelectorAll('.page').forEach(page => page.classList.remove('active'));
 document.getElementById(`page-${pageId}`).classList.add('active');
 
@@ -1266,6 +1503,7 @@ if(typeof atualizarAlertaVencidas==='function')atualizarAlertaVencidas();
 if (pageId === 'dashboard') atualizarDashboard();
 if (pageId === 'metricas') atualizarRetrabalhoIndicadores();
 if (pageId === 'historico') exibirHistorico();
+if (pageId === 'postits') renderizarPostIts();
 if (pageId === 'anotacoes') carregarAnotacoes();
 if (pageId === 'ordens') renderizarOrdens();
 if (pageId === 'equipamentos') renderizarEquipamentos();
@@ -11009,6 +11247,7 @@ function coletarDadosBackupAtual(){
     programacaoDia:lerProgramacaoDia(),
     programacaoDiaHistorico:lerProgramacaoDiaHistorico(),
     anotacoes:lerListaLocalStorage(`pcm_anotacoes_${usuarioAtual}`),
+    postits:lerPostIts(),
     historico:lerListaLocalStorage(`historicoMetricas_${usuarioAtual}`),
     analises:lerAnalises(),
     fmea:lerFMEA(),
@@ -11029,7 +11268,7 @@ async function fazerBackupCompleto(opcoes){
   const onde=salvo.via==='pasta'
     ?`Salvo na pasta "${salvo.pasta}" como ${salvo.nome}.`
     :`Baixado como ${salvo.nome} (pasta de downloads deste aparelho).`;
-  alert(`Backup gerado. ${onde}\n\nCom ${dados.equipamentos.length} equipamentos, ${dados.planos.length} planos, ${dados.ordens.length} ordens (com ${dados.ordens.reduce((t,o)=>t+anexosOrdem(o).length,0)} anexos de foto/desenho), ${dados.sobressalentes.length} itens do sistema (${dados.sobressalentes.filter(ehSobressalente).length} sobressalentes, com narrativa), ${dados.ordens.reduce((t,o)=>t+itensVinculadosOrdem(o).length,0)} itens vinculados nas ordens, ${dados.tecnicos.length} técnicos (${dados.tecnicos.filter(tecnicoAtivo).length} ativos), a HH disponível da programação semanal, o histórico da programação do dia (${Object.keys(dados.programacaoDiaHistorico.dias).length} dia(s) salvo(s)), ${dados.anotacoes.length} anotações, ${dados.historico.length} registros de histórico, ${dados.analises.length} análises PCM, ${dados.fmea.length} modo(s) de falha do FMEA, ${dados.ordens.filter(o=>o.retrabalhoConfirmacao).length} decisão(ões) de retrabalho (confirmado/descartado)${dados.mapa52?' e as colunas do Mapa 52 Semanas':''}.`);
+  alert(`Backup gerado. ${onde}\n\nCom ${dados.equipamentos.length} equipamentos, ${dados.planos.length} planos, ${dados.ordens.length} ordens (com ${dados.ordens.reduce((t,o)=>t+anexosOrdem(o).length,0)} anexos de foto/desenho), ${dados.sobressalentes.length} itens do sistema (${dados.sobressalentes.filter(ehSobressalente).length} sobressalentes, com narrativa), ${dados.ordens.reduce((t,o)=>t+itensVinculadosOrdem(o).length,0)} itens vinculados nas ordens, ${dados.tecnicos.length} técnicos (${dados.tecnicos.filter(tecnicoAtivo).length} ativos), a HH disponível da programação semanal, o histórico da programação do dia (${Object.keys(dados.programacaoDiaHistorico.dias).length} dia(s) salvo(s)), ${dados.anotacoes.length} anotações, ${(dados.postits||[]).length} post-its, ${dados.historico.length} registros de histórico, ${dados.analises.length} análises PCM, ${dados.fmea.length} modo(s) de falha do FMEA, ${dados.ordens.filter(o=>o.retrabalhoConfirmacao).length} decisão(ões) de retrabalho (confirmado/descartado)${dados.mapa52?' e as colunas do Mapa 52 Semanas':''}.`);
   return dados;
 }
 
@@ -11046,7 +11285,7 @@ async function abrirZerarApp(){
   const corpo=`
     <div class="zerar-aviso">
       <p><strong>Backup completo salvo agora</strong> (${backup.arquivoBackup&&backup.arquivoBackup.via==='pasta'?`na pasta "${backup.arquivoBackup.pasta}" como `:''}${backup.arquivoBackup?backup.arquivoBackup.nome:''}). Guarde esse arquivo: é ele que permite voltar atrás.</p>
-      <p>Zerar apaga <strong>tudo</strong> deste usuário neste aparelho: ordens, planos, equipamentos, técnicos, itens/sobressalentes e movimentações de estoque, programação semanal e do dia (com o histórico de dias salvos), análises PCM, FMEA dos equipamentos, indicadores/histórico, anotações e colunas do Mapa 52 Semanas.</p>
+      <p>Zerar apaga <strong>tudo</strong> deste usuário neste aparelho: ordens, planos, equipamentos, técnicos, itens/sobressalentes e movimentações de estoque, programação semanal e do dia (com o histórico de dias salvos), análises PCM, FMEA dos equipamentos, indicadores/histórico, anotações, post-its e colunas do Mapa 52 Semanas.</p>
       <p>O login continua aberto e o período volta ao mês atual. Depois é só importar os dados atualizados pelo Excel em <strong>Importar e exportar planilha</strong>.</p>
       <label for="zerar-confirmacao"><strong>Para confirmar, digite ZERAR:</strong></label>
       <input type="text" id="zerar-confirmacao" class="form-control mt-2" autocomplete="off" autocapitalize="characters" placeholder="ZERAR" aria-label="Digite ZERAR para confirmar">
@@ -11070,7 +11309,7 @@ function confirmarZerarApp(){
   const chaves=[
     chaveEquipamentos(),chavePlanos(),chaveOrdens(),chaveTecnicos(),
     chaveSobressalentes(),chaveMovEstoque(),chaveProgramacao(),chaveAnalises(),chaveFMEA(),chaveProgramacaoDia(),chaveProgramacaoDiaHistorico(),
-    `pcm_anotacoes_${usuarioAtual}`,`historicoMetricas_${usuarioAtual}`
+    `pcm_anotacoes_${usuarioAtual}`,chavePostIts(),`historicoMetricas_${usuarioAtual}`
   ];
   backupSujoSuprimido=true;
   chaves.forEach(chave=>localStorage.removeItem(chave));
@@ -11092,7 +11331,7 @@ function confirmarZerarApp(){
   if(typeof MAPA52_CAMPOS!=='undefined')MAPA52_CAMPOS.forEach(c=>{const el=document.getElementById('mapa52-'+c);if(el)el.value='';});
   if(typeof mapa52AtualizarContagens==='function')mapa52AtualizarContagens();
   if(typeof inicializarPeriodo==='function')inicializarPeriodo();
-  ['renderizarEquipamentos','renderizarPlanos','renderizarOrdens','renderizarProgramacao','renderizarProgramacaoDia','renderizarTecnicos','renderizarSobressalentes','renderizarItensSistema','renderizarAnalises','carregarAnotacoes','exibirHistorico','atualizarDashboard','atualizarBackupUI'].forEach(fn=>{
+  ['renderizarEquipamentos','renderizarPlanos','renderizarOrdens','renderizarProgramacao','renderizarProgramacaoDia','renderizarTecnicos','renderizarSobressalentes','renderizarItensSistema','renderizarAnalises','carregarAnotacoes','renderizarPostIts','exibirHistorico','atualizarDashboard','atualizarBackupUI'].forEach(fn=>{
     if(typeof window[fn]==='function')window[fn]();
   });
   alert('App zerado. Pronto para importar os dados atualizados pelo Excel em Configurações e Importação → Subir planilha preenchida.');
@@ -11114,6 +11353,7 @@ const MESCLA_COLECOES=[
   ['sobressalentes','Itens/Sobressalentes',r=>normalizarTextoEq(r.codigo)||String(r.id||'')],
   ['movimentacoesEstoque','Movimentações de estoque',r=>String(r.id||'')],
   ['anotacoes','Anotações',r=>String(r.id||'')],
+  ['postits','Post-its',r=>String(r.id||'')],
   ['historico','Indicadores salvos',r=>String(r.id||'')],
   ['analises','Análises PCM',r=>String(r.id||'')],
   ['fmea','FMEA',r=>String(r.id||'')||(normalizarTextoEq(r.tag)+'|'+normalizarTextoEq(r.modoFalha||r.modo||''))]
@@ -11249,7 +11489,7 @@ function mesclaEstimativaArmazenamento(dados){
   const substituidas=new Set([
     chaveEquipamentos(),chavePlanos(),chaveOrdens(),chaveTecnicos(),chaveSobressalentes(),
     chaveMovEstoque(),chaveAnalises(),chaveFMEA(),chaveProgramacao(),chaveProgramacaoDia(),
-    chaveProgramacaoDiaHistorico(),`pcm_anotacoes_${usuarioAtual}`,`historicoMetricas_${usuarioAtual}`,'pcmProMapa52']);
+    chaveProgramacaoDiaHistorico(),`pcm_anotacoes_${usuarioAtual}`,chavePostIts(),`historicoMetricas_${usuarioAtual}`,'pcmProMapa52']);
   let total=0;
   for(let i=0;i<localStorage.length;i++){
     const chave=localStorage.key(i);
@@ -11262,7 +11502,7 @@ function mesclaEstimativaArmazenamento(dados){
     [chaveMovEstoque()]:dados.movimentacoesEstoque,[chaveAnalises()]:dados.analises,[chaveFMEA()]:dados.fmea,
     [chaveProgramacao()]:dados.programacao,[chaveProgramacaoDia()]:dados.programacaoDia,
     [chaveProgramacaoDiaHistorico()]:dados.programacaoDiaHistorico,
-    [`pcm_anotacoes_${usuarioAtual}`]:dados.anotacoes,[`historicoMetricas_${usuarioAtual}`]:dados.historico,
+    [`pcm_anotacoes_${usuarioAtual}`]:dados.anotacoes,[chavePostIts()]:dados.postits,[`historicoMetricas_${usuarioAtual}`]:dados.historico,
     pcmProMapa52:dados.mapa52};
   Object.entries(valores).forEach(([chave,valor])=>{
     if(valor!==undefined&&valor!==null)total+=chave.length+JSON.stringify(dadosEmMaiusculas(valor)).length;
@@ -11323,7 +11563,7 @@ async function confirmarMesclaBackups(){
   const chaves=[
     chaveEquipamentos(),chavePlanos(),chaveOrdens(),chaveTecnicos(),chaveSobressalentes(),
     chaveMovEstoque(),chaveAnalises(),chaveFMEA(),chaveProgramacao(),chaveProgramacaoDia(),
-    chaveProgramacaoDiaHistorico(),`pcm_anotacoes_${usuarioAtual}`,`historicoMetricas_${usuarioAtual}`,'pcmProMapa52'];
+    chaveProgramacaoDiaHistorico(),`pcm_anotacoes_${usuarioAtual}`,chavePostIts(),`historicoMetricas_${usuarioAtual}`,'pcmProMapa52'];
   const fotografia={};
   chaves.forEach(c=>{fotografia[c]=localStorage.getItem(c);});
   backupSujoSuprimido=true;
@@ -11340,6 +11580,7 @@ async function confirmarMesclaBackups(){
     salvarLocalStorage(chaveProgramacaoDia(),dados.programacaoDia||pdNormalizarEstado(null)),
     salvarLocalStorage(chaveProgramacaoDiaHistorico(),dados.programacaoDiaHistorico||pdNormalizarHistorico(null)),
     salvarLocalStorage(`pcm_anotacoes_${usuarioAtual}`,dados.anotacoes||[]),
+    salvarLocalStorage(chavePostIts(),dados.postits||[]),
     salvarLocalStorage(`historicoMetricas_${usuarioAtual}`,dados.historico||[])
   ];
   if(dados.mapa52)resultados.push(salvarLocalStorage('pcmProMapa52',dados.mapa52));
@@ -11368,7 +11609,7 @@ async function confirmarMesclaBackups(){
   pdEstado=null;pdUsuarioEstado='';pdHistorico=null;pdUsuarioHistorico='';
   mesclaBackupPendente=null;
   fecharVisualizacaoRapida();
-  ['renderizarEquipamentos','renderizarPlanos','renderizarOrdens','renderizarProgramacao','renderizarProgramacaoDia','renderizarTecnicos','renderizarSobressalentes','renderizarItensSistema','renderizarAnalises','carregarAnotacoes','exibirHistorico','atualizarDashboard','atualizarBackupUI'].forEach(fn=>{
+  ['renderizarEquipamentos','renderizarPlanos','renderizarOrdens','renderizarProgramacao','renderizarProgramacaoDia','renderizarTecnicos','renderizarSobressalentes','renderizarItensSistema','renderizarAnalises','carregarAnotacoes','renderizarPostIts','exibirHistorico','atualizarDashboard','atualizarBackupUI'].forEach(fn=>{
     if(typeof window[fn]==='function')window[fn]();
   });
   marcarDadosAlterados('mescla-backups');
@@ -11408,6 +11649,7 @@ function restaurarBackupCompleto(event){
       equipBackup.forEach(e=>{ if(e&&e.tag&&!idsEq.has(e.id)&&!tagsEq.has(normalizarTextoEq(e.tag))){ equip.push(e); tagsEq.add(normalizarTextoEq(e.tag)); idsEq.add(e.id); } });
     }
     const anot=modo==='substituir'?(dados.anotacoes||[]):mesclar(lerListaLocalStorage(`pcm_anotacoes_${usuarioAtual}`),dados.anotacoes||[]);
+    const postitsRestaurados=modo==='substituir'?(dados.postits||[]):mesclar(lerPostIts(),dados.postits||[]);
     const hist=modo==='substituir'?(dados.historico||[]):mesclar(lerListaLocalStorage(`historicoMetricas_${usuarioAtual}`),dados.historico||[]);
     const planosBackup=Array.isArray(dados.planos)?dados.planos:[];
     let planos;
@@ -11543,6 +11785,7 @@ function restaurarBackupCompleto(event){
     salvarFMEA(fmeaRestaurado);
     backupSujoSuprimido=false;
     salvarLocalStorage(`pcm_anotacoes_${usuarioAtual}`,anot);
+    salvarLocalStorage(chavePostIts(),postitsRestaurados);
     salvarLocalStorage(`historicoMetricas_${usuarioAtual}`,hist);
     if(dados.mapa52){
       try{localStorage.setItem('pcmProMapa52',JSON.stringify(dadosEmMaiusculas(dados.mapa52)));}catch(e){}
@@ -11559,9 +11802,10 @@ function restaurarBackupCompleto(event){
     if(typeof renderizarSobressalentes==='function')renderizarSobressalentes();
     if(typeof renderizarItensSistema==='function')renderizarItensSistema();
     if(typeof carregarAnotacoes==='function')carregarAnotacoes();
+    if(typeof renderizarPostIts==='function')renderizarPostIts();
     if(typeof renderizarAnalises==='function')renderizarAnalises();
     if(typeof atualizarDashboard==='function')atualizarDashboard();
-    alert(`Backup restaurado (${modo}): agora são ${equip.length} equipamentos, ${planos.length} planos, ${ordens.length} ordens, ${sob.length} itens do sistema (${sob.filter(ehSobressalente).length} sobressalentes), ${tecnicos.length} técnicos, ${anot.length} anotações, ${hist.length} registros e ${analises.length} análises PCM${dados.mapa52?', com as colunas do Mapa 52 Semanas':''}.`);
+    alert(`Backup restaurado (${modo}): agora são ${equip.length} equipamentos, ${planos.length} planos, ${ordens.length} ordens, ${sob.length} itens do sistema (${sob.filter(ehSobressalente).length} sobressalentes), ${tecnicos.length} técnicos, ${anot.length} anotações, ${postitsRestaurados.length} post-its, ${hist.length} registros e ${analises.length} análises PCM${dados.mapa52?', com as colunas do Mapa 52 Semanas':''}.`);
   };
   reader.readAsText(file);
 }
