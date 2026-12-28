@@ -1,11 +1,11 @@
 /* PCM Pro — service worker (app instalável / offline) */
-const CACHE = 'pcm-pro-v175-20261227-progdia-equipes';
+const CACHE = 'pcm-pro-v176-20261227-progdia-na-equipe';
 const APP_SHELL = [
   './',
   './index.html',
-  './style.css?v=20261227v175-progdia-equipes',
-  './script.js?v=20261227v175-progdia-equipes',
-  './pwa.js?v=20261227v175-progdia-equipes',
+  './style.css?v=20261227v176-progdia-na-equipe',
+  './script.js?v=20261227v176-progdia-na-equipe',
+  './pwa.js?v=20261227v176-progdia-na-equipe',
   './manifest.webmanifest',
   './icon-192.png',
   './icon-512.png',

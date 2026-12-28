@@ -9387,6 +9387,7 @@ function renderizarProgramacao(){
   grade.innerHTML=dias.map((dia,i)=>{
     const iso=isos[i];
     const doDia=daSemana.filter(o=>String(o.dataPrevista||'').slice(0,10)===iso);
+    const resumoDia=(programacaoDia||{})[iso];
     const secoes=equipesDasOrdens(doDia,{sempreBase:true}).map(equipe=>{
       const lista=doDia.filter(o=>o._equipe===equipe);
       if(equipe==='Sem equipe'&&!lista.length)return '';
@@ -9402,10 +9403,10 @@ function renderizarProgramacao(){
         <div class="pg-hh"><span>HH prog. <strong>${escapeHtml(progFmtHH(prog))}</strong></span>${semHH?'':(()=>{const ed=progEquipeDia(cfg,equipe,iso);return `<span class="pg-hh-campos"><label>Téc. <input type="number" min="0" step="1" class="form-control pg-hh-input pg-tec-input" value="${escapeHtml(ed.tecnicos)}" placeholder="0" title="Quantidade de técnicos desta equipe neste dia" onchange="progSalvarDia('${equipe}','${iso}','tecnicos',this.value)"></label><span>×</span><label><input type="number" min="0" step="0.5" class="form-control pg-hh-input" value="${escapeHtml(ed.horas)}" placeholder="0" title="Horas por técnico neste dia" onchange="progSalvarDia('${equipe}','${iso}','horas',this.value)"> h</label><span>= <strong>${disp>0?escapeHtml(progFmtHH(disp)):'—'}</strong> disp.</span><span class="pg-hh-origem ${ed.proprio?'proprio':''}">${escapeHtml(ed.origem||'padrão')}</span>${ed.proprio?`<button type="button" class="btn btn-outline-light btn-sm pg-voltar-padrao" title="Voltar ao padrão/cadastro da equipe" onclick="progVoltarPadrao('${equipe}','${iso}')">voltar ao padrão</button>`:''}</span>`;})()}</div>
         ${semHH?'':`<div class="pg-barra"><span style="width:${pct===null?0:Math.min(pct,100)}%"></span></div><div class="pg-ocupacao-txt ${classe}">${disp>0?`Ocupação ${pct}%${estourado?' — dia estourado!':apertado?' — dia apertado':''}`:(prog>0?'Informe a HH disponível para ver a ocupação':'Sem HH programada')}</div>`}
         <div class="pg-lista">${lista.length?lista.map(o=>progCardOrdem(o,false)).join(''):'<div class="pg-vazio">Sem ordens</div>'}</div>
+        ${resumoDia&&['Mecânica','Elétrica'].includes(equipe)?(()=>{const e=(resumoDia.equipes||{})[equipe]||{linhas:0,hh:0};return `<div class="pg-progdia-equipe pg-progdia-na-equipe ${classeEquipe(equipe)}"><strong>Programação do Dia</strong><span>${e.linhas} linha(s) · ${escapeHtml(progFmtHH(e.hh))} HH</span></div>`;})():''}
       </section>`;
     }).join('');
     const feitas=(feitasSemana||[]).filter(o=>dataEncerramentoOrdem(o)===iso);
-    const resumoDia=(programacaoDia||{})[iso];
     const blocoExtra=(feitas.length||resumoDia)?`<section class="pg-extra">
       ${feitas.length?`<div class="pg-extra-titulo"><i class="fas fa-circle-check"></i> Feitas neste dia (${feitas.length})</div>
       <div class="pg-lista">${feitas.map(o=>`<article class="pg-ordem pg-feita ${classeEquipe(o._equipe)}">
@@ -9417,7 +9418,7 @@ function renderizarProgramacao(){
         <div class="pg-extra-titulo"><i class="fas fa-calendar-day"></i> Programação do Dia (${resumoDia.origem})</div>
         <div class="pg-progdia-linha">${resumoDia.preventivas} preventiva(s) · ${escapeHtml(progFmtHH(resumoDia.hhPreventivas))} HH</div>
         <div class="pg-progdia-linha">${resumoDia.corretivas} corretiva(s) · ${escapeHtml(progFmtHH(resumoDia.hhCorretivas))} HH</div>
-        ${['Mecânica','Elétrica','Sem equipe'].map(eq=>{const e=(resumoDia.equipes||{})[eq]||{linhas:0,hh:0};return `<div class="pg-progdia-equipe ${classeEquipe(eq)}"><strong>${escapeHtml(eq)}</strong><span>${e.linhas} linha(s) · ${escapeHtml(progFmtHH(e.hh))} HH</span></div>`;}).join('')}
+        ${(()=>{const e=(resumoDia.equipes||{})['Sem equipe']||{linhas:0,hh:0};return `<div class="pg-progdia-equipe ${classeEquipe('Sem equipe')}"><strong>Sem equipe</strong><span>${e.linhas} linha(s) · ${escapeHtml(progFmtHH(e.hh))} HH</span></div>`;})()}
         <div class="pg-progdia-total">Total do dia ${escapeHtml(progFmtHH(resumoDia.hhTotal))} HH</div>
         <small>Resumo do relatório do dia — não soma na HH programada das ordens acima.</small>
       </div>`:''}
@@ -9476,7 +9477,9 @@ function imprimirProgramacao(){
       const lista=daSemana.filter(o=>String(o.dataPrevista||'').slice(0,10)===isos[i]&&o._equipe===equipe);
       const prog=progHH(lista),disp=['Mecânica','Elétrica'].includes(equipe)?progHHDisp(cfg,equipe,isos[i]):0;
       const ordens=lista.length?lista.map(o=>`<div><strong>${escapeHtml(o.numero||'')}</strong> — ${escapeHtml(rotuloEquipTag(o))} (${escapeHtml(o.tipo||'')}, HH total ${escapeHtml(progFmtHH(hhTotalOrdem(o)))} = ${escapeHtml(progFmtHH(o.hhPrevista))} x ${qtdTecnicosOrdem(o)} téc.)<br><small>${escapeHtml(String(o.descricao||'').split('\n')[0])}</small></div>`).join(''):'—';
-      return `<tr><td><strong>${nomesDia[i]}</strong><br>${escapeHtml(dataBRPlano(dia))}</td><td>${ordens}</td><td>${escapeHtml(progFmtHH(prog))}</td><td>${disp>0?escapeHtml(progFmtHH(disp))+'<br><small>'+escapeHtml(String(progEquipeDia(cfg,equipe,isos[i]).tecnicos))+' téc. × '+escapeHtml(String(progEquipeDia(cfg,equipe,isos[i]).horas))+'h</small>':'—'}</td><td>${disp>0?Math.round(prog/disp*100)+'%'+(prog>disp?' ESTOURADO':''):'—'}</td></tr>`;
+      const rd=(programacaoDia||{})[isos[i]];
+      const progDiaEq=rd&&['Mecânica','Elétrica'].includes(equipe)?(()=>{const e=(rd.equipes||{})[equipe]||{linhas:0,hh:0};return `<br><small>Programação do Dia: ${e.linhas} linha(s) · ${escapeHtml(progFmtHH(e.hh))} HH</small>`;})():'';
+      return `<tr><td><strong>${nomesDia[i]}</strong><br>${escapeHtml(dataBRPlano(dia))}</td><td>${ordens}</td><td>${escapeHtml(progFmtHH(prog))}</td><td>${disp>0?escapeHtml(progFmtHH(disp))+'<br><small>'+escapeHtml(String(progEquipeDia(cfg,equipe,isos[i]).tecnicos))+' téc. × '+escapeHtml(String(progEquipeDia(cfg,equipe,isos[i]).horas))+'h</small>':'—'}</td><td>${disp>0?Math.round(prog/disp*100)+'%'+(prog>disp?' ESTOURADO':''):'—'}${progDiaEq}</td></tr>`;
     }).join('');
     const totalProg=progHH(daSemana.filter(o=>o._equipe===equipe));
     const totalDisp=['Mecânica','Elétrica'].includes(equipe)?isos.reduce((s,iso)=>s+progHHDisp(cfg,equipe,iso),0):0;
@@ -9491,7 +9494,7 @@ function imprimirProgramacao(){
     <table><thead><tr><th style="width:13%">Dia</th><th>Ordens concluídas/encerradas</th><th>Programação do Dia (resumo, fora da HH programada)</th></tr></thead><tbody>${dias.map((dia,i)=>{
       const feitas=(feitasSemana||[]).filter(o=>dataEncerramentoOrdem(o)===isos[i]);
       const r=(programacaoDia||{})[isos[i]];
-      return `<tr><td><strong>${nomesDia[i]}</strong><br>${escapeHtml(dataBRPlano(dia))}</td><td>${feitas.length?feitas.map(o=>`<div><strong>${escapeHtml(o.numero||'')}</strong> — ${escapeHtml(rotuloEquipTag(o))} (${escapeHtml(o.status||'')}, HH realizada ${escapeHtml(progFmtHH(o.hhRealizada))})</div>`).join(''):'—'}</td><td>${r?`${r.preventivas} preventiva(s) · ${escapeHtml(progFmtHH(r.hhPreventivas))} HH<br>${r.corretivas} corretiva(s) · ${escapeHtml(progFmtHH(r.hhCorretivas))} HH<br>${['Mecânica','Elétrica','Sem equipe'].map(eq=>{const e=(r.equipes||{})[eq]||{linhas:0,hh:0};return `${escapeHtml(eq)}: ${e.linhas} linha(s) · ${escapeHtml(progFmtHH(e.hh))} HH`;}).join('<br>')}<br><strong>Total ${escapeHtml(progFmtHH(r.hhTotal))} HH</strong> (${r.origem})`:'—'}</td></tr>`;
+      return `<tr><td><strong>${nomesDia[i]}</strong><br>${escapeHtml(dataBRPlano(dia))}</td><td>${feitas.length?feitas.map(o=>`<div><strong>${escapeHtml(o.numero||'')}</strong> — ${escapeHtml(rotuloEquipTag(o))} (${escapeHtml(o.status||'')}, HH realizada ${escapeHtml(progFmtHH(o.hhRealizada))})</div>`).join(''):'—'}</td><td>${r?`${r.preventivas} preventiva(s) · ${escapeHtml(progFmtHH(r.hhPreventivas))} HH<br>${r.corretivas} corretiva(s) · ${escapeHtml(progFmtHH(r.hhCorretivas))} HH<br>${(()=>{const e=(r.equipes||{})['Sem equipe']||{linhas:0,hh:0};return `Sem equipe: ${e.linhas} linha(s) · ${escapeHtml(progFmtHH(e.hh))} HH`;})()}<br><strong>Total ${escapeHtml(progFmtHH(r.hhTotal))} HH</strong> (${r.origem})`:'—'}</td></tr>`;
     }).join('')}</tbody></table>`:''}
   ${faixa.length?`<section class="faixa"><h2>Vencidas / sem data prevista (${faixa.length})</h2>${faixa.map(o=>`<div><strong>${escapeHtml(o.numero||'')}</strong> — ${escapeHtml(rotuloEquipTag(o))} (${escapeHtml(o._equipe)}, ${escapeHtml(o.tipo||'')}, HH total ${escapeHtml(progFmtHH(hhTotalOrdem(o)))}, prevista ${o.dataPrevista?escapeHtml(dataBRPlano(o.dataPrevista)):'sem data'})</div>`).join('')}</section>`:''}
   <div class="footer">Gerado pelo PCM Pro em ${new Date().toLocaleString('pt-BR')}</div>
