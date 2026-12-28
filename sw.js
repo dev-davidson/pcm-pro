@@ -1,11 +1,11 @@
 /* PCM Pro — service worker (app instalável / offline) */
-const CACHE = 'pcm-pro-v170-20261227-folha-enxuta';
+const CACHE = 'pcm-pro-v171-20261227-linhas-enxutas';
 const APP_SHELL = [
   './',
   './index.html',
-  './style.css?v=20261227v170-folha-enxuta',
-  './script.js?v=20261227v170-folha-enxuta',
-  './pwa.js?v=20261227v170-folha-enxuta',
+  './style.css?v=20261227v171-linhas-enxutas',
+  './script.js?v=20261227v171-linhas-enxutas',
+  './pwa.js?v=20261227v171-linhas-enxutas',
   './manifest.webmanifest',
   './icon-192.png',
   './icon-512.png',
