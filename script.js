@@ -8381,9 +8381,8 @@ function folhaOrdemHTML(o){
  const qtdTec=qtdTecnicosOrdem(o);
  const hhTotal=hhTotalOrdem(o).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+' HH';
  const equipeOM=progEquipeOrdem(o);
- const hhReal=Number(o.hhRealizada||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+' H';
  const itensCk=checklistOrdem(o); const progCk=checklistProgresso(o);
- const secaoChecklist=itensCk.length?`<section class="section"><h2>02B · CHECKLIST DA ORDEM — ${progCk.feitas} DE ${progCk.total} TAREFAS MARCADAS</h2><table class="table ck-table"><thead><tr><th style="width:8%">FEITA</th><th style="width:62%">TAREFA</th><th style="width:30%">MARCADO POR / QUANDO</th></tr></thead><tbody>${itensCk.map(i=>`<tr><td class="ck-box">${i.feito?'☑':'☐'}</td><td>${val(i.texto)}</td><td>${val(checklistMetaTexto(i),'')}</td></tr>`).join('')}</tbody></table></section>`:'';
+ const secaoChecklist=itensCk.length?`<section class="section"><h2>02B · CHECKLIST DA ORDEM — ${progCk.feitas} DE ${progCk.total} TAREFAS MARCADAS</h2><table class="table ck-table"><tbody>${itensCk.map(i=>`<tr><td>${i.feito?'[X]':'[ ]'} ${val(i.texto)}</td></tr>`).join('')}</tbody></table></section>`:'';
  const itensOM=itensVinculadosOrdem(o);
  const secaoItens=itensOM.length?`<section class="section"><h2>02C · ITENS DO SISTEMA VINCULADOS — REQUISIÇÃO DE ESTOQUE / PEDIDO DE COMPRA</h2><table class="table ck-table"><thead><tr><th style="width:14%">CÓDIGO</th><th style="width:16%">TIPO</th><th style="width:10%">QTD.</th><th style="width:60%">DESCRIÇÃO DA PEÇA</th></tr></thead><tbody>${itensOM.map(i=>`<tr><td><strong>${val(i.codigo)}</strong></td><td>${val(rotuloTipoVinculo(i.tipo))}</td><td>${escapeHtml(fmtQtdEstoque(i.quantidade))} ${val(i.unidade||'un')}</td><td><strong>${val(i.descricao)}</strong></td></tr>`).join('')}</tbody></table></section>`:'';
  const anexosOM=anexosOrdem(o);
@@ -8393,13 +8392,12 @@ function folhaOrdemHTML(o){
    : `<div class="anexo-arquivo"><strong>${val(a.legenda||a.nome)}</strong><span>${anexoEhPDF(a)?'DESENHO/ARQUIVO EM PDF':'ARQUIVO'}: ${val(a.nome)} (${fmtTamanhoArquivo(a.tamanho)}) — ABRA NO APP PARA VER O CONTEÚDO; AS PÁGINAS DO PDF NÃO SÃO EMBUTIDAS NESTA FOLHA.</span></div>`).join('')}<footer class="footer"><span>PCM 4.0 · ANEXOS DA ORDEM</span><span>OM ${numero}</span></footer></section>`:'';
  const assinaturaExec=tecnico; // rodapé: só o nome do técnico, sem chapa
  const obs=val(o.observacaoAtividade,'');
- const exec=val(o.execucao,'');
  const temApontamento=!!(tecnico||chapa||o.dataHoraInicio||o.dataHoraFim||obs||Number(o.hhRealizada)>0);
  const linhaEquipe=(preenchida=false)=>preenchida
-   ? `<tr><td>${val(o.descricao,'ATIVIDADE NÃO INFORMADA')}</td><td>${[tecnico,chapa].filter(Boolean).join(' / ')||'—'}</td><td>${inicio}</td><td>${fim}</td><td>${obs||'—'}</td><td><span class="assinatura-celula"></span></td></tr>`
-   : '<tr><td></td><td></td><td></td><td></td><td></td><td><span class="assinatura-celula"></span></td></tr>';
+   ? `<tr><td>${[tecnico,chapa].filter(Boolean).join(' / ')||'—'}</td><td>${inicio}</td><td>${fim}</td><td>${obs||'—'}</td><td><span class="assinatura-celula"></span></td></tr>`
+   : '<tr><td></td><td></td><td></td><td></td><td><span class="assinatura-celula"></span></td></tr>';
  const listaApontados=tecnicosApontamentoOrdem(o);
- const linhasApontados=listaApontados.slice(1).map(t=>`<tr><td>${val(o.descricao,'ATIVIDADE NÃO INFORMADA')}</td><td>${[val(t.nome,''),val(t.chapa,'')].filter(Boolean).join(' / ')}${t.horas>0?' · '+fmtHHDecimal(t.horas)+'H':''}</td><td>${inicio}</td><td>${fim}</td><td>${obs||'—'}</td><td><span class="assinatura-celula"></span></td></tr>`).join('');
+ const linhasApontados=listaApontados.slice(1).map(t=>`<tr><td>${[val(t.nome,''),val(t.chapa,'')].filter(Boolean).join(' / ')}${t.horas>0?' · '+fmtHHDecimal(t.horas)+'H':''}</td><td>${inicio}</td><td>${fim}</td><td>${obs||'—'}</td><td><span class="assinatura-celula"></span></td></tr>`).join('');
  const totalLinhas=1+Math.max(0,listaApontados.length-1);
  const linhas=linhaEquipe(temApontamento)+linhasApontados+Array.from({length:Math.max(0,5-totalLinhas)},()=>linhaEquipe(false)).join('');
  const html=`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>ORDEM DE MANUTENÇÃO ${numero}</title>
@@ -8438,8 +8436,8 @@ function folhaOrdemHTML(o){
  ${secaoItens}
  ${secaoChecklist}
  <section class="section"><h2>03 · APONTAMENTO DA EXECUÇÃO — PREENCHIMENTO MANUAL PELO TÉCNICO</h2>
- <div class="instruction">PREENCHER À CANETA: ATIVIDADE EXECUTADA, NOME / CHAPA, DATA E HORA DE INÍCIO E TÉRMINO E OBSERVAÇÕES.</div>
- <table class="table"><thead><tr><th style="width:20%">ATIVIDADE / ETAPA EXECUTADA</th><th style="width:17%">NOME / CHAPA</th><th style="width:13%">INÍCIO<br>DATA / HORA</th><th style="width:13%">TÉRMINO<br>DATA / HORA</th><th style="width:23%">OBSERVAÇÃO DA ATIVIDADE</th><th style="width:14%">ASSINATURA</th></tr></thead><tbody>${linhas}</tbody></table>
+ <div class="instruction">PREENCHER À CANETA: NOME / CHAPA, DATA E HORA DE INÍCIO E TÉRMINO E OBSERVAÇÕES.</div>
+ <table class="table"><thead><tr><th style="width:22%">NOME / CHAPA</th><th style="width:15%">INÍCIO<br>DATA / HORA</th><th style="width:15%">TÉRMINO<br>DATA / HORA</th><th style="width:32%">OBSERVAÇÃO DA ATIVIDADE</th><th style="width:16%">ASSINATURA</th></tr></thead><tbody>${linhas}</tbody></table>
  </section>
  <section class="section"><h2>04 · DEVOLUÇÃO E ENCERRAMENTO — APONTAMENTO TRANSCRITO PELO PCM${o.assinaturaConfirmada?' · EXECUÇÃO CONFIRMADA NO APP':''}</h2>
  <div class="closing">
@@ -8447,11 +8445,7 @@ function folhaOrdemHTML(o){
  <div class="field"><span class="label">CHAPA / MATRÍCULA</span><span class="value">${chapa||'—'}</span></div>`}
  <div class="field"><span class="label">DATA E HORA DE INÍCIO</span><span class="value">${inicio}</span></div>
  <div class="field"><span class="label">DATA E HORA DE TÉRMINO</span><span class="value">${fim}</span></div>
- <div class="field"><span class="label">HH PREVISTA (TEMPO)</span><span class="value">${hhPrev}</span></div>
- <div class="field"><span class="label">TÉCNICOS / HH TOTAL PREVISTA</span><span class="value">${qtdTec} TÉC. · ${hhTotal}</span></div>
- <div class="field"><span class="label">HH REALIZADA / APONTADA</span><span class="value">${hhReal}</span></div>
- <div class="field wide"><span class="label">OBSERVAÇÃO DA ATIVIDADE / TRANSCRIÇÃO</span><span class="value">${obs||'—'}</span></div>
- <div class="field wide"><span class="label">SERVIÇO EXECUTADO / PENDÊNCIAS</span><span class="value">${exec||'—'}</span></div>
+ <div class="field full"><span class="label">OBSERVAÇÃO DA ATIVIDADE / TRANSCRIÇÃO</span><span class="value">${obs||'—'}</span></div>
  </div></section>
  ${quadroAnexos}
  <div class="signatures"><div class="sig"><div class="sig-assinatura"><div class="sig-valor"></div></div><div class="sig-valor">${assinaturaExec}</div><div class="sig-papel">ASSINATURA DO TÉCNICO / DATA</div></div></div>
@@ -8559,14 +8553,13 @@ async function baixarOrdem(id){
  const ck=checklistOrdem(o),prog=checklistProgresso(o);
  if(ck.length){secao(`02B · CHECKLIST DA ORDEM — ${prog.feitas} DE ${prog.total} TAREFAS MARCADAS`);
   ck.forEach(i=>{garante(5.6);doc.setDrawColor(154,165,177);doc.setLineWidth(.2);doc.rect(M,y,CW,4.8);doc.setFont('helvetica','bold');doc.setFontSize(6.8);doc.setTextColor(0,0,0);
-   const meta=checklistMetaTexto(i)?' — '+up(checklistMetaTexto(i)):'';
-   doc.text(doc.splitTextToSize(`${i.feito?'[X]':'[ ]'} ${up(i.texto)}${meta}`,CW-3).slice(0,1),M+1.5,y+3.4);y+=5.6;});}
+   doc.text(doc.splitTextToSize(`${i.feito?'[X]':'[ ]'} ${up(i.texto)}`,CW-3).slice(0,1),M+1.5,y+3.4);y+=5.6;});}
  secao('03 · APONTAMENTO DA EXECUÇÃO — PREENCHIMENTO MANUAL PELO TÉCNICO');
  doc.setFillColor(245,247,250);doc.setDrawColor(154,165,177);doc.setLineWidth(.2);doc.rect(M,y,CW,4.8);
  doc.setFont('helvetica','bold');doc.setFontSize(5.8);doc.setTextColor(34,34,34);
- doc.text('PREENCHER À CANETA: ATIVIDADE EXECUTADA, NOME / CHAPA, DATA E HORA DE INÍCIO E TÉRMINO E OBSERVAÇÕES.',M+1.5,y+3.3);y+=5.6;
+ doc.text('PREENCHER À CANETA: NOME / CHAPA, DATA E HORA DE INÍCIO E TÉRMINO E OBSERVAÇÕES.',M+1.5,y+3.3);y+=5.6;
  // tabela manual compacta: cabeçalho + 5 linhas, como na folha anterior
- const cols=[['ATIVIDADE / ETAPA EXECUTADA',.20],['NOME / CHAPA',.17],['INÍCIO DATA/HORA',.13],['TÉRMINO DATA/HORA',.13],['OBSERVAÇÃO DA ATIVIDADE',.23],['ASSINATURA',.14]];
+ const cols=[['NOME / CHAPA',.22],['INÍCIO DATA/HORA',.15],['TÉRMINO DATA/HORA',.15],['OBSERVAÇÃO DA ATIVIDADE',.32],['ASSINATURA',.16]];
  garante(7+5*11.2);let cx=M;
  doc.setFillColor(232,238,245);doc.rect(M,y,CW,6.4,'F');
  cols.forEach(([t,f])=>{const w=CW*f;doc.setDrawColor(125,135,146);doc.rect(cx,y,w,6.4);doc.setFontSize(5.4);doc.setTextColor(23,43,77);doc.text(doc.splitTextToSize(t,w-2).slice(0,2),cx+1,y+2.8);cx+=w;});
@@ -8577,13 +8570,13 @@ async function baixarOrdem(id){
  for(let r=0;r<5;r++){cx=M;const listaApontados=tecnicosApontamentoOrdem(o);
   const extraApontado=listaApontados[r];
   const vals=(temApontamento&&r===0)
-   ?[up(o.descricao)==='—'?'ATIVIDADE NÃO INFORMADA':up(o.descricao),[tecnico,chapa].filter(Boolean).join(' / ')||'—',dataHoraBR(o.dataHoraInicio),dataHoraBR(o.dataHoraFim),obsAp||'—','']
+   ?[[tecnico,chapa].filter(Boolean).join(' / ')||'—',dataHoraBR(o.dataHoraInicio),dataHoraBR(o.dataHoraFim),obsAp||'—','']
    :(r>=1&&extraApontado)
-   ?[up(o.descricao)==='—'?'ATIVIDADE NÃO INFORMADA':up(o.descricao),[up(extraApontado.nome)==='—'?'':up(extraApontado.nome),up(extraApontado.chapa)==='—'?'':up(extraApontado.chapa)].filter(Boolean).join(' / ')+(extraApontado.horas>0?' · '+fmtHHDecimal(extraApontado.horas)+'H':''),dataHoraBR(o.dataHoraInicio),dataHoraBR(o.dataHoraFim),obsAp||'—','']
-   :['','','','','',''];
+   ?[[up(extraApontado.nome)==='—'?'':up(extraApontado.nome),up(extraApontado.chapa)==='—'?'':up(extraApontado.chapa)].filter(Boolean).join(' / ')+(extraApontado.horas>0?' · '+fmtHHDecimal(extraApontado.horas)+'H':''),dataHoraBR(o.dataHoraInicio),dataHoraBR(o.dataHoraFim),obsAp||'—','']
+   :['','','','',''];
   cols.forEach(([,f],ci)=>{const w=CW*f;doc.setDrawColor(125,135,146);doc.setLineWidth(.2);doc.rect(cx,y,w,11.2);
    if(vals[ci]){doc.setFont('helvetica','bold');doc.setFontSize(6.4);doc.setTextColor(0,0,0);doc.text(doc.splitTextToSize(vals[ci],w-2).slice(0,3),cx+1,y+3.6);}
-   if(ci===5){doc.setDrawColor(100,116,139);doc.line(cx+1.5,y+9.4,cx+w-1.5,y+9.4);}
+   if(ci===4){doc.setDrawColor(100,116,139);doc.line(cx+1.5,y+9.4,cx+w-1.5,y+9.4);}
    cx+=w;});
   y+=11.2;}
  y+=1.2;
@@ -8591,13 +8584,12 @@ async function baixarOrdem(id){
  const variosApontados=tecnicosApontamentoOrdem(o).length>1;
  const fech=[
   ...(variosApontados?[['TÉCNICOS APONTADOS',textoTecnicosApontamento(o),2]]:[['NOME DO TÉCNICO',o.tecnicoNome],['CHAPA / MATRÍCULA',o.tecnicoChapa]]),
-  ['DATA E HORA DE INÍCIO',dataHoraBR(o.dataHoraInicio)],['DATA E HORA DE TÉRMINO',dataHoraBR(o.dataHoraFim)],
-  ['HH PREVISTA (TEMPO)',hhFmt(o.hhPrevista)+' H'],['TÉCNICOS / HH TOTAL PREVISTA',`${qtdTec} TÉC. · ${hhFmt(hhTotalOrdem(o))} HH`],['HH REALIZADA / APONTADA',hhFmt(o.hhRealizada)+' H']];
+  ['DATA E HORA DE INÍCIO',dataHoraBR(o.dataHoraInicio)],['DATA E HORA DE TÉRMINO',dataHoraBR(o.dataHoraFim)]];
  const w4=(CW-3.6)/4;
  let colFech=0;
  fech.forEach(linha=>{const span=linha[2]||1;if(colFech+span>4){y+=9.4;colFech=0;}if(colFech===0)garante(9.4);campo(linha[0],linha[1],M+colFech*(w4+1.2),span*w4+(span-1)*1.2);colFech+=span;});
  y+=9.4;
- garante(9.4);campo('OBSERVAÇÃO DA ATIVIDADE / TRANSCRIÇÃO',o.observacaoAtividade,M,2*w4+1.2);campo('SERVIÇO EXECUTADO / PENDÊNCIAS',o.execucao,M+2*(w4+1.2),2*w4+1.2);y+=9.4;
+ garante(9.4);campo('OBSERVAÇÃO DA ATIVIDADE / TRANSCRIÇÃO',o.observacaoAtividade,M,CW);y+=9.4;
  if(anexos.length){secao(`05 · ANEXOS DESTA ORDEM: ${anexos.length}`);
   garante(6);doc.setFillColor(245,247,250);doc.setDrawColor(154,165,177);doc.rect(M,y,CW,5);
   doc.setFont('helvetica','bold');doc.setFontSize(6);doc.setTextColor(34,34,34);
