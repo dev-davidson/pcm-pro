@@ -1,11 +1,11 @@
 /* PCM Pro — service worker (app instalável / offline) */
-const CACHE = 'pcm-pro-v168-20261227-pasta';
+const CACHE = 'pcm-pro-v169-20261227-pasta-desktop';
 const APP_SHELL = [
   './',
   './index.html',
-  './style.css?v=20261227v168-pasta',
-  './script.js?v=20261227v168-pasta',
-  './pwa.js?v=20261227v168-pasta',
+  './style.css?v=20261227v169-pasta-desktop',
+  './script.js?v=20261227v169-pasta-desktop',
+  './pwa.js?v=20261227v169-pasta-desktop',
   './manifest.webmanifest',
   './icon-192.png',
   './icon-512.png',

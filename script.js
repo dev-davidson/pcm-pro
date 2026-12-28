@@ -10876,10 +10876,11 @@ async function backupLimparPasta(){
 // Pastas que o Chrome recusa ou que não servem de pasta lembrada
 // (print de Davidson, 27/12/2026: "contém arquivos de sistema" ao
 // escolher pasta protegida, duas vezes): raiz e pastas do sistema.
-// O certo é uma subpasta própria, ex.: Documentos > PCM Pro.
+// O certo é uma subpasta própria, ex.: Documentos > PCM Pro, ou a
+// Área de trabalho (Davidson testou em 27/12/2026: o Chrome aceita).
 function pastaNomeBloqueado(nome){
   const n=String(nome||'').trim().toLowerCase();
-  return !n||['downloads','download','desktop','área de trabalho','area de trabalho','documents','documentos','users','usuários','usuarios','windows','system32','program files','arquivos de programas','appdata','home','root','c:','d:'].includes(n);
+  return !n||['downloads','download','documents','documentos','users','usuários','usuarios','windows','system32','program files','arquivos de programas','appdata','home','root','c:','d:'].includes(n);
 }
 // Instrução curta ANTES do seletor do sistema, em janela do app:
 // o clique em "Escolher pasta" mantém o gesto do usuário para abrir
@@ -10888,7 +10889,7 @@ function backupInstrucaoPasta(){
   return new Promise(resolve=>{
     const fundo=document.createElement('div');
     fundo.className='item-detalhe-modal';fundo.style.zIndex='3300';
-    fundo.innerHTML=`<div class="item-detalhe-janela" style="max-width:480px"><div class="item-detalhe-topo"><h3>Pasta dos arquivos</h3></div><div class="item-detalhe-corpo"><p>Escolha ou crie uma <strong>subpasta própria</strong>, por exemplo <strong>Documentos &gt; PCM Pro</strong> (botão Nova pasta dentro do seletor).</p><p>Não escolha <strong>Downloads</strong>, <strong>Área de trabalho</strong>, <strong>Documentos</strong> direto nem a raiz do disco: o navegador recusa pasta de sistema.</p><div style="display:flex;gap:10px;justify-content:flex-end;margin-top:16px"><button type="button" class="btn btn-outline-light" data-acao="cancelar">Baixar normal</button><button type="button" class="btn btn-primary" data-acao="escolher">Escolher pasta</button></div></div></div>`;
+    fundo.innerHTML=`<div class="item-detalhe-janela" style="max-width:480px"><div class="item-detalhe-topo"><h3>Pasta dos arquivos</h3></div><div class="item-detalhe-corpo"><p>Escolha a <strong>Área de trabalho</strong> ou crie/escolha uma <strong>subpasta própria</strong>, por exemplo <strong>Documentos &gt; PCM Pro</strong> (botão Nova pasta dentro do seletor).</p><p>Não escolha <strong>Downloads</strong>, <strong>Documentos</strong> direto nem a raiz do disco: o navegador recusa pasta de sistema.</p><div style="display:flex;gap:10px;justify-content:flex-end;margin-top:16px"><button type="button" class="btn btn-outline-light" data-acao="cancelar">Baixar normal</button><button type="button" class="btn btn-primary" data-acao="escolher">Escolher pasta</button></div></div></div>`;
     const fechar=v=>{fundo.remove();resolve(v);};
     fundo.addEventListener('click',e=>{
       const b=e.target.closest('[data-acao]');
@@ -10909,7 +10910,7 @@ async function backupEscolherPasta(){
       if(!handle)return null;
       if(pastaNomeBloqueado(handle.name)){
         await backupLimparPasta();
-        alert(`A pasta "${handle.name}" não pode ser a pasta dos arquivos. Crie uma subpasta própria, ex.: Documentos > PCM Pro, e escolha ela.`);
+        alert(`A pasta "${handle.name}" não pode ser a pasta dos arquivos. Escolha a Área de trabalho ou crie uma subpasta própria, ex.: Documentos > PCM Pro.`);
         continue;
       }
       await backupGuardarPasta(handle);
