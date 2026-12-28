@@ -8414,7 +8414,7 @@ function folhaOrdemHTML(o){
  .instruction{font-size:6pt;font-weight:700;color:#222;border:1px solid #9aa5b1;padding:3px 5px;background:#f5f7fa}
  .seguranca{border:1.5px solid #b45309;background:#fff7ed;padding:4px 6px;font-size:6.8pt;font-weight:700;line-height:1.35;white-space:pre-wrap}
  .table{width:100%;border-collapse:collapse;font-size:6.1pt;margin-top:4px;table-layout:fixed}.table th{background:#e8eef5;color:#172b4d;font-weight:800;text-align:left}.table th,.table td{border:1px solid #7d8792;padding:4px;color:#111;overflow-wrap:anywhere}.table td{height:17mm;vertical-align:top}.table th{font-size:5.7pt;line-height:1.15}.assinatura-celula{display:block;border-bottom:1px solid #64748b;height:11mm;margin:0 2px 1px}
- .ck-table td{height:auto;padding:3px 4px}.apontamento-table{margin-top:3px}.apontamento-table th{padding:3px 4px}.apontamento-table td{height:9.5mm;padding:3px 4px;line-height:1.15}.apontamento-table .assinatura-celula{height:6.2mm;margin:0 2px}.ck-box{font-size:11pt;text-align:center}
+ .ck-table td{height:4.8mm;padding:2px 4px;line-height:1.15;vertical-align:middle}.apontamento-table{margin-top:3px}.apontamento-table th{padding:3px 4px}.apontamento-table td{height:4.8mm;padding:2px 4px;line-height:1.15;vertical-align:middle}.apontamento-table .assinatura-celula{height:3mm;margin:0 2px}.ck-box{font-size:11pt;text-align:center}
  .closing{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;margin-top:4px}.closing .field{min-height:27px}.closing .field.wide{grid-column:span 2}
  .signatures{margin-top:8px;break-inside:avoid}.sig{width:62mm;text-align:center}.sig-valor{min-height:13px;font-size:6.5pt;font-weight:800;color:#111;overflow-wrap:anywhere;padding-top:2px}.sig-assinatura .sig-valor{min-height:19px;border-bottom:1px solid #334155;padding-top:0}.sig-rotulo{color:#333;font-size:5.2pt;margin:1px 0 3px}.sig-papel{font-size:5.8pt;font-weight:800;color:#111;margin-top:2px}
  .anexos-pagina{break-before:page}.anexo-fig{margin:0 0 8px;break-inside:avoid;text-align:center}.anexo-fig img{max-width:100%;max-height:118mm;border:1px solid #9aa5b1}.anexo-fig figcaption{font-size:7pt;font-weight:800;color:#172b4d;margin-top:3px}.anexo-arquivo{border:1.5px dashed #17365d;background:#e8eef5;padding:10px;margin:0 0 8px;break-inside:avoid}.anexo-arquivo strong{display:block;font-size:9pt;color:#172b4d}.anexo-arquivo span{display:block;font-size:7pt;font-weight:700;color:#334155;margin-top:4px}
@@ -8558,9 +8558,9 @@ async function baixarOrdem(id){
  doc.setFillColor(245,247,250);doc.setDrawColor(154,165,177);doc.setLineWidth(.2);doc.rect(M,y,CW,4.8);
  doc.setFont('helvetica','bold');doc.setFontSize(5.8);doc.setTextColor(34,34,34);
  doc.text('PREENCHER À CANETA: NOME / CHAPA, DATA E HORA DE INÍCIO E TÉRMINO E OBSERVAÇÕES.',M+1.5,y+3.3);y+=5.6;
- // tabela manual enxuta: cabeçalho + 5 linhas de 8,6 mm (padrão para caneta, sem quadro largo)
+ // tabela manual justinha: cabeçalho + 5 linhas de 4,8 mm, mesma altura das linhas do checklist
  const cols=[['NOME / CHAPA',.22],['INÍCIO DATA/HORA',.15],['TÉRMINO DATA/HORA',.15],['OBSERVAÇÃO DA ATIVIDADE',.32],['ASSINATURA',.16]];
- garante(6.6+5*8.6);let cx=M;
+ garante(6.6+5*4.8);let cx=M;
  doc.setFillColor(232,238,245);doc.rect(M,y,CW,5.8,'F');
  cols.forEach(([t,f])=>{const w=CW*f;doc.setDrawColor(125,135,146);doc.rect(cx,y,w,5.8);doc.setFontSize(5.4);doc.setTextColor(23,43,77);doc.text(doc.splitTextToSize(t,w-2).slice(0,2),cx+1,y+2.5);cx+=w;});
  y+=5.8;
@@ -8574,11 +8574,11 @@ async function baixarOrdem(id){
    :(r>=1&&extraApontado)
    ?[[up(extraApontado.nome)==='—'?'':up(extraApontado.nome),up(extraApontado.chapa)==='—'?'':up(extraApontado.chapa)].filter(Boolean).join(' / ')+(extraApontado.horas>0?' · '+fmtHHDecimal(extraApontado.horas)+'H':''),dataHoraBR(o.dataHoraInicio),dataHoraBR(o.dataHoraFim),obsAp||'—','']
    :['','','','',''];
-  cols.forEach(([,f],ci)=>{const w=CW*f;doc.setDrawColor(125,135,146);doc.setLineWidth(.2);doc.rect(cx,y,w,8.6);
-   if(vals[ci]){doc.setFont('helvetica','bold');doc.setFontSize(6.4);doc.setTextColor(0,0,0);doc.text(doc.splitTextToSize(vals[ci],w-2).slice(0,2),cx+1,y+3.3);}
-   if(ci===4){doc.setDrawColor(100,116,139);doc.line(cx+1.5,y+6.9,cx+w-1.5,y+6.9);}
+  cols.forEach(([,f],ci)=>{const w=CW*f;doc.setDrawColor(125,135,146);doc.setLineWidth(.2);doc.rect(cx,y,w,4.8);
+   if(vals[ci]){doc.setFont('helvetica','bold');doc.setFontSize(6.4);doc.setTextColor(0,0,0);doc.text(doc.splitTextToSize(vals[ci],w-2).slice(0,1),cx+1,y+3.3);}
+   if(ci===4){doc.setDrawColor(100,116,139);doc.line(cx+1.5,y+3.9,cx+w-1.5,y+3.9);}
    cx+=w;});
-  y+=8.6;}
+  y+=4.8;}
  y+=1.2;
  secao('04 · DEVOLUÇÃO E ENCERRAMENTO — APONTAMENTO TRANSCRITO PELO PCM'+(o.assinaturaConfirmada?' · EXECUÇÃO CONFIRMADA NO APP':''));
  const variosApontados=tecnicosApontamentoOrdem(o).length>1;
