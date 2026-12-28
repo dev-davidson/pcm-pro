@@ -5458,7 +5458,7 @@ function anFmeaAoEscolher(){
 }
 function anFmeaAbrirSelecionado(editarId){
   const eq=anFmeaEquipamentoSelecionado();
-  if(!eq){alert('Escolha um equipamento do cadastro (digite a TAG ou o nome e toque na sugestão) para abrir o FMEA dele.');document.getElementById('an-fmea-tag')?.focus();return;}
+  if(!eq){alert(lerEquipamentos().length?'Escolha um equipamento do cadastro (digite a TAG ou o nome e toque na sugestão) para abrir o FMEA dele.':'Ainda não há equipamento cadastrado neste aparelho. Cadastre em Equipamentos (ou suba a planilha em Configurações e Importação) e depois volte aqui: o FMEA é por equipamento.');document.getElementById('an-fmea-tag')?.focus();return;}
   anFmeaEqId=eq.id;
   abrirFMEA(eq.id,editarId||undefined);
 }
@@ -5493,7 +5493,7 @@ function renderizarAnaliseFMEALista(){
   const titulo=eq?`Modos de falha de ${escapeHtml(eq.nome||eq.tag)} · TAG ${escapeHtml(eq.tag)}`:'Todos os modos de falha (maior RPN primeiro)';
   area.innerHTML=`<h4 class="ficha-secao-titulo">${titulo}</h4>
   ${resumo.total?`<p class="text-muted"><small>${resumo.total} modo(s) · maior RPN ${resumo.maiorRPN} · ${resumo.alto} alto(s), ${resumo.medio} médio(s), ${resumo.baixo} baixo(s)${linhas.length>100?' · mostrando os 100 maiores RPN (Excel/PDF/Word levam todos)':''}</small></p>`:''}
-  <div class="fmea-lista">${linhas.length?linhas.slice(0,100).map(anFmeaLinhaHTML).join(''):'<div class="ficha-linha ficha-vazia">Nenhum modo de falha cadastrado'+(eq?' neste equipamento':'')+'. Escolha o equipamento acima e toque em Novo modo de falha.</div>'}</div>`;
+  <div class="fmea-lista">${linhas.length?linhas.slice(0,100).map(anFmeaLinhaHTML).join(''):'<div class="ficha-linha ficha-vazia">'+(lerEquipamentos().length?'Nenhum modo de falha cadastrado'+(eq?' neste equipamento':'')+'. Escolha o equipamento acima e toque em Novo modo de falha.':'Ainda não há equipamento cadastrado neste aparelho. Cadastre em Equipamentos (ou suba a planilha em Configurações e Importação) e depois volte aqui: o FMEA é por equipamento.')+'</div>'}</div>`;
 }
 function renderizarAnalisesFMEA(busca){
   const tbody=document.getElementById('an-tabela'); if(!tbody)return;

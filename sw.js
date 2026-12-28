@@ -1,11 +1,11 @@
 /* PCM Pro — service worker (app instalável / offline) */
-const CACHE = 'pcm-pro-v166-20261227-anotacoes-relogio';
+const CACHE = 'pcm-pro-v167-20261227-fmea-analises';
 const APP_SHELL = [
   './',
   './index.html',
-  './style.css?v=20261227v166-relogio',
-  './script.js?v=20261227v166-relogio',
-  './pwa.js?v=20261227v166-relogio',
+  './style.css?v=20261227v167-fmea',
+  './script.js?v=20261227v167-fmea',
+  './pwa.js?v=20261227v167-fmea',
   './manifest.webmanifest',
   './icon-192.png',
   './icon-512.png',
