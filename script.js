@@ -9287,8 +9287,9 @@ function progTecnicosProgramacaoDiaTexto(equipeResumo){
 }
 // Resumo das linhas da Programacao do Dia de uma data (dia salvo no
 // historico; sem salvo, o rascunho aberto daquela data). E so leitura
-// para a grade semanal enxergar o dia: nao soma na HH programada das
-// ordens nem cria ordem. Alem de preventivas/corretivas, separa as
+// para a grade semanal enxergar o dia: nao cria ordem, mas a HH das
+// equipes do cadastro ABATE da HH disponivel (HH livre/ocupacao do
+// cartao). Alem de preventivas/corretivas, separa as
 // linhas e a HH por equipe do cadastro (Mecanica/Eletrica/Sem equipe).
 function progResumoProgramacaoDia(iso){
   let linhas=null,origem='';
@@ -9343,6 +9344,22 @@ function progDadosSemana(){
 }
 function progHH(ordens){return ordens.reduce((s,o)=>s+hhTotalOrdem(o),0);}
 function progFmtHH(horas){return formatarHorasMinutos((Number(horas)||0)*60);}
+// HH com sinal (livre negativo quando estoura): -2:30, nao -150 min.
+function progFmtHHComSinal(horas){
+  const h=Number(horas)||0;
+  return h<0?'-'+progFmtHH(Math.abs(h)):progFmtHH(h);
+}
+// Comprometido da equipe no dia = HH prog. das ordens + HH da
+// Programacao do Dia da equipe (cadastro). Livre = disp - comprometido;
+// ocupacao usa o comprometido total. Sem equipe nunca entra aqui.
+function progComprometidoEquipe(disp,hhOrdens,hhProgDia){
+  const comprometido=(Number(hhOrdens)||0)+(Number(hhProgDia)||0);
+  const livre=(Number(disp)||0)-comprometido;
+  const pct=disp>0?Math.round(comprometido/disp*100):null;
+  const estourado=disp>0&&comprometido>disp;
+  const apertado=disp>0&&!estourado&&pct>=85;
+  return {comprometido,livre,pct,estourado,apertado};
+}
 function progCardOrdem(o,naFaixa){
   const dp=String(o.dataPrevista||'').slice(0,10);
   const hojeISO=dataLocalISO();
@@ -9369,8 +9386,11 @@ function renderizarProgramacao(){
   const rotulo=document.getElementById('pg-semana-label');
   if(rotulo)rotulo.textContent=`Semana de ${dataBRPlano(inicio)} a ${dataBRPlano(fim)} (segunda a domingo)`;
   const equipeFiltro=document.getElementById('pg-filtro-equipe')?.value||'';
-  const equipesHH=equipeFiltro&&equipeFiltro!=='Sem equipe'?[equipeFiltro]:['Mecânica','Elétrica'];
-  const hhProg=progHH(daSemana);
+  const equipesHH=['Mecânica','Elétrica'].includes(equipeFiltro)?[equipeFiltro]:['Mecânica','Elétrica'];
+  // Semana: comprometido = ordens das equipes + Programacao do Dia
+  // dessas equipes (Sem equipe nao abate).
+  const hhProg=progHH(daSemana.filter(o=>equipesHH.includes(o._equipe)))
+    +isos.reduce((soma,iso)=>soma+equipesHH.reduce((a,eq)=>a+(((programacaoDia[iso]||{}).equipes||{})[eq]?.hh||0),0),0);
   const hhDisp=isos.reduce((s,iso)=>s+equipesHH.reduce((a,eq)=>a+progHHDisp(cfg,eq,iso),0),0);
   const setTxt=(id,v)=>{const el=document.getElementById(id);if(el)el.textContent=v;};
   setTxt('pg-total',daSemana.length);
@@ -9416,17 +9436,16 @@ function renderizarProgramacao(){
     const secoes=equipesDasOrdens(doDia,{sempreBase:true}).map(equipe=>{
       const lista=doDia.filter(o=>o._equipe===equipe);
       if(equipe==='Sem equipe'&&!lista.length)return '';
-      const prog=progHH(lista);
+      const progOrdens=progHH(lista);
       const semHH=!['Mecânica','Elétrica'].includes(equipe);
       const disp=semHH?0:progHHDisp(cfg,equipe,iso);
-      const pct=disp>0?Math.round(prog/disp*100):null;
-      const estourado=disp>0&&prog>disp;
-      const apertado=disp>0&&!estourado&&pct>=85;
+      const hhProgDia=semHH?0:(((resumoDia||{}).equipes||{})[equipe]?.hh||0);
+      const {comprometido:prog,livre,pct,estourado,apertado}=progComprometidoEquipe(disp,progOrdens,hhProgDia);
       const classe=estourado?'estourado':(apertado?'apertado':'');
       return `<section class="pg-equipe ${classeEquipe(equipe)} ${classe}">
         <div class="pg-equipe-topo"><strong>${escapeHtml(equipe)}</strong><span>${lista.length} orde${lista.length===1?'m':'ns'}</span></div>
         <div class="pg-hh"><span>HH prog. <strong>${escapeHtml(progFmtHH(prog))}</strong></span>${semHH?'':(()=>{const ed=progEquipeDia(cfg,equipe,iso);return `<span class="pg-hh-campos"><label>Téc. <input type="number" min="0" step="1" class="form-control pg-hh-input pg-tec-input" value="${escapeHtml(ed.tecnicos)}" placeholder="0" title="Quantidade de técnicos desta equipe neste dia" onchange="progSalvarDia('${equipe}','${iso}','tecnicos',this.value)"></label><span>×</span><label><input type="number" min="0" step="0.5" class="form-control pg-hh-input" value="${escapeHtml(ed.horas)}" placeholder="0" title="Horas por técnico neste dia" onchange="progSalvarDia('${equipe}','${iso}','horas',this.value)"> h</label><span>= <strong>${disp>0?escapeHtml(progFmtHH(disp)):'—'}</strong> disp.</span><span class="pg-hh-origem ${ed.proprio?'proprio':''}">${escapeHtml(ed.origem||'padrão')}</span>${ed.proprio?`<button type="button" class="btn btn-outline-light btn-sm pg-voltar-padrao" title="Voltar ao padrão/cadastro da equipe" onclick="progVoltarPadrao('${equipe}','${iso}')">voltar ao padrão</button>`:''}</span>`;})()}</div>
-        ${semHH?'':`<div class="pg-barra"><span style="width:${pct===null?0:Math.min(pct,100)}%"></span></div><div class="pg-ocupacao-txt ${classe}">${disp>0?`Ocupação ${pct}%${estourado?' — dia estourado!':apertado?' — dia apertado':''}`:(prog>0?'Informe a HH disponível para ver a ocupação':'Sem HH programada')}</div>`}
+        ${semHH?'':`<div class="pg-barra"><span style="width:${pct===null?0:Math.min(pct,100)}%"></span></div><div class="pg-ocupacao-txt ${classe}">${disp>0?`Ocupação ${pct}%${estourado?' — dia estourado!':apertado?' — dia apertado':''}`:(prog>0?'Informe a HH disponível para ver a ocupação':'Sem HH programada')}</div>${disp>0?`<div class="pg-hh-livre ${classe}">HH livre <strong>${escapeHtml(progFmtHHComSinal(livre))}</strong>${estourado?' — estourado':''} <small>(disp. ${escapeHtml(progFmtHH(disp))} − Programação do Dia ${escapeHtml(progFmtHH(hhProgDia))} − ordens ${escapeHtml(progFmtHH(progOrdens))})</small></div>`:''}`}
         <div class="pg-lista">${lista.length?lista.map(o=>progCardOrdem(o,false)).join(''):'<div class="pg-vazio">Sem ordens</div>'}</div>
         ${resumoDia&&['Mecânica','Elétrica'].includes(equipe)?`<div class="pg-progdia-equipe pg-progdia-na-equipe ${classeEquipe(equipe)}"><strong>Programação do Dia</strong>${progTecnicosProgramacaoDiaHTML((resumoDia.equipes||{})[equipe])}</div>`:''}
       </section>`;
@@ -9445,7 +9464,7 @@ function renderizarProgramacao(){
         <div class="pg-progdia-linha">${resumoDia.corretivas} corretiva(s) · ${escapeHtml(progFmtHH(resumoDia.hhCorretivas))} HH</div>
         <div class="pg-progdia-equipe ${classeEquipe('Sem equipe')}"><strong>Sem equipe</strong>${progTecnicosProgramacaoDiaHTML((resumoDia.equipes||{})['Sem equipe'])}</div>
         <div class="pg-progdia-total">Total do dia ${escapeHtml(progFmtHH(resumoDia.hhTotal))} HH</div>
-        <small>Resumo do relatório do dia — não soma na HH programada das ordens acima.</small>
+        <small>Mecânica e Elétrica já abatidas na HH livre de cada equipe acima; Sem equipe não abate.</small>
       </div>`:''}
     </section>`:'';
     return `<div class="pg-dia ${iso===hojeISO?'hoje':''}">
@@ -9500,15 +9519,20 @@ function imprimirProgramacao(){
   const secaoEquipe=(equipe)=>{
     const linhas=dias.map((dia,i)=>{
       const lista=daSemana.filter(o=>String(o.dataPrevista||'').slice(0,10)===isos[i]&&o._equipe===equipe);
-      const prog=progHH(lista),disp=['Mecânica','Elétrica'].includes(equipe)?progHHDisp(cfg,equipe,isos[i]):0;
+      const progOrdens=progHH(lista),disp=['Mecânica','Elétrica'].includes(equipe)?progHHDisp(cfg,equipe,isos[i]):0;
+      const rd0=(programacaoDia||{})[isos[i]];
+      const hhProgDia=['Mecânica','Elétrica'].includes(equipe)?(((rd0||{}).equipes||{})[equipe]?.hh||0):0;
+      const {comprometido:prog,livre,pct,estourado}=progComprometidoEquipe(disp,progOrdens,hhProgDia);
       const ordens=lista.length?lista.map(o=>`<div><strong>${escapeHtml(o.numero||'')}</strong> — ${escapeHtml(rotuloEquipTag(o))} (${escapeHtml(o.tipo||'')}, HH total ${escapeHtml(progFmtHH(hhTotalOrdem(o)))} = ${escapeHtml(progFmtHH(o.hhPrevista))} x ${qtdTecnicosOrdem(o)} téc.)<br><small>${escapeHtml(String(o.descricao||'').split('\n')[0])}</small></div>`).join(''):'—';
       const rd=(programacaoDia||{})[isos[i]];
       const progDiaEq=rd&&['Mecânica','Elétrica'].includes(equipe)?`<br><small>Programação do Dia:<br>${progTecnicosProgramacaoDiaTexto((rd.equipes||{})[equipe])}</small>`:'';
-      return `<tr><td><strong>${nomesDia[i]}</strong><br>${escapeHtml(dataBRPlano(dia))}</td><td>${ordens}</td><td>${escapeHtml(progFmtHH(prog))}</td><td>${disp>0?escapeHtml(progFmtHH(disp))+'<br><small>'+escapeHtml(String(progEquipeDia(cfg,equipe,isos[i]).tecnicos))+' téc. × '+escapeHtml(String(progEquipeDia(cfg,equipe,isos[i]).horas))+'h</small>':'—'}</td><td>${disp>0?Math.round(prog/disp*100)+'%'+(prog>disp?' ESTOURADO':''):'—'}${progDiaEq}</td></tr>`;
+      return `<tr><td><strong>${nomesDia[i]}</strong><br>${escapeHtml(dataBRPlano(dia))}</td><td>${ordens}</td><td>${escapeHtml(progFmtHH(prog))}</td><td>${disp>0?escapeHtml(progFmtHH(disp))+'<br><small>'+escapeHtml(String(progEquipeDia(cfg,equipe,isos[i]).tecnicos))+' téc. × '+escapeHtml(String(progEquipeDia(cfg,equipe,isos[i]).horas))+'h</small>':'—'}</td><td>${disp>0?pct+'%'+(estourado?' ESTOURADO':'')+'<br><small>HH livre '+escapeHtml(progFmtHHComSinal(livre))+'</small>':'—'}${progDiaEq}</td></tr>`;
     }).join('');
-    const totalProg=progHH(daSemana.filter(o=>o._equipe===equipe));
+    const totalOrdens=progHH(daSemana.filter(o=>o._equipe===equipe));
+    const totalProgDia=['Mecânica','Elétrica'].includes(equipe)?isos.reduce((s,iso)=>s+((((programacaoDia||{})[iso]||{}).equipes||{})[equipe]?.hh||0),0):0;
     const totalDisp=['Mecânica','Elétrica'].includes(equipe)?isos.reduce((s,iso)=>s+progHHDisp(cfg,equipe,iso),0):0;
-    return `<h2 class="${equipe==='Elétrica'?'eletrica':equipe==='Mecânica'?'mecanica':''}">${escapeHtml(equipe)} — HH programada ${escapeHtml(progFmtHH(totalProg))}${totalDisp>0?` de ${escapeHtml(progFmtHH(totalDisp))} disponíveis (${Math.round(totalProg/totalDisp*100)}%)`:''}</h2>
+    const {comprometido:totalProg,livre:totalLivre,pct:totalPct}=progComprometidoEquipe(totalDisp,totalOrdens,totalProgDia);
+    return `<h2 class="${equipe==='Elétrica'?'eletrica':equipe==='Mecânica'?'mecanica':''}">${escapeHtml(equipe)} — HH programada ${escapeHtml(progFmtHH(totalProg))}${totalDisp>0?` de ${escapeHtml(progFmtHH(totalDisp))} disponíveis (${totalPct}%) · HH livre ${escapeHtml(progFmtHHComSinal(totalLivre))}`:''}</h2>
     <table><thead><tr><th style="width:13%">Dia</th><th>Ordens</th><th style="width:12%">HH prog.</th><th style="width:12%">HH disp.</th><th style="width:13%">Ocupação</th></tr></thead><tbody>${linhas}</tbody></table>`;
   };
   const html=`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Programação Semanal ${escapeHtml(dataBRPlano(inicio))} a ${escapeHtml(dataBRPlano(dias[6]))}</title>
@@ -9516,7 +9540,7 @@ function imprimirProgramacao(){
   <h1>Programação Semanal de Manutenção</h1><div class="sub">Semana de ${escapeHtml(dataBRPlano(inicio))} a ${escapeHtml(dataBRPlano(dias[6]))} (segunda a domingo) · PCM Pro</div>
   ${equipesDasOrdens(daSemana,{sempreBase:true}).map(secaoEquipe).join('')}
   ${((feitasSemana||[]).length||Object.keys(programacaoDia||{}).length)?`<h2>Feitas na semana e Programação do Dia</h2>
-    <table><thead><tr><th style="width:13%">Dia</th><th>Ordens concluídas/encerradas</th><th>Programação do Dia (resumo, fora da HH programada)</th></tr></thead><tbody>${dias.map((dia,i)=>{
+    <table><thead><tr><th style="width:13%">Dia</th><th>Ordens concluídas/encerradas</th><th>Programação do Dia (Mecânica/Elétrica abatidas na HH livre; Sem equipe não abate)</th></tr></thead><tbody>${dias.map((dia,i)=>{
       const feitas=(feitasSemana||[]).filter(o=>dataEncerramentoOrdem(o)===isos[i]);
       const r=(programacaoDia||{})[isos[i]];
       return `<tr><td><strong>${nomesDia[i]}</strong><br>${escapeHtml(dataBRPlano(dia))}</td><td>${feitas.length?feitas.map(o=>`<div><strong>${escapeHtml(o.numero||'')}</strong> — ${escapeHtml(rotuloEquipTag(o))} (${escapeHtml(o.status||'')}, HH realizada ${escapeHtml(progFmtHH(o.hhRealizada))})</div>`).join(''):'—'}</td><td>${r?`${r.preventivas} preventiva(s) · ${escapeHtml(progFmtHH(r.hhPreventivas))} HH<br>${r.corretivas} corretiva(s) · ${escapeHtml(progFmtHH(r.hhCorretivas))} HH<br>Sem equipe:<br>${progTecnicosProgramacaoDiaTexto((r.equipes||{})['Sem equipe'])}<br><strong>Total ${escapeHtml(progFmtHH(r.hhTotal))} HH</strong> (${r.origem})`:'—'}</td></tr>`;
