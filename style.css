@@ -2481,7 +2481,8 @@ html,body{overflow-x:clip}
 .pg-feita{opacity:.92}
 .pg-progdia{background:#0b1220;border:1px solid #263449;border-radius:10px;padding:9px;margin-top:8px;color:#cbd5e1;font-size:.88rem}
 .pg-progdia .pg-extra-titulo{color:#93c5fd}
-.pg-progdia-equipe{display:flex;justify-content:space-between;gap:8px;border-left:3px solid #64748b;padding-left:7px;margin-top:3px}
+.pg-progdia-equipe{display:flex;flex-direction:column;gap:2px;border-left:3px solid #64748b;padding-left:7px;margin-top:3px}
+.pg-progdia-tecnico{display:block}
 .pg-progdia-equipe.Mecânica{border-left-color:#2563eb}.pg-progdia-equipe.Mecânica strong{color:#60a5fa}
 .pg-progdia-equipe.Elétrica{border-left-color:#ea580c}.pg-progdia-equipe.Elétrica strong{color:#fb923c}
 .pg-progdia-equipe.Sem strong{color:#94a3b8}
