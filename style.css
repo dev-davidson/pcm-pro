@@ -1633,6 +1633,7 @@ select.form-control option{background:#0b1220;color:#f8fafc}
 .pl-status.vence7{background:rgba(245,158,11,.14);color:#fcd34d;border:1px solid rgba(245,158,11,.45)}
 .pl-status.emdia{background:rgba(34,197,94,.13);color:#86efac;border:1px solid rgba(34,197,94,.4)}
 .pl-status.semdata{background:#1e293b;color:#94a3b8;border:1px solid #475569}
+.pl-status.obsoleto{background:rgba(100,116,139,.22);color:#cbd5e1;border:1px solid #64748b;text-decoration:line-through}
 .pl-equipe{font-weight:700;font-size:.82rem;white-space:nowrap}
 .pl-equipe.Mecânica{color:#60a5fa}.pl-equipe.Elétrica{color:#fb923c}
 .pl-equipe.outra{color:#2dd4bf;white-space:normal}.pg-equipe.outra{border-top-color:#0d9488}.pg-equipe.outra .pg-equipe-topo strong{color:#2dd4bf}.pg-ordem.outra{border-left-color:#0d9488}
