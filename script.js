@@ -6091,6 +6091,18 @@ function planoObsoleto(p){
     ||extrairMarcadorObsoletoPecas(p.pecasNecessarias).obsoleto);
 }
 function planoAtivo(p){ return !!p&&!planoObsoleto(p); }
+// Busca da tela Planos: obsoleto é achado pelo nome que a pessoa digita,
+// singular/plural e masculino/feminino, sem precisar de card na tela.
+function planoCorrespondeBusca(p,busca){
+  const termo=normalizarTextoEq(busca);
+  if(!termo)return true;
+  const status=planoObsoleto(p)
+    ? 'obsoleto obsoletos obsoleta obsoletas plano obsoleto planos obsoletos inativo inativos plano inativo status obsoleto'
+    : 'ativo ativos status ativo';
+  const texto=[p?.codigo,p?.equipamento,p?.tag,p?.descricao,p?.tarefas,p?.pecasNecessarias,p?.statusPlano,status]
+    .map(normalizarTextoEq).join(' ');
+  return texto.includes(termo);
+}
 let cachePlanosObsoletos={bruto:null,lista:[]};
 function ordemDePlanoObsoleto(o,planos){
   if(!o)return false;
@@ -6203,7 +6215,6 @@ function renderizarPlanos(){
   setTxt('pl-total-vencidos',comStatus.filter(x=>x.st.classe==='vencido').length);
   setTxt('pl-total-7dias',comStatus.filter(x=>x.st.classe==='vence7').length);
   setTxt('pl-total-emdia',comStatus.filter(x=>x.st.classe==='emdia').length);
-  setTxt('pl-total-obsoletos',todosPlanos.filter(planoObsoleto).length);
   const ordemClasse={vencido:0,vence7:1,emdia:2,semdata:3,obsoleto:4};
   const filtrados=comStatus
     .filter(({p,st})=>(!equipeFiltro||equipeValidaPlano(p.equipe)===equipeFiltro)
@@ -6211,7 +6222,7 @@ function renderizarPlanos(){
       &&(!equipFiltro||normalizarTextoEq(p.equipamento).includes(equipFiltro))
       &&(!tagFiltro||normalizarTextoEq(p.tag).includes(tagFiltro))
       &&registroNaAreaEq(p,areaFiltroPl,listaEqPl)
-      &&(!busca||[p.codigo,p.equipamento,p.tag,p.descricao,p.tarefas,p.pecasNecessarias,p.statusPlano].some(x=>normalizarTextoEq(x).includes(busca))))
+      &&planoCorrespondeBusca(p,busca))
     .sort((a,b)=>ordemClasse[a.st.classe]-ordemClasse[b.st.classe]
       ||((a.st.proxima?a.st.proxima.getTime():Infinity)-(b.st.proxima?b.st.proxima.getTime():Infinity))
       ||String(a.p.codigo||'').localeCompare(String(b.p.codigo||''),'pt-BR',{numeric:true}));
