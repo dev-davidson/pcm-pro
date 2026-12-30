@@ -6288,7 +6288,10 @@ function lerPlanos(){
 function salvarPlanos(lista){ const ok=salvarLocalStorage(chavePlanos(), (lista||[]).map(normalizarPlanoObsoleto)); if(ok)marcarDadosAlterados('planos'); return ok; }
 function equipeValidaPlano(v){
   const n=normalizarTextoEq(v);
-  return n.startsWith('eletr') ? 'Elétrica' : 'Mecânica';
+  const tokens=n.split(/[^a-z]+/).filter(Boolean);
+  const ele=tokens.some(t=>t.startsWith('eletr')||t==='ele'||t==='elet');
+  const mec=tokens.some(t=>t.startsWith('mecan')||t==='mec');
+  return ele&&!mec ? 'Elétrica' : 'Mecânica';
 }
 function planoProximaData(plano){
   const ft=parseInt(plano?.ft,10);
@@ -6731,7 +6734,9 @@ function importarPlanos(){
   let novos=0,atualizados=0,ignorados=0;
   const agora=new Date().toISOString();
   for(let i=0;i<max;i++){
-    const codigo=cols.codigo[i]||''; const sepImp=separarEquipamentoTag(cols.equipamento[i]||'',cols.tag[i]||''); const equipamento=sepImp.equipamento, tag=sepImp.tag;
+    const codigo=cols.codigo[i]||''; const sepImp=separarEquipamentoTag(cols.equipamento[i]||'',cols.tag[i]||''); let equipamento=sepImp.equipamento; const tag=sepImp.tag;
+    if(tag&&(!equipamento||eqParteIdentidade(equipamento)===eqParteIdentidade(tag)))
+      equipamento=eqResolverNaLista('',tag,lerEquipamentos())?.nome||tag;
     const ft=parseInt(String(cols.ft[i]||'').replace(',','.'),10);
     if(i===0&&['manutencao','manutenção','plano','codigo','código'].includes(normalizarTextoEq(codigo))) continue; // cabeçalho
     if(!codigo||(!equipamento&&!tag)||!Number.isFinite(ft)||ft<=0){ignorados++;continue;}
@@ -13211,8 +13216,12 @@ function impDataHora(v){
 function impEquipe(v){
   const n=impNorm(v);
   if(!n) return null;
-  if(n.startsWith('eletr')) return 'Elétrica';
-  if(n.startsWith('mecan')) return 'Mecânica';
+  const tokens=n.split(' ').filter(Boolean);
+  const ele=tokens.some(t=>t.startsWith('eletr')||t==='ele'||t==='elet');
+  const mec=tokens.some(t=>t.startsWith('mecan')||t==='mec');
+  if(ele&&mec) return 'Mecânica/Elétrica';
+  if(ele) return 'Elétrica';
+  if(mec) return 'Mecânica';
   return undefined; // inválida
 }
 function impEhExemplo(valores){
@@ -13338,13 +13347,36 @@ function impValidarEquipamentos(regs){
   });
   return {validos,erros,exemplos,avisos};
 }
-function impValidarPlanos(regs){
-  const existentes=new Map(lerPlanos().map(p=>[chavePlanoEquip(p),p]));
+function impValidarPlanos(regs,cadastroEquipamentos){
+  // Formato do ERP do Davidson: "Equipamento (TAG)" traz só o código do
+  // equipamento (ex.: BBA019), sem Nome em coluna separada. Esse código
+  // vale como TAG do plano: se a TAG é única no cadastro (ou o Nome
+  // bate), liga e guarda o Nome; senão o plano entra com o próprio
+  // código como equipamento/TAG em texto, sem erro. Identidade do
+  // plano = código + TAG + Nome do equipamento: mesmo código em
+  // equipamentos diferentes (ex.: LIMP115 em BBA019 e UTL001) coexiste.
+  const cadastroEq=cadastroEquipamentos||lerEquipamentos();
+  const planosAtuais=lerPlanos();
+  const existentes=new Map(planosAtuais.map(p=>[chavePlanoEquip(p),p]));
+  const porCodigoTag=new Map();
+  planosAtuais.forEach(p=>{
+    const k=eqParteIdentidade(p.codigo)+'|'+eqParteIdentidade(p.tag);
+    if(!porCodigoTag.has(k))porCodigoTag.set(k,[]);
+    porCodigoTag.get(k).push(p);
+  });
   const vistos=new Set(); const validos=[]; const erros=[]; let exemplos=0;
   regs.forEach(r=>{
     if(impEhExemplo(r._valores)){exemplos++;return;}
-    const codigo=impTexto(r.codigo); const sep=separarEquipamentoTag(r.equipamento,r.tag); const equipamento=sep.equipamento, tag=sep.tag;
-    if(!codigo||!equipamento||!tag){erros.push(`Linha ${r._linha}: código do plano, equipamento e TAG são obrigatórios (equipamento e TAG em colunas separadas).`);return;}
+    const codigo=impTexto(r.codigo); const sep=separarEquipamentoTag(r.equipamento,r.tag);
+    let equipamento=sep.equipamento, tag=sep.tag;
+    if(tag&&(!equipamento||eqParteIdentidade(equipamento)===eqParteIdentidade(tag))){
+      equipamento=eqResolverNaLista('',tag,cadastroEq)?.nome||tag;
+    }else if(equipamento&&tag){
+      const resolvido=eqResolverNaLista(equipamento,tag,cadastroEq);
+      if(resolvido){equipamento=resolvido.nome||equipamento;tag=resolvido.tag||tag;}
+    }
+    if(!codigo||!tag){erros.push(`Linha ${r._linha}: código do plano e Equipamento (TAG) são obrigatórios.`);return;}
+    if(!equipamento)equipamento=tag;
     const chave=chavePlanoEquip({codigo,equipamento,tag});
     if(vistos.has(chave)){erros.push(`Linha ${r._linha}: plano “${codigo}” do equipamento “${equipamento}” (TAG “${tag}”) repetido no arquivo.`);return;}
     vistos.add(chave);
@@ -13362,7 +13394,20 @@ function impValidarPlanos(regs){
     const marcador=extrairMarcadorObsoletoPecas(r.pecasNecessarias);
     const pecas=marcador.pecas.split(/[|\r\n]+/).map(s=>s.trim()).filter(Boolean)
       .map(s=>{const m=s.match(/^(.+?)\s*(?:x|\*|;|:)\s*(\d+(?:[.,]\d+)?)$/i);return m?`${m[1].trim()};${String(impNumero(m[2])).replace('.',',')}`:s;}).join('\n');
-    validos.push({existente:existentes.get(chave)||null,_linha:r._linha,dados:{
+    let existente=existentes.get(chave)||null;
+    if(!existente){
+      const candidatos=porCodigoTag.get(eqParteIdentidade(codigo)+'|'+eqParteIdentidade(tag))||[];
+      const semNome=candidatos.filter(p=>!impTexto(p.equipamento)||eqParteIdentidade(p.equipamento)===eqParteIdentidade(p.tag));
+      if(eqParteIdentidade(equipamento)===eqParteIdentidade(tag)){
+        // Só código: atualiza o plano guardado só com código; se há um
+        // único plano desse código+TAG já com Nome, é ele (não duplica).
+        existente=semNome[0]||(candidatos.length===1?candidatos[0]:null);
+      }else if(semNome.length===1){
+        // Plano antigo só com código ganha o Nome resolvido agora.
+        existente=semNome[0];
+      }
+    }
+    validos.push({existente,_linha:r._linha,dados:{
       codigo,equipamento,tag,descricao:impTexto(r.descricao),equipe:equipe||'',
       statusPlano:marcador.obsoleto?'Obsoleto':statusImportado,
       ft,hhPrevista:hh,ultimaData:ultima.iso,
@@ -13508,12 +13553,24 @@ function impMesesDosRegistros(previa){
 function impAnalisarPlanilha(abas){
   // abas: {equipamentos: matriz, planos: matriz, ...} -> prévia (sem gravar)
   const previa={abas:{},totalValidos:0,totalErros:0,totalExemplos:0,totalAvisos:0};
+  let cadastroEqContexto=null;
   Object.keys(IMP_ABAS).forEach(aba=>{
     const linhas=abas[aba];
     if(!linhas||!linhas.length){previa.abas[aba]=null;return;}
     const {registros,semCabecalho}=impLinhasParaRegistros(aba,linhas);
     if(semCabecalho){
       previa.abas[aba]={validos:[],erros:[`Aba ${IMP_ABAS[aba].rotulo}: não reconheci o cabeçalho. Use a planilha modelo baixada do app.`],exemplos:0};
+    }else if(aba==='planos'){
+      // Planos enxergam também os equipamentos da própria planilha,
+      // para "Equipamento (TAG)" só com código ligar pelo Nome.
+      if(!cadastroEqContexto){
+        const porIdentidade=new Map();
+        [...lerEquipamentos(),
+          ...(previa.abas.equipamentos?.validos||[]).map(v=>({tag:v.dados.tag,nome:v.dados.nome}))
+        ].forEach(e=>porIdentidade.set(eqChaveIdentidade(e.tag,e.nome),e));
+        cadastroEqContexto=[...porIdentidade.values()];
+      }
+      previa.abas[aba]=impValidarPlanos(registros,cadastroEqContexto);
     }else{
       previa.abas[aba]=IMP_VALIDADORES[aba](registros);
     }
@@ -13535,7 +13592,7 @@ function impAnalisarPlanilha(abas){
     previa.abas[aba].avisos=previa.abas[aba].avisos||[];
     (validos||[]).forEach(v=>{
       const d=v.dados;
-      if(eqTagRepetida(d.tag,cadastroEq)&&!eqResolverNaLista(d.equipamento,d.tag,cadastroEq))
+      if(eqParteIdentidade(d.equipamento)!==eqParteIdentidade(d.tag)&&eqTagRepetida(d.tag,cadastroEq)&&!eqResolverNaLista(d.equipamento,d.tag,cadastroEq))
         previa.abas[aba].avisos.push(`Linha ${v._linha||'?'}: TAG “${d.tag}” repete e o equipamento “${d.equipamento}” não foi encontrado com essa TAG — ${rotulo} entra com o texto, sem ligar a um equipamento específico. Confira o Nome.`);
     });
     previa.totalAvisos=Object.values(previa.abas).reduce((s,a)=>s+((a?.avisos||[]).length),0);
@@ -13673,7 +13730,7 @@ function impModeloAbas(){
     ['Na importação, o app mostra prévia com novos, atualizações e erros antes de gravar; importar não apaga o que já existe — equipamento atualiza por TAG + Nome, plano por código + TAG + Nome, peça pelo código; e baixa o backup completo antes de gravar.'],
     [''],
     ['Equipamentos: a TAG é obrigatória e PODE REPETIR para equipamentos diferentes (ex.: LP-120-TA para ACABADOR A-1, A-2, A-3...). Quem separa é o Nome: a identidade é TAG + Nome. Mesmo TAG + Nome reimportado atualiza sem duplicar; nome diferente com a mesma TAG entra como outro equipamento. Se a TAG repete, o Nome é obrigatório. Criticidade: Criticidade: preencha só a letra A (alta), B (média) ou C (baixa) na coluna Criticidade (A/B/C). A matriz de 5 perguntas continua no cadastro do equipamento dentro do app, para quem quiser calcular por lá. Planilha antiga com as colunas Crit. Segurança/Produção/Qualidade/Custo/Reserva continua sendo aceita na importação. Célula vazia não apaga a criticidade cadastrada. Árvore estrutural: Área/Setor agrupa a planta e Pai (TAG) + Pai (Nome) ligam o componente ao equipamento-pai (ex.: motor dentro da prensa) — opcionais; se a TAG do pai repete, informe também Pai (Nome), senão o elo é ignorado com aviso na prévia. Componente sem área herda a área do pai. Pai que não existe vira aviso na prévia e o equipamento entra sem pai.'],
-    ['Planos: código + TAG + Nome do equipamento + FT (dias) são a chave — se a TAG repete, o Nome é quem liga o plano no equipamento certo; nome que não bate com a TAG gera aviso na prévia e o plano entra com o texto, sem ligar num equipamento específico. Equipamento (nome) e TAG (código) vão em colunas separadas, como no ERP — nas abas Planos e Ordens. Planilha antiga com os dois juntos numa coluna só continua importando: o app separa. Quem manda na periodicidade é o FT. Tarefas/checklist: uma tarefa por linha dentro da célula (Alt+Enter). Peças necessárias: uma por linha no formato CODIGO;QUANTIDADE. Plano que não roda mais: escreva OBSOLETO na coluna Peças necessárias (pode ir junto das peças, em outra linha) ou Obsoleto na coluna Status do plano — ele continua cadastrado como histórico, mas não gera ordem e não entra no Mapa 52, na Programação nem no planejamento. Para reativar, Status do plano = Ativo.'],
+    ['Planos: código + TAG + Nome do equipamento + FT (dias) são a chave — o mesmo código de plano em equipamentos diferentes entra como planos diferentes, e reimportar atualiza sem duplicar. Se a TAG repete, o Nome é quem liga o plano no equipamento certo; nome que não bate com a TAG gera aviso na prévia e o plano entra com o texto, sem ligar num equipamento específico. Também aceita o formato do ERP com uma coluna só "Equipamento (TAG)" trazendo só o código do equipamento (ex.: BBA019), sem Nome separado: se esse código é TAG única no cadastro, o plano liga e guarda o Nome; senão entra com o próprio código como equipamento/TAG, sem erro. Equipe aceita Mecânica, Elétrica, MEC, ELE e ELE/MEC. Quem manda na periodicidade é o FT. Tarefas/checklist: uma tarefa por linha dentro da célula (Alt+Enter). Peças necessárias: uma por linha no formato CODIGO;QUANTIDADE. Plano que não roda mais: escreva OBSOLETO na coluna Peças necessárias (pode ir junto das peças, em outra linha) ou Obsoleto na coluna Status do plano — ele continua cadastrado como histórico, mas não gera ordem e não entra no Mapa 52, na Programação nem no planejamento. Para reativar, Status do plano = Ativo.'],
     ['Sobressalentes (aba única de itens): código e descrição obrigatórios. Narrativa completa = modelo, fator de redução, código do fabricante, marca e especificação, para comprar sem erro. Sobressalente sim = fica em estoque (preencha estoque/mínimo/local); não = só catálogo em Itens do sistema, para pedido de compra (estoque pode ficar vazio). Equipamentos ligados: TAG|Nome separados por ponto e vírgula (ex.: LP-120-TA|ACABADOR A-1; PR-01|PRENSA 01). Só a TAG também aceita, mas se ela repete a peça não liga em nenhum equipamento específico e a prévia avisa.'],
     ['Técnicos NÃO entram nesta planilha: o cadastro de técnicos é só no app, na página Técnicos (nome e chapa em campos separados). Ele vai no backup completo, não na planilha de importação/exportação.'],
     ['Ordens: aba opcional — Equipamento (nome) + TAG ligam a ordem; se a TAG repete e o nome não bate, a prévia avisa e a ordem entra com o texto, sem ligar num equipamento específico. pensada para ordens abertas/planejadas na implantação. Número da ordem (externo): preencha só se a ordem já tem número em outro sistema; o app guarda esse número e, ao importar de novo a mesma planilha, atualiza a ordem em vez de duplicar. Sem sistema nenhum, deixe vazio: o número interno OM-ano-0001 é sempre gerado pelo app. Plano: código de corretiva configurado no app (padrão CORR) para corretiva; preventiva leva o código do plano (ex.: PM-001). HH prevista em horas decimais (2,5 = 2h30). Recomendações de segurança: deixe vazio para valer o texto padrão de Configurações, ou escreva o texto próprio daquela ordem.'],
