@@ -32,8 +32,9 @@
     if (banner) banner.remove();
   }
 
-  function showBanner(html, onAction) {
-    if (isStandalone() || dismissedRecently() || document.getElementById('pwa-install-banner')) return;
+  function showBanner(html, onAction, force) {
+    if (!force && (isStandalone() || dismissedRecently())) return;
+    removeBanner();
     const banner = document.createElement('div');
     banner.id = 'pwa-install-banner';
     banner.className = 'pwa-install-banner';
@@ -94,6 +95,56 @@
     }
   });
 
+
+  // ---- Botão permanente "Baixar / Instalar app" ----
+  // No iPhone não existe prompt automático: só Safari > Compartilhar >
+  // Adicionar à Tela de Início. No Android/PC, usa o prompt do Chrome
+  // quando ele existe; senão, mostra o caminho do menu do navegador.
+  // Este botão ignora o "agora não" do banner: quem tocou quer instalar.
+  const isIOSSafari = () => isIOS() && /safari/i.test(navigator.userAgent) &&
+    !/crios|fxios|edgios|opios/i.test(navigator.userAgent);
+
+  function instrucoesInstalacao() {
+    if (isIOS()) {
+      return isIOSSafari()
+        ? 'No iPhone: toque em <b>Compartilhar</b> (quadrado com seta, embaixo) e depois em <b>Adicionar à Tela de Início</b> &gt; <b>Adicionar</b>.'
+        : 'No iPhone, abra este endereço no <b>Safari</b> (não dentro de outro app), toque em <b>Compartilhar</b> e depois em <b>Adicionar à Tela de Início</b>.';
+    }
+    if (/android/i.test(navigator.userAgent)) {
+      return 'No Android: toque no menu <b>⋮</b> do Chrome e em <b>Instalar app</b> (ou <b>Adicionar à tela inicial</b>).';
+    }
+    return 'No computador: clique no ícone de <b>instalar</b> na barra de endereço do Chrome/Edge, ou no menu <b>⋮</b> &gt; <b>Instalar PCM Pro</b>.';
+  }
+
+  async function instalarApp() {
+    if (isStandalone()) { alert('O PCM Pro já está instalado neste aparelho.'); return; }
+    if (deferredPrompt) {
+      deferredPrompt.prompt();
+      const choice = await deferredPrompt.userChoice.catch(() => null);
+      deferredPrompt = null;
+      removeBanner();
+      if (choice && choice.outcome === 'accepted') return;
+    }
+    showBanner(
+      '<img src="icon-192.png" alt="" class="pwa-install-icon">' +
+      '<div class="pwa-install-text"><strong>Baixar / Instalar o PCM Pro</strong>' +
+      '<span>' + instrucoesInstalacao() + '</span></div>' +
+      '<button type="button" class="pwa-install-close" data-pwa-close aria-label="Fechar">&times;</button>',
+      null, true
+    );
+  }
+  window.instalarAppPCM = instalarApp;
+
+  function wireInstallButtons() {
+    document.querySelectorAll('[data-instalar-app]').forEach((btn) => {
+      if (btn.dataset.instalarLigado) return;
+      btn.dataset.instalarLigado = '1';
+      btn.addEventListener('click', instalarApp);
+    });
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', wireInstallButtons);
+  } else { wireInstallButtons(); }
 
   // ---- Botão "Atualizar app" (login e Configurações) ----
   // Força a busca da versão mais recente quando o aviso automático não

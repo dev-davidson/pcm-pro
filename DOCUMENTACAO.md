@@ -50,7 +50,7 @@ Atualizada em 22/12/2026, a pedido de Davidson: para não perder nem esquecer co
 1. Digite seu nome.
 2. Digite a senha mostrada na própria tela de login, por enquanto.
 3. Clique em Entrar.
-4. Se o app parecer desatualizado e o aviso de nova versão não aparecer, clique em **Atualizar app**, embaixo do Entrar: ele busca a versão mais recente, limpa o cache antigo e recarrega, sem apagar seus dados.
+4. Se o app parecer desatualizado e o aviso de nova versão não aparecer, clique em **Atualizar app**, embaixo do Entrar: ele busca a versão mais recente, limpa o cache antigo e recarrega, sem apagar seus dados. Para baixar/instalar o app no aparelho, toque em **Baixar / Instalar app** (no login ou em Configurações): no Android/PC ele abre a instalação do Chrome/Edge quando disponível; no iPhone não há instalação automática — abra no Safari, toque em Compartilhar e em Adicionar à Tela de Início.
 5. Para sair, use o botão Sair no fim do menu e confirme.
 
 ### Regras importantes
