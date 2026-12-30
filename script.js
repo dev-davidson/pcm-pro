@@ -344,6 +344,7 @@ function planoMesReferencia(plano){
 }
 function planoNoPeriodo(plano,periodo){
   if(typeof planoObsoleto==='function'&&planoObsoleto(plano))return false;
+  if(typeof planoEhHoras==='function'&&planoEhHoras(plano))return true; // horímetro não vence por mês
   const p=periodo?periodoNormalizar(periodo):lerPeriodoSelecionado();
   return p.todos||p.meses.includes(planoMesReferencia(plano));
 }
@@ -3728,6 +3729,7 @@ function novoEquipamento(id=null){
 </div>
   <div><label>Fabricante / Modelo</label><input class="form-control" name="fabricanteModelo" value="${v('fabricanteModelo')}" maxlength="120" placeholder="Opcional"></div>
   <div><label>Ano</label><input class="form-control" name="ano" type="number" min="1900" max="2100" step="1" value="${v('ano')}" placeholder="Opcional"></div>
+  <div><label>Horímetro atual</label><input class="form-control" name="horimetroAtual" type="number" min="0" step="any" value="${v('horimetroAtual')}" placeholder="Equipamento móvel"></div>
   <div class="om-span-2"><label>Observações</label><textarea class="form-control" name="observacoes" maxlength="1500" placeholder="Dados técnicos, particularidades, acesso...">${v('observacoes')}</textarea></div>
   </div><div class="om-actions"><button class="btn btn-primary" type="submit"><i class="fas fa-save"></i> Salvar equipamento</button><button class="btn btn-outline-light" type="button" onclick="fecharFormEquipamento()">Cancelar</button></div></form></section></section>`;
   modal.addEventListener('click',event=>{if(event.target===modal)fecharFormEquipamento();});
@@ -3757,6 +3759,8 @@ function salvarEquipamento(event,id){
   if(dados.criticidadeManual) dados.criticidade=criticidadeValidaEq(dados.criticidadeModo);
   else { const calc=calcularCriticidadeEq(dados); dados.criticidade=calc?calc.criticidade:criticidadeValidaEq((id?(lerEquipamentos().find(e=>e.id===id)?.criticidade||''):'')||'Média'); }
   delete dados.criticidadeModo;
+  dados.horimetroAtual=numeroHorimetro(dados.horimetroAtual); if(dados.horimetroAtual===null)dados.horimetroAtual='';
+  if(dados.horimetroAtual!==''&&dados.horimetroAtual<0){alert('Horímetro atual não pode ser negativo.');return;}
   dados.ano = dados.ano ? Number(dados.ano) : '';
   if(dados.ano !== '' && (!Number.isInteger(dados.ano) || dados.ano < 1900 || dados.ano > 2100)){ alert('Confira o ano do equipamento.'); return; }
   const lista = lerEquipamentos();
@@ -4095,11 +4099,9 @@ function painelPrioridadeDados(fontes,hojeISO){
     // Plano vencido / vencendo (o pior plano do equipamento)
     let planoPts=0, planoMotivo='';
     (planosPorEqPrio.get(eq.id)||[]).forEach(p=>{
-      const proxima=planoProximaData(p);
-      if(!proxima)return;
-      const dias=Math.round((proxima-hojeData)/86400000);
-      if(dias<0&&planoPts<15){planoPts=15;planoMotivo=`Plano ${String(p.codigo||'').toUpperCase()} vencido há ${-dias} dia${dias===-1?'':'s'} (+15)`;}
-      else if(dias>=0&&dias<=7&&planoPts<8){planoPts=8;planoMotivo=`Plano ${String(p.codigo||'').toUpperCase()} ${dias===0?'vence hoje':'vence em '+dias+' dia'+(dias===1?'':'s')} (+8)`;}
+      const st=planoStatus(p);
+      if(st.classe==='vencido'&&planoPts<15){planoPts=15;planoMotivo=`Plano ${String(p.codigo||'').toUpperCase()} ${st.rotulo.toLowerCase()} (+15)`;}
+      else if(st.classe==='vence7'&&planoPts<8){planoPts=8;planoMotivo=`Plano ${String(p.codigo||'').toUpperCase()} ${st.rotulo.toLowerCase()} (+8)`;}
     });
     detalhe.plano=planoPts;
     if(planoMotivo)motivos.push(planoMotivo);
@@ -4296,9 +4298,12 @@ async function baixarPainelPrioridadePDF(){
 // observações. Só dado que existe no app: seção sem vínculo sai vazia
 // com aviso honesto, nada é inventado. Baixar PDF salva na pasta
 // lembrada com dia/hora no nome; Imprimir abre a folha limpa.
-function fichaPeriodicidadePlano(ft){
+function fichaPeriodicidadePlano(planoOuFt){
+  const plano=(planoOuFt&&typeof planoOuFt==='object')?planoOuFt:{ft:planoOuFt};
+  const ft=Number(plano.ft);
+  if(!Number.isFinite(ft)||ft<=0) return 'Sem FT';
+  if(planoEhHoras(plano)) return 'FT '+fmtHorimetro(ft)+' horas (horímetro)';
   const dias=parseInt(ft,10);
-  if(!Number.isFinite(dias)||dias<=0) return 'Sem FT';
   const nomes={1:'Diária',7:'Semanal',15:'Quinzenal',30:'Mensal',60:'Bimestral',90:'Trimestral',180:'Semestral',365:'Anual'};
   return (nomes[dias]?nomes[dias]+' · ':'')+'FT '+dias+' dia'+(dias===1?'':'s');
 }
@@ -4329,10 +4334,10 @@ function fichaTecnicaDados(eq,fontes){
     .map(p=>{
       const st=planoStatus(p);
       return {codigo:String(p.codigo||''),descricao:String(p.descricao||''),equipe:equipeValidaPlano(p.equipe),
-        periodicidade:fichaPeriodicidadePlano(p.ft),proxima:st.proxima?dataBRPlano(st.proxima):'',
+        periodicidade:fichaPeriodicidadePlano(p),proxima:st.proxima?dataBRPlano(st.proxima):(st.proximoHorimetro!=null?'horímetro '+fmtHorimetro(st.proximoHorimetro):''),
         proximaISO:st.proxima?st.proxima.toISOString().slice(0,10):'',status:st.rotulo,_p:p};
     })
-    .sort((a,b)=>(a.proximaISO||'9999').localeCompare(b.proximaISO||'9999')
+    .sort((a,b)=>((a._p&&planoEhHoras(a._p)?0:1)-(b._p&&planoEhHoras(b._p)?0:1))||(a.proximaISO||'9999').localeCompare(b.proximaISO||'9999')
       ||a.codigo.localeCompare(b.codigo,'pt-BR',{numeric:true}));
   const ordensDoEq=ordens
     .filter(o=>eqRegistroLigaEquipamento(o,eq,equipamentos))
@@ -5648,7 +5653,7 @@ function fmeaVirarPlano(id){
   por('descricao',f.acao||f.modo||'');
   por('tarefas',[f.acao,f.modo?'MODO DE FALHA (FMEA RPN '+rpn+'): '+f.modo:'',f.causa?'CAUSA PROVÁVEL: '+f.causa:''].filter(Boolean).join('\n'));
   form.querySelector('[name="codigo"]')?.focus({preventScroll:true});
-  alert(`Plano aberto a partir do FMEA (RPN ${rpn}), já preenchido com equipamento, TAG e ação recomendada. Confira, informe código e FT em dias e salve — nada foi criado ainda.`);
+  alert(`Plano aberto a partir do FMEA (RPN ${rpn}), já preenchido com equipamento, TAG e ação recomendada. Confira, informe código, FT e unidade (Dias/Horas) e salve — nada foi criado ainda.`);
 }
 function fmeaVirarOrdem(id){
   const r=fmeaRegistroEEquipamento(id);
@@ -6020,7 +6025,6 @@ function novoTecnico(id=null){
   <div class="om-span-2"><label>Nome *</label><input class="form-control" name="nome" value="${v('nome')}" required maxlength="120" placeholder="Ex.: João da Silva"></div>
   <div><label>Chapa / matrícula</label><input class="form-control" name="chapa" value="${v('chapa')}" maxlength="40" placeholder="Ex.: 12345"></div>
   <div><label>Equipe</label><select class="form-control" name="equipe">${['Mecânica','Elétrica'].map(x=>`<option ${equipeValidaPlano(atual?.equipe)===x?'selected':''}>${x}</option>`).join('')}</select></div>
-  <div><label>Status do plano${infoIconeHTML('Obsoleto continua cadastrado e buscável como histórico, mas não gera ordem e não entra no Mapa 52, na Programação nem no planejamento. Na planilha, escreva OBSOLETO na coluna Peças necessárias ou Obsoleto na coluna Status do plano.','Status do plano')}</label><select class="form-control" name="statusPlano">${['Ativo','Obsoleto'].map(x=>`<option ${(atual&&planoObsoleto(atual)?'Obsoleto':'Ativo')===x?'selected':''}>${x}</option>`).join('')}</select></div>
   <div><label>Função</label><input class="form-control" name="funcao" value="${v('funcao')}" maxlength="100" placeholder="Ex.: Mecânico de manutenção"></div>
   <div><label>Turno</label><input class="form-control" name="turno" value="${v('turno')}" maxlength="60" placeholder="Ex.: Administrativo, Turno A..."></div>
   <div><label>Telefone</label><input class="form-control" name="telefone" value="${v('telefone')}" maxlength="40" placeholder="Opcional"></div>
@@ -6208,7 +6212,8 @@ function responsavelOrdemTexto(o){
 }
 
 // ==================== PLANOS DE MANUTENÇÃO ====================
-// Plano preventivo com FT em dias: próxima = última manutenção + FT.
+// Plano preventivo: FT em dias (próxima data = última + FT) ou em
+// horas de horímetro (próximo horímetro = última leitura + FT).
 // O plano gera a ordem preventiva; ao concluir a ordem gerada, a data da
 // última manutenção do plano anda para a data de conclusão.
 function chavePlanos(){ return `pcm_planos_${usuarioAtual}`; }
@@ -6237,8 +6242,87 @@ function extrairMarcadorObsoletoPecas(texto){
   });
   return {obsoleto,pecas:pecas.join('\n')};
 }
+
+// FT em horas (equipamento móvel/horímetro): unidade própria do plano.
+// Dias continua sendo o padrão; Horas nunca é convertido para data.
+function numeroHorimetro(v){
+  if(v===null||v===undefined||v==='')return null;
+  if(typeof v==='number')return Number.isFinite(v)?v:null;
+  let t=String(v).trim().replace(/\s*(?:h|horas?|horimetro|horímetro)\s*$/i,'').replace(/\s/g,'');
+  if(!t)return null;
+  if(t.includes(',')&&t.includes('.'))t=t.replace(/\./g,'').replace(',','.');
+  else t=t.replace(',','.');
+  const n=Number(t); return Number.isFinite(n)?n:null;
+}
+function fmtHorimetro(v){
+  const n=numeroHorimetro(v); if(n===null)return '—';
+  return n.toLocaleString('pt-BR',{maximumFractionDigits:2});
+}
+function ftUnidadeValida(v){
+  const n=normalizarTextoEq(v).replace(/[^a-z]+/g,' ').trim();
+  if(['horas','hora','h','horimetro','horimetros'].includes(n))return 'Horas';
+  if(['dias','dia','d'].includes(n))return 'Dias';
+  return '';
+}
+function detectarFtHorasDescricao(descricao){
+  const texto=normalizarTextoEq(descricao);
+  const m=texto.match(/(?:^|[^0-9])(\d{1,3}(?:\.\d{3})+|\d+(?:[.,]\d+)?)\s*(?:horas?|h)\b/);
+  return m?numeroHorimetro(m[1]):null;
+}
+function normalizarPlanoFt(p){
+  if(!p||typeof p!=='object')return p;
+  let ft=numeroHorimetro(p.ft);
+  let unidade=ftUnidadeValida(p.ftUnidade||p.unidadeFt||p.unidadeFT||p.ft_unidade);
+  const detectado=detectarFtHorasDescricao(p.descricao);
+  // Descrição "250 HORAS" manda quando o FT é esse valor ou veio vazio;
+  // unidade explícita na planilha/cadastro sempre vence a detecção.
+  if(!unidade&&detectado!==null&&(ft===null||ft===detectado)){unidade='Horas';if(ft===null)ft=detectado;}
+  if(!unidade)unidade='Dias';
+  const ultimaHorimetro=numeroHorimetro(p.ultimaHorimetro??p.horimetroUltima??p.ultimoHorimetro);
+  const horimetroAtual=numeroHorimetro(p.horimetroAtual);
+  const igual=p.ftUnidade===unidade&&(ft===null?(p.ft===null||p.ft===undefined||p.ft===''):Number(p.ft)===ft)
+    &&(ultimaHorimetro===null?(p.ultimaHorimetro===null||p.ultimaHorimetro===undefined||p.ultimaHorimetro===''):Number(p.ultimaHorimetro)===ultimaHorimetro)
+    &&(horimetroAtual===null?(p.horimetroAtual===null||p.horimetroAtual===undefined||p.horimetroAtual===''):Number(p.horimetroAtual)===horimetroAtual)
+    &&!('unidadeFt' in p)&&!('unidadeFT' in p)&&!('ft_unidade' in p)&&!('horimetroUltima' in p)&&!('ultimoHorimetro' in p);
+  if(igual)return p;
+  const saida={...p,ft:ft===null?'':ft,ftUnidade:unidade,
+    ultimaHorimetro:ultimaHorimetro===null?'':ultimaHorimetro,
+    horimetroAtual:horimetroAtual===null?'':horimetroAtual};
+  delete saida.unidadeFt; delete saida.unidadeFT; delete saida.ft_unidade;
+  delete saida.horimetroUltima; delete saida.ultimoHorimetro;
+  return saida;
+}
+function planoEhHoras(p){ return ftUnidadeValida(normalizarPlanoFt(p)?.ftUnidade)==='Horas'; }
+function planoTextoFt(p){
+  const n=normalizarPlanoFt(p); const ft=numeroHorimetro(n?.ft);
+  if(ft===null||ft<=0)return '—';
+  return planoEhHoras(n)?fmtHorimetro(ft)+' horas':fmtHorimetro(ft)+' dia'+(ft===1?'':'s');
+}
+function planoHorimetroInfo(plano,equipamentos){
+  const p=normalizarPlanoFt(plano); const ft=numeroHorimetro(p?.ft);
+  const ultima=numeroHorimetro(p?.ultimaHorimetro);
+  let atual=numeroHorimetro(p?.horimetroAtual);
+  if(atual===null){
+    try{
+      const eq=eqResolverNaLista(p?.equipamento,p?.tag,equipamentos||lerEquipamentos());
+      atual=numeroHorimetro(eq?.horimetroAtual);
+    }catch(e){}
+  }
+  const proximo=(ultima!==null&&ft!==null&&ft>0)?ultima+ft:null;
+  const restantes=(proximo!==null&&atual!==null)?proximo-atual:null;
+  return {ft,ultima,atual,proximo,restantes};
+}
+function planoCicloChave(plano){
+  if(planoEhHoras(plano)){
+    const info=planoHorimetroInfo(plano);
+    return info.proximo!==null?'H:'+info.proximo:'';
+  }
+  const proxima=planoProximaData(plano);
+  return proxima?dataLocalISO(proxima):'';
+}
 function normalizarPlanoObsoleto(p){
   if(!p||typeof p!=='object')return p;
+  p=normalizarPlanoFt(p);
   const marcador=extrairMarcadorObsoletoPecas(p.pecasNecessarias);
   const statusPlano=marcador.obsoleto?'Obsoleto':(statusPlanoValido(p.statusPlano||p.situacaoPlano||p.status)||'Ativo');
   if(p.statusPlano===statusPlano&&String(p.pecasNecessarias||'')===marcador.pecas&&!('status' in p)&&!('situacaoPlano' in p))return p;
@@ -6259,7 +6343,7 @@ function planoCorrespondeBusca(p,busca){
   const status=planoObsoleto(p)
     ? 'obsoleto obsoletos obsoleta obsoletas plano obsoleto planos obsoletos inativo inativos plano inativo status obsoleto'
     : 'ativo ativos status ativo';
-  const texto=[p?.codigo,p?.equipamento,p?.tag,p?.descricao,p?.tarefas,p?.pecasNecessarias,p?.statusPlano,status]
+  const texto=[p?.codigo,p?.equipamento,p?.tag,p?.descricao,p?.tarefas,p?.pecasNecessarias,p?.statusPlano,p?.ftUnidade,planoEhHoras(p)?'horas horimetro equipamento movel':'dias',status]
     .map(normalizarTextoEq).join(' ');
   return texto.includes(termo);
 }
@@ -6294,6 +6378,7 @@ function equipeValidaPlano(v){
   return ele&&!mec ? 'Elétrica' : 'Mecânica';
 }
 function planoProximaData(plano){
+  if(planoEhHoras(plano))return null;
   const ft=parseInt(plano?.ft,10);
   const ultima=mapa52ParseData(String(plano?.ultimaData||''));
   if(!ultima||!Number.isFinite(ft)||ft<=0) return null;
@@ -6302,6 +6387,17 @@ function planoProximaData(plano){
 }
 function planoStatus(plano){
   if(planoObsoleto(plano)) return {classe:'obsoleto',rotulo:'Obsoleto',dias:null,proxima:null};
+  if(planoEhHoras(plano)){
+    const info=planoHorimetroInfo(plano);
+    if(info.ft===null||info.ft<=0)return {classe:'semdata',rotulo:'Sem FT (horas)',dias:null,proxima:null,...info,proximoHorimetro:info.proximo};
+    if(info.ultima===null)return {classe:'semdata',rotulo:'Sem horímetro da última',dias:null,proxima:null,...info,proximoHorimetro:null};
+    if(info.atual===null)return {classe:'semdata',rotulo:'Falta horímetro atual',dias:null,proxima:null,...info,proximoHorimetro:info.proximo};
+    const r=info.restantes;
+    if(r<0)return {classe:'vencido',rotulo:`Vencido há ${fmtHorimetro(-r)} h`,dias:null,proxima:null,...info,proximoHorimetro:info.proximo};
+    if(r===0)return {classe:'vence7',rotulo:'Vence agora (horímetro)',dias:null,proxima:null,...info,proximoHorimetro:info.proximo};
+    if(r<=50)return {classe:'vence7',rotulo:`Faltam ${fmtHorimetro(r)} h`,dias:null,proxima:null,...info,proximoHorimetro:info.proximo};
+    return {classe:'emdia',rotulo:`Em dia · faltam ${fmtHorimetro(r)} h`,dias:null,proxima:null,...info,proximoHorimetro:info.proximo};
+  }
   const proxima=planoProximaData(plano);
   if(!proxima) return {classe:'semdata',rotulo:'Sem data/FT',dias:null,proxima:null};
   const hoje=new Date(); hoje.setHours(0,0,0,0);
@@ -6386,7 +6482,7 @@ function renderizarPlanos(){
       &&registroNaAreaEq(p,areaFiltroPl,listaEqPl)
       &&planoCorrespondeBusca(p,busca))
     .sort((a,b)=>ordemClasse[a.st.classe]-ordemClasse[b.st.classe]
-      ||((a.st.proxima?a.st.proxima.getTime():Infinity)-(b.st.proxima?b.st.proxima.getTime():Infinity))
+      ||((a.st.restantes??Infinity)-(b.st.restantes??Infinity))||((a.st.proxima?a.st.proxima.getTime():Infinity)-(b.st.proxima?b.st.proxima.getTime():Infinity))
       ||String(a.p.codigo||'').localeCompare(String(b.p.codigo||''),'pt-BR',{numeric:true}));
   const tbody=document.getElementById('pl-tabela');
   if(!tbody) return;
@@ -6396,16 +6492,16 @@ function renderizarPlanos(){
   }
   const ordensPlanos=lerOrdens();
   renderizarLinhasEmLotes(tbody, filtrados, ({p,st})=>{
-    const aberta=st.proxima?ordemAbertaDoPlano(p,dataLocalISO(st.proxima),ordensPlanos):null;
+    const aberta=planoCicloChave(p)?ordemAbertaDoPlano(p,planoCicloChave(p),ordensPlanos):null;
     const ultimaEncerrada=textoUltimaOrdemEncerradaPlano(p,ordensPlanos);
     return `<tr>
     <td><span class="eq-tag">${escapeHtml(p.codigo)}</span>${planoObsoleto(p)?' <span class="pl-status obsoleto">Obsoleto</span>':''}${p.descricao?`<br><small class="text-muted">${escapeHtml(p.descricao)}</small>`:''}</td>
     <td>${escapeHtml(p.equipamento||'—')}</td>
     <td><span class="eq-tag">${escapeHtml(p.tag||'—')}</span>${(()=>{const eqP=eqMapaPorTag(listaEqPl).get(normalizarTextoEq(p.tag));return eqP?' '+etiquetaCriticidadeHTML(eqP,true):'';})()}</td>
     <td><span class="pl-equipe ${escapeHtml(equipeValidaPlano(p.equipe))}">${escapeHtml(equipeValidaPlano(p.equipe))}</span></td>
-    <td>${escapeHtml(p.ft||'—')} dias</td>
-    <td>${escapeHtml(dataBRPlano(p.ultimaData))}</td>
-    <td><strong>${escapeHtml(dataBRPlano(st.proxima))}</strong>${aberta?`<br><small class="text-muted">Ordem ${escapeHtml(aberta.numero||'')} aberta${String(aberta.dataPrevista||'').slice(0,10)!==dataLocalISO(st.proxima)?' · remarcada para '+escapeHtml(dataBRPlano(aberta.dataPrevista)):''}</small>`:''}${ultimaEncerrada?`<br><small class="text-muted">${escapeHtml(ultimaEncerrada)} · próximo ciclo</small>`:''}</td>
+    <td>${escapeHtml(planoTextoFt(p))}</td>
+    <td>${planoEhHoras(p)?(st.ultima!=null?'Horímetro '+escapeHtml(fmtHorimetro(st.ultima)):'—')+(p.ultimaData?`<br><small class="text-muted">${escapeHtml(dataBRPlano(p.ultimaData))}</small>`:''):escapeHtml(dataBRPlano(p.ultimaData))}</td>
+    <td><strong>${planoEhHoras(p)?(st.proximoHorimetro!=null?'Horímetro '+escapeHtml(fmtHorimetro(st.proximoHorimetro)):'—'):escapeHtml(dataBRPlano(st.proxima))}</strong>${planoEhHoras(p)&&st.atual!=null?`<br><small class="text-muted">Atual: ${escapeHtml(fmtHorimetro(st.atual))} h</small>`:''}${aberta?`<br><small class="text-muted">Ordem ${escapeHtml(aberta.numero||'')} aberta${st.proxima&&String(aberta.dataPrevista||'').slice(0,10)!==dataLocalISO(st.proxima)?' · remarcada para '+escapeHtml(dataBRPlano(aberta.dataPrevista)):''}</small>`:''}${ultimaEncerrada?`<br><small class="text-muted">${escapeHtml(ultimaEncerrada)} · próximo ciclo</small>`:''}</td>
     <td><span class="pl-status ${st.classe}">${escapeHtml(st.rotulo)}</span></td>
     <td>${Number(p.hhPrevista||0)?escapeHtml(formatarHorasMinutos(Number(p.hhPrevista)*60)):'—'}</td>
     <td><button class="om-icon-btn" title="Visualização rápida" onclick="verPlanoRapido('${p.id}')"><i class="fas fa-eye"></i></button><button class="om-icon-btn" title="Gerar ordem preventiva" onclick="gerarOrdemDoPlano('${p.id}')"><i class="fas fa-clipboard-list"></i></button><button class="om-icon-btn" title="Editar" onclick="novoPlano('${p.id}')"><i class="fas fa-edit"></i></button><button class="om-icon-btn" title="Excluir" onclick="excluirPlano('${p.id}')"><i class="fas fa-trash"></i></button></td>
@@ -6464,7 +6560,11 @@ function novoPlano(id=null){
   <div><label>TAG *</label><input class="form-control" name="tag" value="${v('tag')}" required maxlength="60" list="pl-tags" placeholder="Ex.: BBA-01" onchange="preencherEquipamentoPelaTag(this)"><datalist id="pl-tags">${opcoesTag}</datalist></div>
   <div><label>Equipe</label><select class="form-control" name="equipe">${['Mecânica','Elétrica'].map(x=>`<option ${equipeValidaPlano(atual?.equipe)===x?'selected':''}>${x}</option>`).join('')}</select></div>
   <div class="om-span-2"><label>Descrição do serviço</label><input class="form-control" name="descricao" value="${v('descricao')}" maxlength="300" placeholder="Ex.: Inspeção e lubrificação geral"></div>
-  <div><label>FT — faixa de tempo (dias) *</label><input class="form-control" name="ft" type="number" min="1" step="1" value="${v('ft')}" required placeholder="Ex.: 90"></div>
+  <div><label>Status do plano</label><select class="form-control" name="statusPlano">${['Ativo','Obsoleto'].map(x=>`<option ${(atual&&planoObsoleto(atual)?'Obsoleto':'Ativo')===x?'selected':''}>${x}</option>`).join('')}</select></div>
+  <div><label>FT — faixa de tempo *</label><input class="form-control" name="ft" type="number" min="0.01" step="any" value="${v('ft')}" required placeholder="Ex.: 90 ou 250"></div>
+  <div><label>Unidade do FT</label><select class="form-control" name="ftUnidade">${['Dias','Horas'].map(x=>`<option ${planoEhHoras(atual||{})=== (x==='Horas')?'selected':''}>${x}</option>`).join('')}</select></div>
+  <div><label>Horímetro da última manutenção</label><input class="form-control" name="ultimaHorimetro" type="number" min="0" step="any" value="${v('ultimaHorimetro')}" placeholder="Só FT em horas"></div>
+  <div><label>Horímetro atual (plano)</label><input class="form-control" name="horimetroAtual" type="number" min="0" step="any" value="${v('horimetroAtual')}" placeholder="Ou no equipamento"></div>
   <div><label>Tempo estimado — HH prevista (horas)</label><input class="form-control" name="hhPrevista" type="number" min="0" step="0.01" value="${v('hhPrevista')}" placeholder="Ex.: 2,5"></div>
   <div><label>Data da última manutenção</label><input class="form-control" name="ultimaData" type="date" value="${v('ultimaData')}"></div>
   <div class="om-span-2"><label>Tarefas / checklist (uma por linha)</label><textarea class="form-control" name="tarefas" maxlength="3000" placeholder="Verificar nível de óleo&#10;Inspecionar correias&#10;Limpar e lubrificar">${v('tarefas')}</textarea></div>
@@ -6488,11 +6588,15 @@ function salvarPlano(event,id){
   dados.pecasNecessarias=marcadorPecas.pecas;
   dados.statusPlano=marcadorPecas.obsoleto?'Obsoleto':(statusPlanoValido(dados.statusPlano)||'Ativo');
   dados.equipe=equipeValidaPlano(dados.equipe);
-  dados.ft=parseInt(dados.ft,10);
+  dados.ftUnidade=ftUnidadeValida(dados.ftUnidade)||'Dias';
+  dados.ft=numeroHorimetro(dados.ft);
+  dados.ultimaHorimetro=numeroHorimetro(dados.ultimaHorimetro); if(dados.ultimaHorimetro===null)dados.ultimaHorimetro='';
+  dados.horimetroAtual=numeroHorimetro(dados.horimetroAtual); if(dados.horimetroAtual===null)dados.horimetroAtual='';
   dados.hhPrevista=Number(String(dados.hhPrevista||'0').replace(',','.'))||0;
   dados.ultimaData=String(dados.ultimaData||'').trim();
   if(!dados.codigo||!dados.equipamento||!dados.tag){alert('Informe o código do plano, o equipamento e a TAG (campos separados).');return;}
-  if(!Number.isFinite(dados.ft)||dados.ft<=0){alert('Informe o FT em dias (maior que zero). É ele que manda na periodicidade.');return;}
+  if(!Number.isFinite(dados.ft)||dados.ft<=0||(dados.ftUnidade==='Dias'&&!Number.isInteger(dados.ft))){alert('Informe o FT maior que zero (dias inteiros ou horas de horímetro). É ele que manda na periodicidade.');return;}
+  if((dados.ultimaHorimetro!==''&&dados.ultimaHorimetro<0)||(dados.horimetroAtual!==''&&dados.horimetroAtual<0)){alert('Horímetro não pode ser negativo.');return;}
   if(dados.hhPrevista<0){alert('O tempo estimado não pode ser negativo.');return;}
   const lista=lerPlanos();
   const chave=chavePlanoEquip(dados);
@@ -6616,9 +6720,13 @@ function atualizarPlanoFormOM(origem){
 function montarOrdemDoPlano(plano,ordens){
   if(planoObsoleto(plano)) return {erro:'Plano obsoleto'};
   const st=planoStatus(plano);
-  if(!st.proxima) return {erro:`O plano ${plano.codigo} está sem data da última manutenção ou sem FT. Preencha para gerar a ordem.`};
-  const proximaISO=dataLocalISO(st.proxima);
-  const existente=ordemDoCicloDoPlano(plano,proximaISO,ordens);
+  const ehHoras=planoEhHoras(plano);
+  if(!ehHoras&&!st.proxima) return {erro:`O plano ${plano.codigo} está sem data da última manutenção ou sem FT. Preencha para gerar a ordem.`};
+  if(ehHoras&&(!Number.isFinite(Number(plano.ft))||Number(plano.ft)<=0)) return {erro:`O plano ${plano.codigo} está sem FT em horas. Preencha para gerar a ordem.`};
+  const proximaISO=ehHoras?dataLocalISO():dataLocalISO(st.proxima);
+  const ciclo=planoCicloChave(plano);
+  const existente=ciclo?ordemDoCicloDoPlano(plano,ciclo,ordens)
+    :(ordens||[]).find(o=>ordemEhDoPlano(o,plano)&&!['Concluída','Encerrada','Cancelada'].includes(o.status));
   if(existente) return {duplicada:existente,proximaISO};
   const eq=eqResolverNaLista(plano.equipamento,plano.tag,lerEquipamentos());
   const ano=new Date().getFullYear();
@@ -6643,12 +6751,12 @@ function montarOrdemDoPlano(plano,ordens){
     qtdTecnicos:1,
     hhRealizada:0,
     descricao,
-    falha:`Manutenção preventiva programada (FT de ${plano.ft} dias). Última manutenção: ${dataBRPlano(plano.ultimaData)}.`,
+    falha:ehHoras?`Manutenção preventiva programada (FT de ${fmtHorimetro(plano.ft)} horas/horímetro). Última manutenção no horímetro ${fmtHorimetro(st.ultima)}; próximo vencimento no horímetro ${fmtHorimetro(st.proximoHorimetro)}.`:`Manutenção preventiva programada (FT de ${plano.ft} dias). Última manutenção: ${dataBRPlano(plano.ultimaData)}.`,
     checklist:tarefas.map(t=>novoItemChecklist(t)),
     assinaturaExecutante:'',assinaturaConfirmada:false,assinaturaConfirmadaEm:'',anexos:[],
     materiais:textoMateriaisDoPlano(plano),observacaoAtividade:'',tecnicoNome:'',tecnicoChapa:'',
     dataHoraInicio:'',dataHoraFim:'',execucao:'',
-    planoId:plano.id,planoCodigo:plano.codigo,planoDataPrevista:proximaISO,
+    planoId:plano.id,planoCodigo:plano.codigo,planoDataPrevista:ciclo||proximaISO,
     criadaEm:agora,atualizadaEm:agora
   },proximaISO};
 }
@@ -6658,18 +6766,18 @@ function gerarOrdemDoPlano(id){
   const ordens=lerOrdens();
   const r=montarOrdemDoPlano(plano,ordens);
   if(r.erro){alert(r.erro);return;}
-  if(r.duplicada){alert(`Já existe a ordem ${r.duplicada.numero} (${r.duplicada.status||'aberta'}) para o plano ${plano.codigo} no ciclo de ${dataBRPlano(r.proximaISO)}. Não dupliquei — vou mostrar a existente.`);if(typeof verOrdemRapido==='function')verOrdemRapido(r.duplicada.id);return;}
+  if(r.duplicada){alert(`Já existe a ordem ${r.duplicada.numero} (${r.duplicada.status||'aberta'}) para o plano ${plano.codigo} neste ciclo. Não dupliquei — vou mostrar a existente.`);if(typeof verOrdemRapido==='function')verOrdemRapido(r.duplicada.id);return;}
   ordens.unshift(r.ordem);
   if(salvarOrdens(ordens)){
     renderizarPlanos();
-    alert(`Ordem ${r.ordem.numero} gerada do plano ${plano.codigo}, prevista para ${dataBRPlano(r.proximaISO)}. Ela já está em Ordens de Manutenção.`);
+    alert(`Ordem ${r.ordem.numero} gerada do plano ${plano.codigo}${planoEhHoras(plano)?' (horímetro)':', prevista para '+dataBRPlano(r.proximaISO)}. Ela já está em Ordens de Manutenção.`);
   }
 }
 function gerarOrdensPlanosVencidos(){
   const candidatos=lerPlanos().filter(p=>planoAtivo(p)&&planoNoPeriodo(p)).map(p=>({p,st:planoStatus(p)}))
     .filter(x=>x.st.classe==='vencido'||x.st.classe==='vence7');
-  if(!candidatos.length){alert(`Nenhum plano vencido ou vencendo em até 7 dias em ${periodoRotulo()}.`);return;}
-  if(!confirm(`Gerar ordens preventivas para ${candidatos.length} plano(s) vencido(s)/vencendo em até 7 dias?\n\nPlano que já tem ordem (aberta, concluída ou encerrada) para o mesmo ciclo/data não duplica.`)) return;
+  if(!candidatos.length){alert('Nenhum plano vencido ou próximo do vencimento (7 dias ou 50 h de horímetro).');return;}
+  if(!confirm(`Gerar ordens preventivas para ${candidatos.length} plano(s) vencido(s)/próximo(s) do vencimento (7 dias ou 50 h)?\n\nPlano que já tem ordem (aberta, concluída ou encerrada) para o mesmo ciclo/data não duplica.`)) return;
   const ordens=lerOrdens();
   let geradas=0,duplicadas=0;
   candidatos.forEach(({p})=>{
@@ -6694,21 +6802,27 @@ function atualizarPlanoAposConclusao(ordem){
   // Só anda para frente: ressalvar ordem antiga encerrada não faz a
   // última manutenção do plano voltar para trás.
   const atual=String(lista[i].ultimaData||'').slice(0,10);
-  if(mapa52ParseData(atual)&&atual>=conclusao) return;
-  lista[i]={...lista[i],ultimaData:conclusao,atualizadaEm:new Date().toISOString()};
+  if(mapa52ParseData(atual)&&atual>=conclusao&&!planoEhHoras(lista[i])) return;
+  const info=planoEhHoras(lista[i])?planoHorimetroInfo(lista[i]):null;
+  lista[i]={...lista[i],ultimaData:(!mapa52ParseData(atual)||atual<conclusao)?conclusao:lista[i].ultimaData,
+    ...(info&&info.atual!==null&&(info.ultima===null||info.atual>info.ultima)?{ultimaHorimetro:info.atual}:{}),
+    atualizadaEm:new Date().toISOString()};
   salvarPlanos(lista);
 }
 function abrirImportarPlanos(){
   const area=document.getElementById('pl-form-area');
   const campo=(id,rotulo,ph)=>`<div><label>${rotulo}</label><textarea id="pl-importar-${id}" class="form-control" placeholder="${ph}"></textarea></div>`;
   area.innerHTML=`<section class="om-form pl-importar" id="pl-importar"><div class="d-flex justify-content-between align-items-center flex-wrap gap-2"><h3><i class="fas fa-file-import"></i> Importar planos</h3><button class="btn btn-sm btn-outline-light" onclick="fecharFormPlano()">Fechar</button></div>
-  <p class="text-muted">Cole coluna por coluna: <strong>Manutenção/Plano, Equipamento, TAG, Descrição, FT, Equipe e Data da última manutenção</strong> (equipamento e TAG separados) — uma linha por plano, todas as colunas com o mesmo nº de linhas. Plano que já existe (mesmo código + equipamento) é atualizado; linha sem código/equipamento/FT é ignorada.</p>
+  <p class="text-muted">Cole coluna por coluna: <strong>Manutenção/Plano, Equipamento, TAG, Descrição, FT, Unidade FT (Dias/Horas), horímetros, Equipe e Data da última manutenção</strong> (equipamento e TAG separados) — uma linha por plano, todas as colunas com o mesmo nº de linhas. Plano que já existe (mesmo código + equipamento) é atualizado; linha sem código/equipamento/FT é ignorada.</p>
   <div class="pl-importar-grid">
   ${campo('codigo','Manutenção / Plano','PM-001&#10;PM-002')}
   ${campo('equipamento','Equipamento','Prensa Hidráulica&#10;Compressor de Ar')}
   ${campo('tag','TAG','PR-01&#10;CM-02')}
   ${campo('descricao','Descrição','Inspeção geral&#10;Troca de filtro')}
-  ${campo('ft','FT (dias)','90&#10;30')}
+  ${campo('ft','FT','90&#10;250')}
+  ${campo('ftUnidade','Unidade FT','Dias&#10;Horas')}
+  ${campo('ultimaHorimetro','Horímetro última','&#10;1000')}
+  ${campo('horimetroAtual','Horímetro atual','&#10;1200')}
   ${campo('equipe','Equipe','Mecânica&#10;Elétrica')}
   ${campo('data','Data da última manutenção','10/10/2026&#10;20/11/2026')}
   </div>
@@ -6725,7 +6839,7 @@ function linhasColunaPlano(id){
 }
 function importarPlanos(){
   const cols={codigo:linhasColunaPlano('codigo'),equipamento:linhasColunaPlano('equipamento'),tag:linhasColunaPlano('tag'),
-    descricao:linhasColunaPlano('descricao'),ft:linhasColunaPlano('ft'),
+    descricao:linhasColunaPlano('descricao'),ft:linhasColunaPlano('ft'),ftUnidade:linhasColunaPlano('ftUnidade'),ultimaHorimetro:linhasColunaPlano('ultimaHorimetro'),horimetroAtual:linhasColunaPlano('horimetroAtual'),
     equipe:linhasColunaPlano('equipe'),data:linhasColunaPlano('data')};
   const max=Math.max(...Object.values(cols).map(c=>c.length),0);
   if(!max){alert('Cole as colunas dos planos primeiro.');return;}
@@ -6737,11 +6851,16 @@ function importarPlanos(){
     const codigo=cols.codigo[i]||''; const sepImp=separarEquipamentoTag(cols.equipamento[i]||'',cols.tag[i]||''); let equipamento=sepImp.equipamento; const tag=sepImp.tag;
     if(tag&&(!equipamento||eqParteIdentidade(equipamento)===eqParteIdentidade(tag)))
       equipamento=eqResolverNaLista('',tag,lerEquipamentos())?.nome||tag;
-    const ft=parseInt(String(cols.ft[i]||'').replace(',','.'),10);
+    let ft=numeroHorimetro(cols.ft[i]);
+    const detectado=detectarFtHorasDescricao(cols.descricao[i]);
+    let ftUnidade=ftUnidadeValida(cols.ftUnidade[i])||(/horas?|\bh\b/i.test(String(cols.ft[i]||''))?'Horas':'');
+    if(!ftUnidade&&detectado!==null&&(ft===null||ft===detectado)){ftUnidade='Horas';if(ft===null)ft=detectado;}
+    if(!ftUnidade)ftUnidade='Dias';
     if(i===0&&['manutencao','manutenção','plano','codigo','código'].includes(normalizarTextoEq(codigo))) continue; // cabeçalho
-    if(!codigo||(!equipamento&&!tag)||!Number.isFinite(ft)||ft<=0){ignorados++;continue;}
+    if(!codigo||(!equipamento&&!tag)||ft===null||ft<=0||(ftUnidade==='Dias'&&!Number.isInteger(ft))){ignorados++;continue;}
     const ultima=mapa52ParseData(cols.data[i]||'');
-    const dados={codigo,equipamento,tag,descricao:cols.descricao[i]||'',ft,
+    const dados={codigo,equipamento,tag,descricao:cols.descricao[i]||'',ft,ftUnidade,
+      ultimaHorimetro:numeroHorimetro(cols.ultimaHorimetro[i])??'',horimetroAtual:numeroHorimetro(cols.horimetroAtual[i])??'',
       equipe:equipeValidaPlano(cols.equipe[i]||'Mecânica'),
       ultimaData:ultima?dataLocalISO(ultima):''};
     const existente=porChave.get(chavePlanoEquip(dados));
@@ -6767,12 +6886,12 @@ async function exportarPlanosCSV(){
   if(!lista.length){alert(`Não existem planos com próxima manutenção em ${periodoRotulo()} para exportar.`);return;}
   const linhas=lista.map(p=>{
     const st=planoStatus(p);
-    return [p.codigo,p.equipamento,p.tag||'',p.descricao,p.ft,equipeValidaPlano(p.equipe),planoObsoleto(p)?'Obsoleto':'Ativo',p.hhPrevista||0,
-      p.ultimaData||'',st.proxima?dataLocalISO(st.proxima):'',st.rotulo,
+    return [p.codigo,p.equipamento,p.tag||'',p.descricao,p.ft,planoEhHoras(p)?'Horas':'Dias',equipeValidaPlano(p.equipe),planoObsoleto(p)?'Obsoleto':'Ativo',p.hhPrevista||0,
+      p.ultimaData||'',st.proxima?dataLocalISO(st.proxima):'',st.ultima??'',st.atual??'',st.proximoHorimetro??'',st.rotulo,
       String(p.tarefas||'').split(/\r?\n/).map(t=>t.trim()).filter(Boolean).join(' | '),
       String(p.pecasNecessarias||'').split(/\r?\n/).map(t=>t.trim()).filter(Boolean).join(' | ')];
   });
-  const cab=['codigo','equipamento','tag','descricao','ft_dias','equipe','status_plano','hh_prevista','ultima_manutencao','proxima_manutencao','status','tarefas','pecas_necessarias'];
+  const cab=['codigo','equipamento','tag','descricao','ft','unidade_ft','equipe','status_plano','hh_prevista','ultima_manutencao','proxima_manutencao','horimetro_ultima','horimetro_atual','proximo_horimetro','status','tarefas','pecas_necessarias'];
   const csv='\uFEFF'+[cab.join(';'),...linhas.map(l=>l.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(';'))].join('\r\n');
   await salvarArquivoApp(new Blob([csvEmMaiusculas(csv)],{type:'text/csv;charset=utf-8;'}),'Planos_Manutencao_PCM.csv');
 }
@@ -6780,7 +6899,7 @@ async function exportarPlanosCSV(){
 // Só preenche as colunas (com confirmação se já houver algo); o Mapa
 // continua gerando do jeito aprovado, sem mudar a lógica dele.
 function enviarPlanosAoMapa(){
-  const lista=lerPlanos().filter(planoAtivo).slice().sort((a,b)=>String(a.codigo||'').localeCompare(String(b.codigo||''),'pt-BR',{numeric:true}));
+  const todosAtivos=lerPlanos().filter(planoAtivo); const lista=todosAtivos.filter(p=>!planoEhHoras(p)).slice().sort((a,b)=>String(a.codigo||'').localeCompare(String(b.codigo||''),'pt-BR',{numeric:true}));
   if(!lista.length){alert('Não existem planos ativos para enviar ao Mapa. Plano obsoleto não entra no Mapa 52 Semanas.');return;}
   const temAlgo=MAPA52_CAMPOS.some(c=>document.getElementById('mapa52-'+c)?.value.trim());
   if(temAlgo&&!confirm(`Substituir as colunas atuais do Mapa 52 Semanas pelos ${lista.length} plano(s) cadastrados?`)) return;
@@ -6796,7 +6915,7 @@ function enviarPlanosAoMapa(){
   mapa52AtualizarContagens();
   mapa52Salvar();
   alternarPagina('mapa52');
-  alert(`${lista.length} plano(s) enviados ao Mapa 52 Semanas. Clique em Gerar mapa para conferir.`);
+  alert(`${lista.length} plano(s) em dias enviados ao Mapa 52 Semanas${todosAtivos.length>lista.length?`; ${todosAtivos.length-lista.length} plano(s) em horas (horímetro) ficaram fora, sem projetar como dias`:''}. Clique em Gerar mapa para conferir.`);
 }
 
 // ==================== SOBRESSALENTES / ESTOQUE SIMPLES ====================
@@ -7108,7 +7227,7 @@ function verPlanoRapido(id){
   const p=lerPlanos().find(x=>x.id===id);
   if(!p)return;
   const st=planoStatus(p);
-  const aberta=st.proxima?ordemAbertaDoPlano(p,dataLocalISO(st.proxima)):null;
+  const aberta=planoCicloChave(p)?ordemAbertaDoPlano(p,planoCicloChave(p)):null;
   const tarefas=String(p.tarefas||'').split(/\r?\n/).map(t=>t.trim()).filter(Boolean);
   const pecas=String(p.pecasNecessarias||'').split(/\r?\n/).map(t=>t.trim()).filter(Boolean);
   const corpo=`
@@ -7118,11 +7237,12 @@ function verPlanoRapido(id){
       ['Equipe',`<span class="pl-equipe ${escapeHtml(equipeValidaPlano(p.equipe))}">${escapeHtml(equipeValidaPlano(p.equipe))}</span>`],
       ['Status do plano',`<span class="pl-status ${planoObsoleto(p)?'obsoleto':'emdia'}">${planoObsoleto(p)?'Obsoleto':'Ativo'}</span>`],
       ['Situação',`<span class="pl-status ${st.classe}">${escapeHtml(st.rotulo)}</span>`],
-      ['FT (faixa de tempo)',p.ft?`${escapeHtml(p.ft)} dias`:'—'],
-      ['Última manutenção',vrData(p.ultimaData)],
-      ['Próxima manutenção',escapeHtml(dataBRPlano(st.proxima))],
+      ['FT (faixa de tempo)',escapeHtml(planoTextoFt(p))],
+      ['Última manutenção',planoEhHoras(p)?(st.ultima!=null?'Horímetro '+escapeHtml(fmtHorimetro(st.ultima)):'—')+(p.ultimaData?' · '+escapeHtml(dataBRPlano(p.ultimaData)):''):vrData(p.ultimaData)],
+      ['Horímetro atual',planoEhHoras(p)?(st.atual!=null?escapeHtml(fmtHorimetro(st.atual))+' h':'Não informado'):'—'],
+      ['Próxima manutenção',planoEhHoras(p)?(st.proximoHorimetro!=null?'Horímetro '+escapeHtml(fmtHorimetro(st.proximoHorimetro)):'—'):escapeHtml(dataBRPlano(st.proxima))],
       ['HH prevista',Number(p.hhPrevista)>0?escapeHtml(formatarHorasMinutos(Number(p.hhPrevista)*60)):'—'],
-      ['Ordem do próximo ciclo',aberta?escapeHtml(aberta.numero||'Sim')+' aberta'+(String(aberta.dataPrevista||'').slice(0,10)!==dataLocalISO(st.proxima)?' · remarcada para '+escapeHtml(dataBRPlano(aberta.dataPrevista)):''):'Nenhuma gerada ainda'],
+      ['Ordem do próximo ciclo',aberta?escapeHtml(aberta.numero||'Sim')+' aberta'+(st.proxima&&String(aberta.dataPrevista||'').slice(0,10)!==dataLocalISO(st.proxima)?' · remarcada para '+escapeHtml(dataBRPlano(aberta.dataPrevista)):''):'Nenhuma gerada ainda'],
       ['Última ordem encerrada',escapeHtml(textoUltimaOrdemEncerradaPlano(p)||'Nenhuma ainda')]
     ])}
     ${vrSecao('Descrição do serviço',p.descricao?`<p class="vr-texto">${escapeHtml(p.descricao)}</p>`:'')}
@@ -12679,15 +12799,20 @@ function mapa52Ler(){
   }
   const cols={}; MAPA52_CAMPOS.forEach(c=>cols[c]=mapa52Linhas(c));
   const ano=parseInt(document.getElementById('mapa52-ano').value,10)||2027;
-  const dados=[];const semData=[];
+  const dados=[];const semData=[];const planosHoras=[];
   for(let i=0;i<max;i++){
-    const ft=parseInt(String(cols.ft[i]).replace(',','.'),10);
+    const ftTexto=String(cols.ft[i]||'');
+    const ft=numeroHorimetro(ftTexto);
+    const detectado=detectarFtHorasDescricao(cols.descricao[i]);
+    if(/horas?|hor[ií]metro|\bh\b/i.test(ftTexto)||(detectado!==null&&ft===detectado)){
+      planosHoras.push(`${cols.manutencao[i]||('linha '+(i+1))} (${fmtHorimetro(ft??detectado)} h)`);continue;
+    }
     const ultima=mapa52ParseData(cols.data[i]);
     if(!ft||!ultima){semData.push(cols.manutencao[i]||('linha '+(i+1)));continue;}
     const equipe=/eletr/i.test(String(cols.equipe[i]).normalize('NFD').replace(/[\u0300-\u036f]/g,''))?'Elétrica':'Mecânica';
     dados.push({plano:cols.manutencao[i],equipamento:cols.equipamento[i],descricao:cols.descricao[i],ft,equipe,ultima,semanas:mapa52Semanas(ultima,ft,ano)});
   }
-  status.textContent=semData.length?`✓ ${dados.length} planos lidos para ${ano}. Sem data/FT, ficaram fora do mapa: ${[...new Set(semData)].join(', ')}.`:`✓ ${dados.length} planos lidos para ${ano}.`;
+  status.textContent=`✓ ${dados.length} planos em dias lidos para ${ano}.`+(semData.length?` Sem data/FT, ficaram fora do mapa: ${[...new Set(semData)].join(', ')}.`:'')+(planosHoras.length?` Planos em horas (horímetro), fora do mapa sem projetar como dias: ${[...new Set(planosHoras)].join(', ')}.`:'');
   const obsoletosMapa=lerPlanos().filter(planoObsoleto);
   const dadosAtivos=dados.filter(d=>!obsoletosMapa.some(p=>normalizarTextoEq(p.codigo)===normalizarTextoEq(d.plano)
     &&(!p.tag||normalizarTextoEq(d.descricao).includes(normalizarTextoEq(p.tag))||normalizarTextoEq(d.equipamento)===normalizarTextoEq(p.equipamento))));
@@ -13083,11 +13208,12 @@ const IMP_ABAS = {
     ['critReserva','Crit. Reserva (sim/não)',['crit reserva sim nao','crit reserva','reserva'],'legado'],
     ['fabricanteModelo','Fabricante/Modelo',['fabricante modelo','fabricante','modelo']],
     ['ano','Ano',['ano']],
+    ['horimetroAtual','Horímetro atual',['horimetro atual','horimetro']],
     ['observacoes','Observações',['observacoes','obs']]
   ], exemplos: [
-    ['EXEMPLO-PR-01','Prensa Hidráulica','Produção','','','A','Fabricante X / Modelo Y',2018,'Apagar esta linha de exemplo'],
-    ['EXEMPLO-PR-01-MOT','Motor da Prensa','','EXEMPLO-PR-01','Prensa Hidráulica','B','',2018,'Componente do EXEMPLO-PR-01 — apagar esta linha de exemplo'],
-    ['EXEMPLO-COMP-01','Compressor de Ar','Casa de Máquinas','','','C','',2020,'Apagar esta linha de exemplo']
+    ['EXEMPLO-PR-01','Prensa Hidráulica','Produção','','','A','Fabricante X / Modelo Y',2018,'','Apagar esta linha de exemplo'],
+    ['EXEMPLO-PR-01-MOT','Motor da Prensa','','EXEMPLO-PR-01','Prensa Hidráulica','B','',2018,'','Componente do EXEMPLO-PR-01 — apagar esta linha de exemplo'],
+    ['EXEMPLO-COMP-01','Compressor de Ar','Casa de Máquinas','','','C','',2020,'','Apagar esta linha de exemplo']
   ]},
   // Aba unica de itens: sobressalente sim = com estoque; nao = so catalogo
   // (Itens do sistema, para pedido de compra). Narrativa e a descricao
@@ -13118,14 +13244,18 @@ const IMP_ABAS = {
     ['equipe','Equipe',['equipe']],
     ['statusPlano','Status do plano',['status do plano','status plano','situacao do plano','status','situacao']],
     ['descricao','Descrição',['descricao','servico']],
-    ['ft','FT (dias) *',['ft dias','ft','faixa de tempo']],
+    ['ft','FT *',['ft dias','ft','faixa de tempo']],
+    ['ftHoras','FT (horas)',['ft horas','faixa de tempo horas']],
+    ['ftUnidade','Unidade FT',['unidade ft','unidade do ft','ft unidade']],
     ['hhPrevista','HH prevista (h)',['hh prevista h','hh prevista','tempo estimado']],
     ['ultimaData','Data da última manutenção',['data da ultima manutencao','ultima manutencao','ultima data']],
+    ['ultimaHorimetro','Horímetro da última manutenção',['horimetro da ultima manutencao','horimetro ultima manutencao','ultima horimetro','horimetro ultima']],
+    ['horimetroAtual','Horímetro atual',['horimetro atual']],
     ['tarefas','Tarefas / Checklist',['tarefas checklist','tarefas separar por','tarefas','checklist']],
     ['pecasNecessarias','Peças necessárias',['pecas necessarias codigo x qtd separar por','pecas necessarias','pecas','materiais']]
   ], exemplos: [
-    ['EXEMPLO-PREV-001','Prensa Hidráulica','EXEMPLO-PR-01','Mecânica','Ativo','Preventiva mensal da prensa',30,2.5,'01/12/2026','Inspecionar vazamentos\nLubrificar guias\nTestar segurança','EXEMPLO-ROL-001;1'],
-    ['EXEMPLO-PREV-002','Compressor de Ar','EXEMPLO-COMP-01','Elétrica','Ativo','Inspeção elétrica do compressor',90,1.5,'15/11/2026','Medir corrente\nReapertar conexões','']
+    ['EXEMPLO-PREV-001','Prensa Hidráulica','EXEMPLO-PR-01','Mecânica','Ativo','Preventiva mensal da prensa',30,'','Dias',2.5,'01/12/2026','','','Inspecionar vazamentos\nLubrificar guias\nTestar segurança','EXEMPLO-ROL-001;1'],
+    ['EXEMPLO-PREV-002','Compressor de Ar','EXEMPLO-COMP-01','Elétrica','Ativo','Inspeção elétrica do compressor',90,'','Dias',1.5,'15/11/2026','','','Medir corrente\nReapertar conexões','']
   ]},
   ordens: { rotulo: 'Ordens', colunas: [
     // Número externo (outro sistema) é opcional: quem não tem sistema
@@ -13295,6 +13425,8 @@ function impValidarEquipamentos(regs){
     if(critBruta&&!['alta','media','baixa','a','b','c','1','2','3'].some(x=>impNorm(critBruta).startsWith(x))){
       erros.push(`Linha ${r._linha}: criticidade inválida (“${critBruta}”) — use A, B, C ou Alta, Média ou Baixa.`);return;
     }
+    const horimetroAtual=impTexto(r.horimetroAtual)===''?null:impNumero(r.horimetroAtual);
+    if(impTexto(r.horimetroAtual)!==''&&(horimetroAtual===null||horimetroAtual<0)){erros.push(`Linha ${r._linha}: horímetro atual inválido (“${impTexto(r.horimetroAtual)}”).`);return;}
     const critResp={critSeguranca:critNivelValido(r.critSeguranca),critProducao:critNivelValido(r.critProducao),
       critQualidade:critNivelValido(r.critQualidade),critCusto:critNivelValido(r.critCusto),critReserva:critReservaValida(r.critReserva)};
     const calcCrit=calcularCriticidadeEq(critResp);
@@ -13305,7 +13437,7 @@ function impValidarEquipamentos(regs){
       criticidade:critBruta?criticidadeValidaEq(critBruta):(calcCrit?calcCrit.criticidade:''),
       criticidadeManual:critBruta?true:(calcCrit?false:''),
       ...critResp,
-      fabricanteModelo:impTexto(r.fabricanteModelo),ano,observacoes:impTexto(r.observacoes)}});
+      fabricanteModelo:impTexto(r.fabricanteModelo),ano,horimetroAtual,observacoes:impTexto(r.observacoes)}});
   });
   // Árvore: pai pode estar no app ou na própria planilha, resolvido por
   // Pai (TAG) + Pai (Nome); só TAG quando ela é única. Pai ambíguo,
@@ -13380,8 +13512,17 @@ function impValidarPlanos(regs,cadastroEquipamentos){
     const chave=chavePlanoEquip({codigo,equipamento,tag});
     if(vistos.has(chave)){erros.push(`Linha ${r._linha}: plano “${codigo}” do equipamento “${equipamento}” (TAG “${tag}”) repetido no arquivo.`);return;}
     vistos.add(chave);
-    const ft=impNumero(r.ft);
-    if(ft===null||!Number.isInteger(ft)||ft<=0){erros.push(`Linha ${r._linha}: FT inválido (“${impTexto(r.ft)}”) — informe os dias, ex.: 90.`);return;}
+    let ft=impNumero(r.ft); const ftHoras=impNumero(r.ftHoras);
+    let ftUnidade=ftUnidadeValida(r.ftUnidade);
+    if(impTexto(r.ftUnidade)&&!ftUnidade){erros.push(`Linha ${r._linha}: Unidade FT inválida (“${impTexto(r.ftUnidade)}”) — use Dias ou Horas.`);return;}
+    if(ftHoras!==null){ if(ft===null)ft=ftHoras; if(!ftUnidade)ftUnidade='Horas'; }
+    const detectado=detectarFtHorasDescricao(r.descricao);
+    if(!ftUnidade&&detectado!==null&&(ft===null||ft===detectado)){ftUnidade='Horas';if(ft===null)ft=detectado;}
+    if(!ftUnidade)ftUnidade='Dias';
+    if(ft===null||ft<=0||(ftUnidade==='Dias'&&!Number.isInteger(ft))){erros.push(`Linha ${r._linha}: FT inválido (“${impTexto(r.ft||r.ftHoras)}”) — informe dias (ex.: 90) ou horas (ex.: FT (horas) = 250 / Unidade FT = Horas).`);return;}
+    const ultimaHorimetro=impTexto(r.ultimaHorimetro)===''?null:impNumero(r.ultimaHorimetro);
+    const horimetroAtual=impTexto(r.horimetroAtual)===''?null:impNumero(r.horimetroAtual);
+    if((impTexto(r.ultimaHorimetro)!==''&&(ultimaHorimetro===null||ultimaHorimetro<0))||(impTexto(r.horimetroAtual)!==''&&(horimetroAtual===null||horimetroAtual<0))){erros.push(`Linha ${r._linha}: horímetro inválido — informe número maior ou igual a zero.`);return;}
     const equipe=impEquipe(r.equipe);
     if(equipe===undefined){erros.push(`Linha ${r._linha}: equipe inválida (“${impTexto(r.equipe)}”) — use Mecânica ou Elétrica.`);return;}
     const hh=impTexto(r.hhPrevista)===''?null:impNumero(r.hhPrevista);
@@ -13410,7 +13551,7 @@ function impValidarPlanos(regs,cadastroEquipamentos){
     validos.push({existente,_linha:r._linha,dados:{
       codigo,equipamento,tag,descricao:impTexto(r.descricao),equipe:equipe||'',
       statusPlano:marcador.obsoleto?'Obsoleto':statusImportado,
-      ft,hhPrevista:hh,ultimaData:ultima.iso,
+      ft,ftUnidade,hhPrevista:hh,ultimaData:ultima.iso,ultimaHorimetro,horimetroAtual,
       tarefas:impTexto(r.tarefas).split(/[|\r\n]+/).map(s=>s.trim()).filter(Boolean).join('\n'),
       pecasNecessarias:pecas}});
   });
@@ -13538,7 +13679,7 @@ function impMesesDosRegistros(previa){
   };
   const ordens=conta((previa.abas.ordens?.validos||[])
     .map(v=>periodoMesDeData(v.dados.dataPrevista||v.dados.dataAbertura)));
-  const planos=conta((previa.abas.planos?.validos||[]).filter(v=>v.dados.statusPlano!=='Obsoleto').map(v=>{
+  const planos=conta((previa.abas.planos?.validos||[]).filter(v=>v.dados.statusPlano!=='Obsoleto'&&v.dados.ftUnidade!=='Horas').map(v=>{
     const ultima=mapa52ParseData(String(v.dados.ultimaData||''));
     const ft=parseInt(v.dados.ft,10);
     if(!ultima||!Number.isFinite(ft)||ft<=0) return '';
@@ -13730,7 +13871,7 @@ function impModeloAbas(){
     ['Na importação, o app mostra prévia com novos, atualizações e erros antes de gravar; importar não apaga o que já existe — equipamento atualiza por TAG + Nome, plano por código + TAG + Nome, peça pelo código; e baixa o backup completo antes de gravar.'],
     [''],
     ['Equipamentos: a TAG é obrigatória e PODE REPETIR para equipamentos diferentes (ex.: LP-120-TA para ACABADOR A-1, A-2, A-3...). Quem separa é o Nome: a identidade é TAG + Nome. Mesmo TAG + Nome reimportado atualiza sem duplicar; nome diferente com a mesma TAG entra como outro equipamento. Se a TAG repete, o Nome é obrigatório. Criticidade: Criticidade: preencha só a letra A (alta), B (média) ou C (baixa) na coluna Criticidade (A/B/C). A matriz de 5 perguntas continua no cadastro do equipamento dentro do app, para quem quiser calcular por lá. Planilha antiga com as colunas Crit. Segurança/Produção/Qualidade/Custo/Reserva continua sendo aceita na importação. Célula vazia não apaga a criticidade cadastrada. Árvore estrutural: Área/Setor agrupa a planta e Pai (TAG) + Pai (Nome) ligam o componente ao equipamento-pai (ex.: motor dentro da prensa) — opcionais; se a TAG do pai repete, informe também Pai (Nome), senão o elo é ignorado com aviso na prévia. Componente sem área herda a área do pai. Pai que não existe vira aviso na prévia e o equipamento entra sem pai.'],
-    ['Planos: código + TAG + Nome do equipamento + FT (dias) são a chave — o mesmo código de plano em equipamentos diferentes entra como planos diferentes, e reimportar atualiza sem duplicar. Se a TAG repete, o Nome é quem liga o plano no equipamento certo; nome que não bate com a TAG gera aviso na prévia e o plano entra com o texto, sem ligar num equipamento específico. Também aceita o formato do ERP com uma coluna só "Equipamento (TAG)" trazendo só o código do equipamento (ex.: BBA019), sem Nome separado: se esse código é TAG única no cadastro, o plano liga e guarda o Nome; senão entra com o próprio código como equipamento/TAG, sem erro. Equipe aceita Mecânica, Elétrica, MEC, ELE e ELE/MEC. Quem manda na periodicidade é o FT. Tarefas/checklist: uma tarefa por linha dentro da célula (Alt+Enter). Peças necessárias: uma por linha no formato CODIGO;QUANTIDADE. Plano que não roda mais: escreva OBSOLETO na coluna Peças necessárias (pode ir junto das peças, em outra linha) ou Obsoleto na coluna Status do plano — ele continua cadastrado como histórico, mas não gera ordem e não entra no Mapa 52, na Programação nem no planejamento. Para reativar, Status do plano = Ativo.'],
+    ['Planos: código + TAG + Nome do equipamento + FT são a chave. FT em dias: FT = 90 e Unidade FT = Dias. Equipamento móvel/horímetro: FT (horas) = 250 (ou FT = 250 com Unidade FT = Horas), Horímetro da última manutenção e Horímetro atual (no plano ou na aba Equipamentos); próximo vencimento = horímetro da última + FT, sem virar data e fora do Mapa 52. Descrição como M.PREV 250 HORAS também é reconhecida quando o FT é 250 ou está vazio — o mesmo código de plano em equipamentos diferentes entra como planos diferentes, e reimportar atualiza sem duplicar. Se a TAG repete, o Nome é quem liga o plano no equipamento certo; nome que não bate com a TAG gera aviso na prévia e o plano entra com o texto, sem ligar num equipamento específico. Também aceita o formato do ERP com uma coluna só "Equipamento (TAG)" trazendo só o código do equipamento (ex.: BBA019), sem Nome separado: se esse código é TAG única no cadastro, o plano liga e guarda o Nome; senão entra com o próprio código como equipamento/TAG, sem erro. Equipe aceita Mecânica, Elétrica, MEC, ELE e ELE/MEC. Quem manda na periodicidade é o FT. Tarefas/checklist: uma tarefa por linha dentro da célula (Alt+Enter). Peças necessárias: uma por linha no formato CODIGO;QUANTIDADE. Plano que não roda mais: escreva OBSOLETO na coluna Peças necessárias (pode ir junto das peças, em outra linha) ou Obsoleto na coluna Status do plano — ele continua cadastrado como histórico, mas não gera ordem e não entra no Mapa 52, na Programação nem no planejamento. Para reativar, Status do plano = Ativo.'],
     ['Sobressalentes (aba única de itens): código e descrição obrigatórios. Narrativa completa = modelo, fator de redução, código do fabricante, marca e especificação, para comprar sem erro. Sobressalente sim = fica em estoque (preencha estoque/mínimo/local); não = só catálogo em Itens do sistema, para pedido de compra (estoque pode ficar vazio). Equipamentos ligados: TAG|Nome separados por ponto e vírgula (ex.: LP-120-TA|ACABADOR A-1; PR-01|PRENSA 01). Só a TAG também aceita, mas se ela repete a peça não liga em nenhum equipamento específico e a prévia avisa.'],
     ['Técnicos NÃO entram nesta planilha: o cadastro de técnicos é só no app, na página Técnicos (nome e chapa em campos separados). Ele vai no backup completo, não na planilha de importação/exportação.'],
     ['Ordens: aba opcional — Equipamento (nome) + TAG ligam a ordem; se a TAG repete e o nome não bate, a prévia avisa e a ordem entra com o texto, sem ligar num equipamento específico. pensada para ordens abertas/planejadas na implantação. Número da ordem (externo): preencha só se a ordem já tem número em outro sistema; o app guarda esse número e, ao importar de novo a mesma planilha, atualiza a ordem em vez de duplicar. Sem sistema nenhum, deixe vazio: o número interno OM-ano-0001 é sempre gerado pelo app. Plano: código de corretiva configurado no app (padrão CORR) para corretiva; preventiva leva o código do plano (ex.: PM-001). HH prevista em horas decimais (2,5 = 2h30). Recomendações de segurança: deixe vazio para valer o texto padrão de Configurações, ou escreva o texto próprio daquela ordem.'],
@@ -13787,12 +13928,12 @@ function impExportarAbas(){
     ['Período exportado: '+periodoRotulo()+'. As abas Planos (próxima manutenção) e Ordens trazem só os registros desse período; Equipamentos e Sobressalentes/Itens são cadastros-base e vão completos. Para exportar outro mês, troque o período no seletor do topo do app e exporte de novo.'],
     ['A aba Ordens traz só as ordens abertas/planejadas (concluídas, encerradas e canceladas ficam fora), com o número externo (sistema externo, quando houver) e o número interno (PCM Pro) para a reimportação atualizar sem duplicar. Não apague essas duas colunas.'],
     ['O backup completo (JSON) continua sendo a cópia de segurança de tudo, incluindo histórico e movimentações. Esta planilha é para revisar cadastro, não substitui o backup.'],
-    ['Datas em dd/mm/aaaa. Tarefas/checklist: uma por linha dentro da célula (Alt+Enter). Peças necessárias: uma por linha no formato CODIGO;QUANTIDADE. Plano obsoleto sai com Status do plano = Obsoleto (e entra de qualquer período, como histórico); na importação, OBSOLETO na coluna Peças necessárias também trava o plano. Não mude o nome das abas nem das colunas.']
+    ['Datas em dd/mm/aaaa. Tarefas/checklist: uma por linha dentro da célula (Alt+Enter). Peças necessárias: uma por linha no formato CODIGO;QUANTIDADE. Plano em horas sai com FT (horas) e Unidade FT = Horas, com horímetros; plano obsoleto sai com Status do plano = Obsoleto (e entra de qualquer período, como histórico); na importação, OBSOLETO na coluna Peças necessárias também trava o plano. Não mude o nome das abas nem das colunas.']
   ];
   const cab=aba=>IMP_ABAS[aba].colunas.filter(c=>c[3]!=='legado').map(c=>c[1]);
-  const equipamentos=lerEquipamentos().map(e=>[e.tag||'',e.nome||'',e.area||'',e.paiTag||'',e.paiNome||'',criticidadeLetraEq(e),e.fabricanteModelo||'',impNumExport(e.ano),e.observacoes||'']);
+  const equipamentos=lerEquipamentos().map(e=>[e.tag||'',e.nome||'',e.area||'',e.paiTag||'',e.paiNome||'',criticidadeLetraEq(e),e.fabricanteModelo||'',impNumExport(e.ano),impNumExport(e.horimetroAtual),e.observacoes||'']);
   const sobressalentes=lerSobressalentes().map(p=>[p.codigo||'',p.descricao||'',p.narrativa||'',ehSobressalente(p)?'sim':'nao',p.marca||'',p.unidade||'un',impNumExport(p.estoque),impNumExport(p.minimo),p.local||'',p.equipamentos||'',p.fornecedor||'',impNumExport(p.preco),p.observacoes||'']);
-  const planos=lerPlanos().filter(p=>planoObsoleto(p)||planoNoPeriodo(p)).map(p=>[p.codigo||'',p.equipamento||'',p.tag||'',p.equipe||'',planoObsoleto(p)?'Obsoleto':'Ativo',p.descricao||'',impNumExport(p.ft),impNumExport(p.hhPrevista),impDataBR(p.ultimaData),String(p.tarefas||''),String(p.pecasNecessarias||'')]);
+  const planos=lerPlanos().filter(p=>planoObsoleto(p)||planoNoPeriodo(p)).map(p=>[p.codigo||'',p.equipamento||'',p.tag||'',p.equipe||'',planoObsoleto(p)?'Obsoleto':'Ativo',p.descricao||'',planoEhHoras(p)?'':impNumExport(p.ft),planoEhHoras(p)?impNumExport(p.ft):'',planoEhHoras(p)?'Horas':'Dias',impNumExport(p.hhPrevista),impDataBR(p.ultimaData),impNumExport(p.ultimaHorimetro),impNumExport(p.horimetroAtual),String(p.tarefas||''),String(p.pecasNecessarias||'')]);
   const fechadas=['Concluída','Encerrada','Cancelada'];
   const ordens=ordensNoPeriodo(lerOrdens()).filter(o=>!fechadas.includes(o.status)).map(o=>[
     o.numeroExterno||'',impDataBR(o.dataAbertura),o.equipamento||'',o.tag||'',o.setor||'',o.tipo||'',planoOrdemTexto(o),o.prioridade||'',urgenciaEfetiva(o),o.solicitante||'',
@@ -13980,14 +14121,14 @@ function planilhaCompletaAbas(){
   ];
   const abas=[
     {nome:'Instruções',linhas:resumo},
-    {nome:'Equipamentos',linhas:[['TAG','Equipamento','Área/Setor','Pai (TAG)','Pai (Nome)','Criticidade (A/B/C)','Fabricante/Modelo','Ano','Observações','Criado em','Atualizado em'],
-      ...equipamentos.map(e=>[e.tag||'',e.nome||'',e.area||'',e.paiTag||'',e.paiNome||'',criticidadeLetraEq(e),e.fabricanteModelo||'',impNumExport(e.ano),e.observacoes||'',pcDataHora(e.criadaEm),pcDataHora(e.atualizadaEm)])]},
+    {nome:'Equipamentos',linhas:[['TAG','Equipamento','Área/Setor','Pai (TAG)','Pai (Nome)','Criticidade (A/B/C)','Fabricante/Modelo','Ano','Horímetro atual','Observações','Criado em','Atualizado em'],
+      ...equipamentos.map(e=>[e.tag||'',e.nome||'',e.area||'',e.paiTag||'',e.paiNome||'',criticidadeLetraEq(e),e.fabricanteModelo||'',impNumExport(e.ano),impNumExport(e.horimetroAtual),e.observacoes||'',pcDataHora(e.criadaEm),pcDataHora(e.atualizadaEm)])]},
     {nome:'Sobressalentes e Itens',linhas:[['Código','Descrição','Narrativa completa','Sobressalente','Marca/Fabricante','Unidade','Estoque atual','Estoque mínimo','Local guardado','Equipamentos (TAG|Nome)','Fornecedor','Preço estimado (R$)','Valor em estoque (R$)','Situação','Comprar (sugerido)','Observações','Criado em','Atualizado em'],
       ...itens.map(p=>[p.codigo||'',p.descricao||'',p.narrativa||'',pcSimNao(ehSobressalente(p)),p.marca||'',p.unidade||'un',impNumExport(p.estoque),impNumExport(p.minimo),p.local||'',p.equipamentos||'',p.fornecedor||'',impNumExport(p.preco),ehSobressalente(p)?impNumExport(numEstoque(p.estoque)*numEstoque(p.preco)):'',ehSobressalente(p)?statusPeca(p).rotulo:'Só catálogo',ehSobressalente(p)?impNumExport(qtdSugeridaCompra(p)):'',p.observacoes||'',pcDataHora(p.criadaEm),pcDataHora(p.atualizadaEm)])]},
     {nome:'Movimentações Estoque',linhas:[['Data','Código','Tipo','Quantidade','Efeito no estoque','Motivo','Ordem (OM)','Registrado em'],
       ...movs.map(m=>[pcData(m.data),m.codigo||'',m.tipo||'',impNumExport(m.quantidade),impNumExport(efeitoMovEstoque(m)),m.motivo||'',m.om||'',pcDataHora(m.criadaEm)])]},
-    {nome:'Planos',linhas:[['Código do plano','Equipamento','TAG','Equipe','Status do plano','Descrição','FT (dias)','HH prevista (h)','HH prevista (tempo)','Data da última manutenção','Próxima manutenção','Situação','Tarefas / Checklist','Peças necessárias','Criado em','Atualizado em'],
-      ...planos.map(p=>{const st=planoStatus(p);return [p.codigo||'',p.equipamento||'',p.tag||'',p.equipe||'',planoObsoleto(p)?'Obsoleto':'Ativo',p.descricao||'',impNumExport(p.ft),impNumExport(p.hhPrevista),pcTempoHoras(p.hhPrevista),pcData(p.ultimaData),st.proxima?dataBRPlano(st.proxima):'',st.rotulo,String(p.tarefas||''),String(p.pecasNecessarias||''),pcDataHora(p.criadaEm),pcDataHora(p.atualizadaEm)];})]},
+    {nome:'Planos',linhas:[['Código do plano','Equipamento','TAG','Equipe','Status do plano','Descrição','FT','Unidade FT','HH prevista (h)','HH prevista (tempo)','Data da última manutenção','Horímetro da última manutenção','Horímetro atual','Próxima manutenção','Próximo horímetro','Situação','Tarefas / Checklist','Peças necessárias','Criado em','Atualizado em'],
+      ...planos.map(p=>{const st=planoStatus(p);return [p.codigo||'',p.equipamento||'',p.tag||'',p.equipe||'',planoObsoleto(p)?'Obsoleto':'Ativo',p.descricao||'',impNumExport(p.ft),planoEhHoras(p)?'Horas':'Dias',impNumExport(p.hhPrevista),pcTempoHoras(p.hhPrevista),pcData(p.ultimaData),impNumExport(st.ultima),impNumExport(st.atual),st.proxima?dataBRPlano(st.proxima):'',impNumExport(st.proximoHorimetro),st.rotulo,String(p.tarefas||''),String(p.pecasNecessarias||''),pcDataHora(p.criadaEm),pcDataHora(p.atualizadaEm)];})]},
     {nome:'Ordens',linhas:[['Número interno (PCM Pro)','Número externo','Data de abertura','Equipamento','TAG','Setor','Tipo','Plano','Prioridade','Urgência','Prioridade calculada','Solicitante','Responsável/Equipe','Chapa do responsável','Status','Data prevista','HH prevista (h)','HH prevista (tempo)','Qtd. técnicos','HH total prevista (h)','HH total prevista (tempo)','HH realizada (h)','HH realizada (tempo)','Técnicos apontados (chapa - nome: horas)','Descrição do serviço','Falha/Necessidade','Materiais/Recursos','Recomendações de segurança','Checklist','Itens vinculados','Anexos (lista)','Início','Término','Serviço executado','Observação da atividade','Execução confirmada','Criada em','Atualizada em','Retrabalho','Retrabalho (dias depois)','Ordem anterior do retrabalho','Situação do retrabalho'],
       ...ordens.map(o=>[o.numero||'',o.numeroExterno||'',pcData(o.dataAbertura),o.equipamento||'',o.tag||'',o.setor||'',o.tipo||'',planoOrdemTexto(o),o.prioridade||'',urgenciaEfetiva(o),(()=>{const pr=prioridadeCalculada(o,eqDoRegistro(o,equipamentos));return pr.classe+' ('+pr.pontos+' pts · '+pr.letra+')';})(),o.solicitante||'',o.responsavel||progEquipeOrdem(o),responsavelChapaOrdem(o),o.status||'',pcData(o.dataPrevista),impNumExport(o.hhPrevista),pcTempoHoras(o.hhPrevista),qtdTecnicosOrdem(o),impNumExport(hhTotalOrdem(o)),pcTempoHoras(hhTotalOrdem(o)),impNumExport(o.hhRealizada),pcTempoHoras(o.hhRealizada),textoTecnicosApontamento(o),descricaoSemChecklist(o.descricao||''),o.falha||'',o.materiais||'',recomendacoesSegurancaOrdem(o),checklistOrdem(o).map(i=>(i.feito?'☑ ':'☐ ')+i.texto+(checklistMetaTexto(i)?' ('+checklistMetaTexto(i)+')':'')).join('\n'),itensVinculadosOrdem(o).map(i=>`${i.codigo} x ${fmtQtdEstoque(i.quantidade)} ${i.unidade} — ${i.descricao} (${rotuloTipoVinculo(i.tipo)})`).join('\n'),anexosOrdem(o).map(a=>[a.tipo,a.nome,a.legenda,fmtTamanhoArquivo(a.tamanho)].filter(Boolean).join(' · ')).join('\n'),pcDataHora(o.dataHoraInicio),pcDataHora(o.dataHoraFim),o.execucao||'',o.observacaoAtividade||'',pcSimNao(!!o.assinaturaConfirmada),pcDataHora(o.criadaEm),pcDataHora(o.atualizadaEm),...retrabalhoPC(o)])]},
     {nome:'Apontamentos Técnicos',linhas:[['Ordem (interno)','Número externo','Data de abertura','Equipamento','TAG','Status da ordem','Nº do técnico na atividade','Técnico','Chapa','Horas dele (h)','Horas dele (tempo)','Início','Término','HH realizada da ordem (h)','HH realizada da ordem (tempo)'],...apontamentos]},
