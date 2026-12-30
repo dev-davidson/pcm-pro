@@ -1,11 +1,11 @@
 /* PCM Pro — service worker (app instalável / offline) */
-const CACHE = 'pcm-pro-v185-20261230-sobressalentes-sim';
+const CACHE = 'pcm-pro-v187-20261230-sem-duplicar';
 const APP_SHELL = [
   './',
   './index.html',
-  './style.css?v=20261230v185-sobressalentes-sim',
-  './script.js?v=20261230v185-sobressalentes-sim',
-  './pwa.js?v=20261230v185-sobressalentes-sim',
+  './style.css?v=20261230v186-itens-sem-duplicar',
+  './script.js?v=20261230v186-itens-sem-duplicar',
+  './pwa.js?v=20261230v186-itens-sem-duplicar',
   './manifest.webmanifest',
   './icon-192.png',
   './icon-512.png',

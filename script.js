@@ -1507,7 +1507,7 @@ if (pageId === 'tecnicos') renderizarTecnicos();
 if (pageId === 'sobressalentes') renderizarSobressalentes();
 if (pageId === 'itens-sistema') renderizarItensSistema();
 if (pageId === 'analises') renderizarAnalises();
-if (pageId === 'config' && typeof atualizarBotaoLimpezaCatalogo==='function') atualizarBotaoLimpezaCatalogo();
+if (pageId === 'config' && typeof atualizarBotaoLimpezaCatalogo==='function') { atualizarBotaoLimpezaCatalogo(); if(typeof atualizarBotaoDuplicadosItens==='function') atualizarBotaoDuplicadosItens(); if(typeof atualizarBotaoDuplicadosEquipamentos==='function') atualizarBotaoDuplicadosEquipamentos(); }
 atualizarTopbarAcoes(pageId);
 }
 
@@ -2617,6 +2617,23 @@ function normalizarTextoEq(v){
   return r;
 }
 
+// Identidade do item/sobressalente é o CÓDIGO, nunca a linha/coluna da
+// planilha. A chave ignora o que o Excel muda ao mover/copiar células:
+// maiúscula/minúscula, acento, espaço (inclusive interno e NBSP),
+// apóstrofo de texto, zero à esquerda de código só numérico (texto
+// "00123" virando número 123), ".0" de número e notação científica.
+function chaveCodigoItem(v){
+  let c=String(v ?? '').replace(/[\u200b-\u200d\ufeff]/g,'').trim().replace(/^'+/,'');
+  if(/^[+-]?\d+(\.\d+)?[eE][+-]?\d+$/.test(c)){
+    const n=Number(c.replace(',','.'));
+    if(Number.isFinite(n)&&Number.isInteger(n))c=String(n);
+  }
+  c=normalizarTextoEq(c).replace(/\s+/g,'');
+  if(/^\d+\.0+$/.test(c))c=c.split('.')[0];
+  if(/^\d+$/.test(c))c=c.replace(/^0+(?=\d)/,'');
+  return c;
+}
+
 // TAG pode se repetir na planta real (ex.: LP-120-TA para vários
 // acabadores). A identidade do equipamento é TAG + Nome normalizados;
 // o id interno novo é estável dessa identidade, sem inventar código.
@@ -2643,6 +2660,26 @@ function eqIdNovoEstavel(tag,nome,lista){
 }
 function eqMesmaIdentidade(a,b){
   return !!a&&!!b&&eqChaveIdentidade(a.tag,a.nome??a.equipamento)===eqChaveIdentidade(b.tag,b.nome??b.equipamento);
+}
+// Troca TAG <-> Área/Setor (ou TAG <-> Pai) criada por importação com
+// colunas mudadas de posição: mesmo Nome e os dois códigos cruzados
+// (ex.: ARR001/ARRASTADOR-01/LP-115-TI e LP-115-TI/ARRASTADOR-01/ARR001).
+// Nome vazio ou diferente nunca é troca: TAG pode repetir na planta e
+// quem separa é o Nome, então sem Nome igual não se conclui nada.
+function eqTrocaTagAreaPai(a,b){
+  if(!a||!b)return null;
+  const nomeA=eqParteIdentidade(a.nome??a.equipamento), nomeB=eqParteIdentidade(b.nome??b.equipamento);
+  if(!nomeA||nomeA!==nomeB)return null;
+  const tagA=eqParteIdentidade(a.tag), tagB=eqParteIdentidade(b.tag);
+  if(!tagA||!tagB||tagA===tagB)return null;
+  const areaA=eqParteIdentidade(a.area), areaB=eqParteIdentidade(b.area);
+  if(areaA&&areaB&&tagA===areaB&&areaA===tagB)return 'area';
+  const paiA=eqParteIdentidade(a.paiTag), paiB=eqParteIdentidade(b.paiTag);
+  if(paiA&&paiB&&tagA===paiB&&paiA===tagB)return 'pai';
+  return null;
+}
+function eqAcharTrocaNaLista(dados,lista){
+  return (lista||[]).find(e=>e&&!eqMesmaIdentidade(e,dados)&&eqTrocaTagAreaPai(e,dados))||null;
 }
 function eqResolverNaLista(nome,tag,lista){
   const itens=(lista||[]).filter(e=>e&&(e.tag||e.nome));
@@ -3839,24 +3876,42 @@ function importarEquipamentos(){
   const porIdentidade = new Map(lista.map(e=>[eqIdentidadeRegistro(e), e]));
   let novos=0, atualizados=0, ignorados=0;
   const agora = new Date().toISOString();
+  // Com cabeçalho colado (TAG*, Nome, Área/Local...), a posição da
+  // coluna não manda: mapeia pelo nome exato do cabeçalho, igual à
+  // planilha. Sem cabeçalho, vale a ordem tag;nome;área;... do texto.
+  let mapaColunas=null;
   linhas.forEach((linha,idx)=>{
     const sep = linha.includes('\t') ? '\t' : (linha.includes(';') ? ';' : ',');
     const cols = linha.split(sep).map(c=>c.trim().replace(/^"|"$/g,''));
-    const tag = cols[0] || '';
+    if(idx===0&&typeof impMapearCabecalho==='function'){
+      const normas=cols.map(c=>impNorm(c));
+      if(normas.includes('tag')&&normas.includes('nome')){
+        mapaColunas=impMapearCabecalho('equipamentos',cols);
+        return; // cabeçalho
+      }
+    }
+    const pegar=(campo,pos)=>mapaColunas?(cols[mapaColunas[campo]]||''):(cols[pos]||'');
+    const tag = pegar('tag',0);
     if(!tag){ ignorados++; return; }
     if(idx===0 && ['tag','codigo','código','equipamento'].includes(normalizarTextoEq(tag)) && normalizarTextoEq(cols[1]||'').includes('nome')) return; // cabeçalho
     const dados = {
       tag,
-      nome: cols[1] || '',
-      area: cols[2] || '',
-      criticidade: criticidadeValidaEq(cols[3] || 'Média'), criticidadeManual: !!(cols[3]||'').trim(),
-      fabricanteModelo: cols[4] || '',
-      ano: cols[5] && Number.isFinite(Number(cols[5])) ? Number(cols[5]) : '',
-      observacoes: cols[6] || '',
-      paiTag: cols[7] || '', paiNome: cols[8] || ''
+      nome: pegar('nome',1),
+      area: pegar('area',2),
+      criticidade: criticidadeValidaEq(pegar('criticidade',3) || 'Média'), criticidadeManual: !!pegar('criticidade',3).trim(),
+      fabricanteModelo: pegar('fabricanteModelo',4),
+      ano: pegar('ano',5) && Number.isFinite(Number(pegar('ano',5))) ? Number(pegar('ano',5)) : '',
+      observacoes: pegar('observacoes',6),
+      paiTag: pegar('paiTag',7), paiNome: pegar('paiNome',8)
     };
     if(!dados.nome&&lista.some(e=>eqParteIdentidade(e.tag)===eqParteIdentidade(tag))){ ignorados++; return; }
-    const existente = porIdentidade.get(eqChaveIdentidade(tag,dados.nome));
+    let existente = porIdentidade.get(eqChaveIdentidade(tag,dados.nome));
+    if(!existente){
+      // Linha com TAG e Área/Pai trocados em relação ao cadastro:
+      // atualiza o equipamento certo, não cria o duplicado trocado.
+      const trocado=eqAcharTrocaNaLista(dados,lista);
+      if(trocado){ existente=trocado; dados.tag=trocado.tag; dados.area=trocado.area||dados.area; dados.paiTag=trocado.paiTag||''; dados.paiNome=trocado.paiNome||''; }
+    }
     if(existente){
       Object.assign(existente, dados, {atualizadaEm:agora});
       atualizados++;
@@ -6951,7 +7006,7 @@ function lerSobressalentes(){ return lerListaLocalStorage(chaveSobressalentes())
 // item so de catalogo (ex.: redutor que nao fica em estoque, mas compra).
 function ehSobressalente(p){ return !!p&&p.sobressalente!==false; }
 function lerItensSistema(){ return lerSobressalentes(); }
-function itemPorCodigo(codigo){ const c=normalizarTextoEq(codigo); return c?lerSobressalentes().find(p=>normalizarTextoEq(p.codigo)===c)||null:null; }
+function itemPorCodigo(codigo){ const c=chaveCodigoItem(codigo); return c?lerSobressalentes().find(p=>chaveCodigoItem(p.codigo)===c)||null:null; }
 function salvarSobressalentes(lista){ const ok=salvarLocalStorage(chaveSobressalentes(), lista); if(ok)marcarDadosAlterados('sobressalentes'); return ok; }
 function chaveMovEstoque(){ return `pcm_movimentacoes_estoque_${usuarioAtual}`; }
 function lerMovEstoque(){ return lerListaLocalStorage(chaveMovEstoque()); }
@@ -7541,7 +7596,7 @@ function salvarPeca(event,id){
   const existenteForm=id?lista.find(p=>p.id===id):null;
   const codigoAntigo=existenteForm?String(existenteForm.codigo||''):null;
   if(id&&codigoAntigo&&!formPecaEstado?.codigoLiberado)dados.codigo=codigoAntigo;
-  const duplicada=lista.find(p=>normalizarTextoEq(p.codigo)===normalizarTextoEq(dados.codigo)&&p.id!==id);
+  const duplicada=lista.find(p=>chaveCodigoItem(p.codigo)===chaveCodigoItem(dados.codigo)&&p.id!==id);
   if(duplicada){alert(`Já existe uma peça com o código “${duplicada.codigo}”. O código precisa ser único.`);return;}
   const agora=new Date().toISOString();
   let pecaSalva=null, estoqueAnterior=null;
@@ -7871,7 +7926,7 @@ function importarPecas(){
   const linhas=texto.split(/\r?\n/).map(l=>l.trim()).filter(Boolean);
   if(!linhas.length){alert('Cole a lista de peças primeiro.');return;}
   const lista=lerSobressalentes();
-  const porCodigo=new Map(lista.map(p=>[normalizarTextoEq(p.codigo),p]));
+  const porCodigo=new Map(lista.map(p=>[chaveCodigoItem(p.codigo),p]));
   let novas=0,atualizadas=0,ignoradas=0;
   const agora=new Date().toISOString();
   linhas.forEach((linha,idx)=>{
@@ -7884,7 +7939,7 @@ function importarPecas(){
       estoque:Math.max(0,numEstoque(cols[3])),minimo:Math.max(0,numEstoque(cols[4])),
       local:cols[5]||'',equipamentos:cols[6]||'',fornecedor:cols[7]||'',
       preco:Math.max(0,numEstoque(cols[8])),observacoes:cols.slice(9).join('; ')||''};
-    const existente=porCodigo.get(normalizarTextoEq(codigo));
+    const existente=porCodigo.get(chaveCodigoItem(codigo));
     if(existente){
       // Código é a chave e não é renomeado na importação: atualiza os
       // demais campos mantendo o código já cadastrado.
@@ -7893,7 +7948,7 @@ function importarPecas(){
     }else{
       const nova={id:`sb_${Date.now()}_${Math.random().toString(36).slice(2,8)}_${novas}`,narrativa:'',marca:'',sobressalente:true,...dados,criadaEm:agora,atualizadaEm:agora};
       lista.unshift(nova);
-      porCodigo.set(normalizarTextoEq(codigo),nova);
+      porCodigo.set(chaveCodigoItem(codigo),nova);
       novas++;
     }
   });
@@ -12045,6 +12100,264 @@ async function abrirRemoverItensCatalogo(){
   atualizarBackupUI();
   alert(`Removidos ${ids.size} item(ns) só catálogo (não). Ficaram ${agora.sim} SIM e ${agora.preservados.length} não preservado(s) por movimentação/vínculo. O backup completo de antes da remoção foi baixado — guarde esse arquivo.`);
 }
+
+// ==================== LIMPEZA: ITENS DUPLICADOS (MESMO CÓDIGO) ====================
+// Duplicado já criado (ex.: código que perdeu zero à esquerda ao mover
+// no Excel) se limpa mesclando no mesmo código: fica um cadastro só,
+// completando campos vazios dos outros, sem somar estoque (duplicado de
+// reimportação tem o mesmo estoque) e reapontando movimentações e
+// vínculos de ordem para o cadastro que fica. Backup completo antes.
+function analisarDuplicadosItens(){
+  const grupos=new Map();
+  lerSobressalentes().forEach(item=>{
+    const k=chaveCodigoItem(item.codigo); if(!k)return;
+    if(!grupos.has(k))grupos.set(k,[]);
+    grupos.get(k).push(item);
+  });
+  const duplicados=[...grupos.values()].filter(g=>g.length>1);
+  return {grupos:duplicados,codigos:duplicados.length,
+    extras:duplicados.reduce((t,g)=>t+g.length-1,0),
+    exemplos:duplicados.slice(0,5).map(g=>g.map(x=>x.codigo).join(' = '))};
+}
+function mesclarDuplicadosItens(){
+  const lista=lerSobressalentes(), movs=lerMovEstoque(), ordens=lerOrdens();
+  const movIds=new Set(movs.map(m=>m.pecaId).filter(Boolean));
+  const ordemIds=new Set();
+  ordens.forEach(o=>{(Array.isArray(o.itensVinculados)?o.itensVinculados:[]).forEach(i=>{if(i.itemId)ordemIds.add(i.itemId);});
+    (Array.isArray(o.pecasBaixadas)?o.pecasBaixadas:[]).forEach(b=>{if(b.pecaId)ordemIds.add(b.pecaId);});});
+  const completude=x=>['descricao','narrativa','marca','local','equipamentos','fornecedor','observacoes'].filter(k=>String(x[k]||'').trim()).length;
+  const pontos=x=>(movIds.has(x.id)?4:0)+(ordemIds.has(x.id)?4:0)+(ehSobressalente(x)?2:0)+(numEstoque(x.estoque)>0?1:0)+completude(x)/10;
+  const grupos=new Map();
+  lista.forEach(item=>{const k=chaveCodigoItem(item.codigo); if(!k)return;
+    if(!grupos.has(k))grupos.set(k,[]); grupos.get(k).push(item);});
+  const remover=new Set(), reapontar=new Map(); let mesclados=0;
+  grupos.forEach(g=>{
+    if(g.length<2)return;
+    const ordenado=g.slice().sort((a,b)=>pontos(b)-pontos(a)||String(a.criadaEm||'').localeCompare(String(b.criadaEm||'')));
+    const fica=ordenado[0];
+    ordenado.slice(1).forEach(dup=>{
+      ['descricao','narrativa','marca','unidade','local','equipamentos','fornecedor','observacoes'].forEach(k=>{
+        if(!String(fica[k]||'').trim()&&String(dup[k]||'').trim())fica[k]=dup[k];});
+      if(!(numEstoque(fica.preco)>0)&&numEstoque(dup.preco)>0)fica.preco=dup.preco;
+      if(!(numEstoque(fica.minimo)>0)&&numEstoque(dup.minimo)>0)fica.minimo=dup.minimo;
+      if(!(numEstoque(fica.estoque)>0)&&numEstoque(dup.estoque)>0)fica.estoque=dup.estoque;
+      if(ehSobressalente(dup))fica.sobressalente=true;
+      fica.atualizadaEm=new Date().toISOString();
+      remover.add(dup.id); reapontar.set(dup.id,fica.id); mesclados++;
+    });
+  });
+  if(!mesclados)return{mesclados:0,restantes:lista.length};
+  movs.forEach(m=>{if(reapontar.has(m.pecaId))m.pecaId=reapontar.get(m.pecaId);});
+  ordens.forEach(o=>{
+    (Array.isArray(o.itensVinculados)?o.itensVinculados:[]).forEach(i=>{if(reapontar.has(i.itemId))i.itemId=reapontar.get(i.itemId);});
+    (Array.isArray(o.pecasBaixadas)?o.pecasBaixadas:[]).forEach(b=>{if(reapontar.has(b.pecaId))b.pecaId=reapontar.get(b.pecaId);});
+  });
+  const restantes=lista.filter(x=>!remover.has(x.id));
+  if(!salvarSobressalentes(restantes))return null;
+  salvarMovEstoque(movs); salvarOrdens(ordens);
+  return{mesclados,restantes:restantes.length};
+}
+function atualizarBotaoDuplicadosItens(){
+  const botao=document.getElementById('btn-remover-duplicados-itens');
+  if(!botao||!usuarioAtual)return;
+  const pagina=botao.closest('.page');
+  if(pagina&&!pagina.classList.contains('active'))return;
+  const a=analisarDuplicadosItens();
+  botao.innerHTML=`<i class="fas fa-clone"></i> Mesclar itens duplicados (mesmo código) — ${a.extras} duplicado(s) em ${a.codigos} código(s)`;
+  botao.title='Junta cadastros do mesmo código num só, completando campos vazios e reapontando movimentações/vínculos de ordem, sem somar estoque. Baixa o backup completo antes.';
+}
+async function abrirMesclarDuplicadosItens(){
+  if(!usuarioAtual){alert('Entre no sistema para mesclar os itens duplicados.');return;}
+  const a=analisarDuplicadosItens();
+  if(!a.extras){alert('Nenhum item duplicado: cada código aparece uma vez só.');atualizarBotaoDuplicadosItens();return;}
+  if(!confirm(`Mesclar ${a.extras} item(ns) duplicado(s) em ${a.codigos} código(s)?\n\nExemplos: ${a.exemplos.join(' · ')}\n\nFica um cadastro por código, completando os campos vazios dos outros e reapontando movimentações e vínculos de ordem para ele. O estoque NÃO é somado (duplicado de reimportação tem o mesmo estoque).\n\nAntes, o app baixa o backup completo (JSON) dos dados atuais. Guarde esse arquivo: é ele que permite voltar atrás.\n\nOK = baixar backup e mesclar\nCancelar = não mexer`))return;
+  const backup=await fazerBackupCompleto({silencioso:true,origem:'automatico-duplicados-itens'});
+  if(!backup)return;
+  const r=mesclarDuplicadosItens();
+  if(!r){alert('Não consegui gravar a mescla (espaço do navegador?). Confira e tente de novo.');return;}
+  ['renderizarSobressalentes','renderizarItensSistema'].forEach(f=>{if(typeof window[f]==='function')window[f]();});
+  atualizarBotaoDuplicadosItens(); atualizarBotaoLimpezaCatalogo(); atualizarBackupUI();
+  alert(`Pronto: ${r.mesclados} duplicado(s) mesclado(s). Agora são ${r.restantes} item(ns), um por código. O backup de antes da mescla foi baixado — guarde esse arquivo.`);
+}
+
+// ==================== LIMPEZA: EQUIPAMENTOS DUPLICADOS ====================
+// Duplicado já criado por importação com colunas mudadas de posição:
+// (a) mesmo TAG + Nome repetido; (b) troca TAG <-> Área/Setor ou
+// TAG <-> Pai com o mesmo Nome (ARR001/ARRASTADOR-01/LP-115-TI e
+// LP-115-TI/ARRASTADOR-01/ARR001). Mescla num cadastro só, completando
+// campos vazios, reapontando planos, ordens, FMEA, análises, filhos
+// (pai) e vínculos de itens para o cadastro que fica. Backup completo
+// antes; nada é apagado sem confirmação. TAG repetida com Nome
+// diferente NÃO é duplicado e nunca entra na mescla.
+function eqGruposDuplicados(lista){
+  const itens=(lista||[]).filter(e=>e&&(e.tag||e.nome));
+  const pai=new Map(itens.map(e=>[e.id,e.id]));
+  const achar=x=>{ while(pai.get(x)!==x){ pai.set(x,pai.get(pai.get(x))); x=pai.get(x); } return x; };
+  const unir=(a,b)=>{ const ra=achar(a),rb=achar(b); if(ra!==rb)pai.set(rb,ra); };
+  const porIdentidade=new Map();
+  itens.forEach(e=>{
+    const k=eqIdentidadeRegistro(e);
+    if(porIdentidade.has(k))unir(porIdentidade.get(k).id,e.id); else porIdentidade.set(k,e);
+  });
+  // Troca: indexa por Nome + TAG para achar o cruzado sem comparar tudo.
+  const porNomeTag=new Map();
+  itens.forEach(e=>{
+    const k=eqParteIdentidade(e.nome)+'\u0000'+eqParteIdentidade(e.tag);
+    if(!porNomeTag.has(k))porNomeTag.set(k,[]);
+    porNomeTag.get(k).push(e);
+  });
+  itens.forEach(e=>{
+    [e.area,e.paiTag].forEach(cruzado=>{
+      const k=eqParteIdentidade(e.nome)+'\u0000'+eqParteIdentidade(cruzado);
+      (porNomeTag.get(k)||[]).forEach(outro=>{
+        if(outro.id!==e.id&&eqTrocaTagAreaPai(e,outro))unir(e.id,outro.id);
+      });
+    });
+  });
+  const grupos=new Map();
+  itens.forEach(e=>{ const r=achar(e.id); if(!grupos.has(r))grupos.set(r,[]); grupos.get(r).push(e); });
+  return [...grupos.values()].filter(g=>g.length>1);
+}
+function analisarDuplicadosEquipamentos(){
+  const grupos=eqGruposDuplicados(lerEquipamentos());
+  return {grupos,conjuntos:grupos.length,
+    extras:grupos.reduce((t,g)=>t+g.length-1,0),
+    exemplos:grupos.slice(0,5).map(g=>g.map(e=>`${e.tag||'?'} / ${e.nome||'?'} / ${e.area||e.paiTag||'—'}`).join('  =  '))};
+}
+function mesclarDuplicadosEquipamentos(){
+  const lista=lerEquipamentos(), planos=lerPlanos(), ordens=lerOrdens();
+  const fmea=typeof lerFMEA==='function'?lerFMEA():[];
+  const analises=typeof lerAnalises==='function'?lerAnalises():[];
+  const itens=lerSobressalentes();
+  const grupos=eqGruposDuplicados(lista);
+  if(!grupos.length)return{mesclados:0,restantes:lista.length,reapontados:0};
+  // Quem fica: o mais ligado (planos/ordens/FMEA/filhos pelo id ou por
+  // TAG+Nome), com área que aparece como área de outros equipamentos
+  // (área de verdade agrupa vários; a trocada é código solto) e mais
+  // completo. Empate: o mais antigo.
+  const refs=new Map();
+  const contarRef=(nome,tag,id)=>{
+    lista.forEach(e=>{
+      if(id&&e.id===id)refs.set(e.id,(refs.get(e.id)||0)+3);
+      else if(tag&&eqParteIdentidade(e.tag)===eqParteIdentidade(tag)&&eqParteIdentidade(e.nome)===eqParteIdentidade(nome))refs.set(e.id,(refs.get(e.id)||0)+3);
+    });
+  };
+  [...planos,...ordens,...fmea,...analises].forEach(r=>contarRef(r.equipamento??r.nome,r.tag,r.equipamentoId));
+  lista.forEach(e=>{ if(e.paiId)refs.set(e.paiId,(refs.get(e.paiId)||0)+2); });
+  const freqArea=new Map();
+  lista.forEach(e=>{ const a=eqParteIdentidade(e.area); if(a)freqArea.set(a,(freqArea.get(a)||0)+1); });
+  const completude=e=>['area','paiTag','paiNome','fabricanteModelo','ano','observacoes','critSeguranca','critProducao','critQualidade','critCusto','critReserva'].filter(k=>String(e[k]||'').trim()).length;
+  // Estrutura manda mais que vínculo: plano/ordem apontando para o
+  // trocado é consequência da duplicação. Área de verdade agrupa
+  // vários equipamentos (LP-115-TI é área de muitos); se a TAG do
+  // candidato é a área de outros, ele é o trocado.
+  const pontos=e=>{
+    const idsGrupo=new Set(grupos.find(g=>g.some(x=>x.id===e.id))?.map(x=>x.id)||[]);
+    const externa=(campo,valor)=>{
+      const v=eqParteIdentidade(valor); if(!v)return 0;
+      return lista.filter(x=>!idsGrupo.has(x.id)&&eqParteIdentidade(x[campo])===v).length;
+    };
+    return (refs.get(e.id)||0)
+      +10*Math.min(3,externa('area',e.area))
+      -10*Math.min(3,externa('area',e.tag))
+      +(e.criticidadeManual?2:0)+completude(e)/10;
+  };
+  const remover=new Set(), reapontar=new Map(); let mesclados=0;
+  grupos.forEach(g=>{
+    const ordenado=g.slice().sort((a,b)=>pontos(b)-pontos(a)||String(a.criadaEm||'').localeCompare(String(b.criadaEm||'')));
+    const fica=ordenado[0];
+    ordenado.slice(1).forEach(dup=>{
+      const trocado=!!eqTrocaTagAreaPai(fica,dup);
+      ['fabricanteModelo','ano','observacoes','critSeguranca','critProducao','critQualidade','critCusto','critReserva','horimetroAtual'].forEach(k=>{
+        if(!String(fica[k]??'').trim()&&String(dup[k]??'').trim())fica[k]=dup[k];});
+      if(!trocado){
+        ['area','paiId','paiTag','paiNome'].forEach(k=>{
+          if(!String(fica[k]||'').trim()&&String(dup[k]||'').trim())fica[k]=dup[k];});
+      }
+      if(!fica.criticidadeManual&&dup.criticidadeManual){fica.criticidade=dup.criticidade;fica.criticidadeManual=true;}
+      fica.atualizadaEm=new Date().toISOString();
+      remover.add(dup.id); reapontar.set(dup.id,{fica,dup}); mesclados++;
+    });
+  });
+  if(!mesclados)return{mesclados:0,restantes:lista.length,reapontados:0};
+  let reapontados=0;
+  const reapontarRegistro=r=>{
+    if(!r)return;
+    let alvo=null;
+    if(r.equipamentoId&&reapontar.has(r.equipamentoId))alvo=reapontar.get(r.equipamentoId);
+    else{
+      for(const v of reapontar.values()){
+        if(eqParteIdentidade(r.tag)===eqParteIdentidade(v.dup.tag)
+          &&eqParteIdentidade(r.equipamento??r.nome)===eqParteIdentidade(v.dup.nome)){alvo=v;break;}
+      }
+    }
+    if(!alvo)return;
+    if('equipamentoId' in r)r.equipamentoId=alvo.fica.id;
+    r.tag=alvo.fica.tag;
+    if('equipamento' in r)r.equipamento=alvo.fica.nome||r.equipamento;
+    if('nome' in r&&r.nome===alvo.dup.nome)r.nome=alvo.fica.nome;
+    if(r.setor&&eqParteIdentidade(r.setor)===eqParteIdentidade(alvo.dup.area)&&alvo.fica.area)r.setor=alvo.fica.area;
+    reapontados++;
+  };
+  planos.forEach(reapontarRegistro);
+  ordens.forEach(reapontarRegistro);
+  fmea.forEach(reapontarRegistro);
+  analises.forEach(reapontarRegistro);
+  const restantes=lista.filter(e=>!remover.has(e.id));
+  restantes.forEach(e=>{
+    if(e.paiId&&reapontar.has(e.paiId)){
+      const alvo=reapontar.get(e.paiId).fica;
+      if(alvo.id!==e.id){e.paiId=alvo.id;e.paiTag=alvo.tag;e.paiNome=alvo.nome||'';reapontados++;}
+      else{e.paiId='';e.paiTag='';e.paiNome='';}
+    }else if(e.paiTag){
+      for(const v of reapontar.values()){
+        if(eqParteIdentidade(e.paiTag)===eqParteIdentidade(v.dup.tag)
+          &&(!e.paiNome||eqParteIdentidade(e.paiNome)===eqParteIdentidade(v.dup.nome))){
+          if(v.fica.id!==e.id){e.paiId=v.fica.id;e.paiTag=v.fica.tag;e.paiNome=v.fica.nome||'';reapontados++;}
+          break;
+        }
+      }
+    }
+  });
+  itens.forEach(item=>{
+    if(!item.equipamentos)return;
+    let texto=String(item.equipamentos);
+    reapontar.forEach(({fica,dup})=>{
+      const antes=`${dup.tag}|${dup.nome}`, depois=`${fica.tag}|${fica.nome}`;
+      if(texto.includes(antes)){texto=texto.split(antes).join(depois);reapontados++;}
+    });
+    item.equipamentos=texto;
+  });
+  if(!salvarEquipamentos(restantes))return null;
+  salvarPlanos(planos); salvarOrdens(ordens);
+  if(typeof salvarFMEA==='function')salvarFMEA(fmea);
+  if(typeof salvarAnalises==='function')salvarAnalises(analises);
+  salvarSobressalentes(itens);
+  return{mesclados,restantes:restantes.length,reapontados};
+}
+function atualizarBotaoDuplicadosEquipamentos(){
+  const botao=document.getElementById('btn-remover-duplicados-equipamentos');
+  if(!botao||!usuarioAtual)return;
+  const pagina=botao.closest('.page');
+  if(pagina&&!pagina.classList.contains('active'))return;
+  const a=analisarDuplicadosEquipamentos();
+  botao.innerHTML=`<i class="fas fa-clone"></i> Mesclar equipamentos duplicados — ${a.extras} duplicado(s) em ${a.conjuntos} conjunto(s)`;
+  botao.title='Junta equipamentos duplicados (mesmo TAG + Nome, ou TAG e Área/Pai trocados) num cadastro só, reapontando planos, ordens e FMEA. Baixa o backup completo antes.';
+}
+async function abrirMesclarDuplicadosEquipamentos(){
+  if(!usuarioAtual){alert('Entre no sistema para mesclar os equipamentos duplicados.');return;}
+  const a=analisarDuplicadosEquipamentos();
+  if(!a.extras){alert('Nenhum equipamento duplicado: nenhum TAG + Nome repetido e nenhuma troca TAG/Área.');atualizarBotaoDuplicadosEquipamentos();return;}
+  if(!confirm(`Mesclar ${a.extras} equipamento(s) duplicado(s) em ${a.conjuntos} conjunto(s)?\n\nExemplos (TAG / Nome / Área):\n${a.exemplos.join('\n')}\n\nFica um cadastro por equipamento, completando os campos vazios dos outros e reapontando planos, ordens, FMEA e equipamentos-filhos para ele. TAG repetida com Nome diferente não é mexida.\n\nAntes, o app baixa o backup completo (JSON) dos dados atuais. Guarde esse arquivo: é ele que permite voltar atrás.\n\nOK = baixar backup e mesclar\nCancelar = não mexer`))return;
+  const backup=await fazerBackupCompleto({silencioso:true,origem:'automatico-duplicados-equipamentos'});
+  if(!backup)return;
+  const r=mesclarDuplicadosEquipamentos();
+  if(!r){alert('Não consegui gravar a mescla (espaço do navegador?). Confira e tente de novo.');return;}
+  ['renderizarEquipamentos','renderizarPlanos','renderizarOrdens'].forEach(f=>{if(typeof window[f]==='function')window[f]();});
+  atualizarBotaoDuplicadosEquipamentos(); atualizarBackupUI();
+  alert(`Pronto: ${r.mesclados} duplicado(s) mesclado(s), ${r.reapontados} vínculo(s) reapontado(s). Agora são ${r.restantes} equipamento(s). O backup de antes da mescla foi baixado — guarde esse arquivo.`);
+}
+
 // ==================== MESCLAR BACKUPS ====================
 // Pedido de Davidson (27/12/2026): subir 2, 3 ou mais backups JSON de
 // períodos diferentes e analisar o período grande junto, sem duplicar.
@@ -12058,7 +12371,7 @@ const MESCLA_COLECOES=[
   ['planos','Planos',r=>chavePlanoEquip(r)||String(r.id||'')],
   ['ordens','Ordens',r=>normalizarTextoEq(r.numeroExterno)||normalizarTextoEq(r.numero)||String(r.id||'')],
   ['tecnicos','Técnicos',r=>normalizarTextoEq(r.chapa)||String(r.id||'')||normalizarTextoEq(r.nome)],
-  ['sobressalentes','Itens/Sobressalentes',r=>normalizarTextoEq(r.codigo)||String(r.id||'')],
+  ['sobressalentes','Itens/Sobressalentes',r=>chaveCodigoItem(r.codigo)||String(r.id||'')],
   ['movimentacoesEstoque','Movimentações de estoque',r=>String(r.id||'')],
   ['anotacoes','Anotações',r=>String(r.id||'')],
   ['postits','Post-its',r=>String(r.id||'')],
@@ -12418,12 +12731,12 @@ function restaurarBackupCompleto(event){
     if(modo==='substituir'){ sob=sobBackup; }
     else{
       sob=lerSobressalentes();
-      const codigosSb=new Set(sob.map(p=>normalizarTextoEq(p.codigo)));
+      const codigosSb=new Set(sob.map(p=>chaveCodigoItem(p.codigo)));
       const idsSb=new Set(sob.map(p=>p.id));
       sobBackup.forEach(p=>{
         if(!p||!p.codigo)return;
-        const existente=sob.find(x=>x.id===p.id||normalizarTextoEq(x.codigo)===normalizarTextoEq(p.codigo));
-        if(!existente){ sob.push(p); codigosSb.add(normalizarTextoEq(p.codigo)); idsSb.add(p.id); }
+        const existente=sob.find(x=>x.id===p.id||chaveCodigoItem(x.codigo)===chaveCodigoItem(p.codigo));
+        if(!existente){ sob.push(p); codigosSb.add(chaveCodigoItem(p.codigo)); idsSb.add(p.id); }
         else{
           // Juntar nao sobrescreve cadastro, mas completa o que falta
           // (narrativa/marca/flag) vindo do backup.
@@ -13293,7 +13606,7 @@ const IMP_ABAS = {
   equipamentos: { rotulo: 'Equipamentos', colunas: [
     ['tag','TAG *',['tag','codigo','tag codigo']],
     ['nome','Nome',['nome','nome descricao','descricao','equipamento']],
-    ['area','Área/Setor',['area setor','area local','area','local','setor']],
+    ['area','Área/Setor',['area local','area setor','area','local','setor']],
     ['paiTag','Pai (TAG)',['pai tag','equipamento pai','tag pai','pai']],
     ['paiNome','Pai (Nome)',['pai nome','nome do pai','equipamento pai nome']],
     ['criticidade','Criticidade (A/B/C)',['criticidade a b c','criticidade']],
@@ -13455,21 +13768,32 @@ function impEhExemplo(valores){
   return valores.some(v=>/^\s*EXEMPLO[-_ ]/i.test(String(v??''))||String(v??'').includes('[EXEMPLO]'));
 }
 function impMapearCabecalho(aba,cabecalho){
+  // Posição da coluna não manda. Passadas, nesta ordem:
+  // 1) cabeçalho canônico exato (1º alias de cada campo: "TAG*",
+  //    "Nome", "Área/Local", "Pai (TAG)", "Código"...) — vence coluna
+  //    parecida esteja onde estiver ("Código"/"Descrição"/"Local"
+  //    antes não roubam TAG/Nome/Área de Equipamentos);
+  // 2) qualquer alias exato ("Código" vence "Código do fabricante");
+  // 3) alias como começo, com o alias mais longo vencendo
+  //    ("numero" não rouba "Número interno (PCM Pro)").
   const mapa={};
-  cabecalho.forEach((celula,idx)=>{
-    const n=impNorm(celula);
-    if(!n) return;
-    // O alias mais longo vence: "numero" não rouba a coluna
-    // "Número interno (PCM Pro)" nem a "Número da ordem (externo)".
-    let melhor=null;
-    IMP_ABAS[aba].colunas.forEach(([campo,,aliases])=>{
-      if(mapa[campo]!==undefined) return;
-      aliases.forEach(a=>{
-        if((n===a||n.startsWith(a+' '))&&(!melhor||a.length>melhor.tamanho)) melhor={campo,tamanho:a.length};
+  const normas=(cabecalho||[]).map(c=>impNorm(c));
+  const tentar=(modo)=>{
+    normas.forEach((n,idx)=>{
+      if(!n||Object.values(mapa).includes(idx))return;
+      let melhor=null;
+      IMP_ABAS[aba].colunas.forEach(([campo,,aliases])=>{
+        if(mapa[campo]!==undefined)return;
+        aliases.forEach((a,i)=>{
+          const casa=modo==='canonico'?(i===0&&n===a)
+            :modo==='exato'?(n===a):(n.startsWith(a+' '));
+          if(casa&&(!melhor||a.length>melhor.tamanho))melhor={campo,tamanho:a.length};
+        });
       });
+      if(melhor)mapa[melhor.campo]=idx;
     });
-    if(melhor) mapa[melhor.campo]=idx;
-  });
+  };
+  tentar('canonico'); tentar('exato'); tentar('prefixo');
   return mapa;
 }
 function impLinhasParaRegistros(aba,linhas){
@@ -13497,6 +13821,7 @@ function impValidarEquipamentos(regs){
   const existentes=new Map(cadastro.map(e=>[eqIdentidadeRegistro(e),e]));
   const tagsCadastro=new Set(cadastro.map(e=>eqParteIdentidade(e.tag)));
   const vistos=new Set(); const validos=[]; const erros=[]; const avisos=[]; let exemplos=0;
+  const vistosDados=[];
   const tagsNoArquivo=new Map();
   regs.forEach(r=>{
     if(impEhExemplo(r._valores))return;
@@ -13512,7 +13837,24 @@ function impValidarEquipamentos(regs){
     }
     const chave=eqChaveIdentidade(tag,nome);
     if(vistos.has(chave)){erros.push(`Linha ${r._linha}: equipamento “${nome||tag}” com a TAG “${tag}” repetido no arquivo (TAG pode repetir, TAG + Nome não).`);return;}
-    vistos.add(chave);
+    // Troca TAG <-> Área/Pai: linha trocada em relação ao cadastro ou
+    // a uma linha anterior do próprio arquivo não cria duplicado —
+    // atualiza o equipamento certo (com aviso na prévia) ou, se a
+    // linha certa já veio no arquivo, é ignorada como repetida.
+    const dadosBrutos={tag,nome,area:impTexto(r.area),paiTag:impTexto(r.paiTag)};
+    let existenteTroca=null;
+    if(!existentes.has(chave)){
+      existenteTroca=eqAcharTrocaNaLista(dadosBrutos,cadastro);
+      const linhaCerta=existenteTroca?null:eqAcharTrocaNaLista(dadosBrutos,vistosDados);
+      if(linhaCerta){
+        avisos.push(`Linha ${r._linha}: “${nome}” com TAG e Área/Pai trocados (“${tag}” / “${dadosBrutos.area||dadosBrutos.paiTag}”) repetido no arquivo — linha ignorada para não duplicar.`);
+        return;
+      }
+      if(existenteTroca){
+        avisos.push(`Linha ${r._linha}: “${nome}” veio com TAG e Área/Pai trocados (“${tag}” / “${dadosBrutos.area||dadosBrutos.paiTag}”) — vai atualizar o cadastro certo “${existenteTroca.tag} / ${existenteTroca.nome} / ${existenteTroca.area||existenteTroca.paiTag||''}”, sem duplicar. Confira as colunas TAG* e Área/Local da planilha.`);
+      }
+    }
+    vistos.add(chave); vistosDados.push(dadosBrutos);
     let ano='';
     if(impTexto(r.ano)!==''){
       ano=impNumero(r.ano);
@@ -13527,8 +13869,11 @@ function impValidarEquipamentos(regs){
     const critResp={critSeguranca:critNivelValido(r.critSeguranca),critProducao:critNivelValido(r.critProducao),
       critQualidade:critNivelValido(r.critQualidade),critCusto:critNivelValido(r.critCusto),critReserva:critReservaValida(r.critReserva)};
     const calcCrit=calcularCriticidadeEq(critResp);
-    validos.push({existente:existentes.get(chave)||null,_linha:r._linha,dados:{
-      tag,nome,area:impTexto(r.area),paiTag:impTexto(r.paiTag),paiNome:impTexto(r.paiNome),
+    validos.push({existente:existenteTroca||existentes.get(chave)||null,_linha:r._linha,dados:{
+      tag:existenteTroca?existenteTroca.tag:tag,nome,
+      area:existenteTroca?(existenteTroca.area||impTexto(r.area)):impTexto(r.area),
+      paiTag:existenteTroca?(existenteTroca.paiTag||''):impTexto(r.paiTag),
+      paiNome:existenteTroca?(existenteTroca.paiNome||''):impTexto(r.paiNome),
       // Letra/Alta-Média-Baixa na planilha = definição manual; sem letra
       // mas com as 5 respostas, o app calcula; tudo vazio não apaga.
       criticidade:critBruta?criticidadeValidaEq(critBruta):(calcCrit?calcCrit.criticidade:''),
@@ -13655,7 +14000,7 @@ function impValidarPlanos(regs,cadastroEquipamentos){
   return {validos,erros,exemplos};
 }
 function impValidarSobressalentes(regs){
-  const existentes=new Map(lerSobressalentes().map(p=>[normalizarTextoEq(p.codigo),p]));
+  const existentes=new Map(); lerSobressalentes().forEach(p=>{const k=chaveCodigoItem(p.codigo); if(k&&!existentes.has(k))existentes.set(k,p);});
   const vistos=new Set(); const validos=[]; const erros=[]; let exemplos=0, ignoradosNao=0;
   regs.forEach(r=>{
     if(impEhExemplo(r._valores)){exemplos++;return;}
@@ -13671,7 +14016,7 @@ function impValidarSobressalentes(regs){
     }
     const codigo=impTexto(r.codigo), descricao=impTexto(r.descricao);
     if(!codigo||!descricao){erros.push(`Linha ${r._linha}: código e descrição da peça são obrigatórios.`);return;}
-    const chave=normalizarTextoEq(codigo);
+    const chave=chaveCodigoItem(codigo);
     if(vistos.has(chave)){erros.push(`Linha ${r._linha}: código “${codigo}” repetido no arquivo.`);return;}
     vistos.add(chave);
     const nums={};
@@ -13870,7 +14215,12 @@ function impAplicarPrevia(previa){
   if(previa.abas.equipamentos?.validos.length){
     const lista=lerEquipamentos(); let novos=0,atualizados=0;
     previa.abas.equipamentos.validos.forEach(({dados,existente})=>{
-      const i=existente?lista.findIndex(e=>e.id===existente.id):-1;
+      // Re-resolve ao gravar (posição na planilha não conta; prévia
+      // antiga ou duplicado já existente atualiza o mesmo cadastro,
+      // inclusive linha com TAG e Área/Pai trocados).
+      let i=existente?lista.findIndex(e=>e.id===existente.id):-1;
+      if(i<0)i=lista.findIndex(e=>eqIdentidadeRegistro(e)===eqChaveIdentidade(dados.tag,dados.nome));
+      if(i<0){const t=eqAcharTrocaNaLista(dados,lista); if(t){i=lista.indexOf(t); dados={...dados,tag:t.tag,area:t.area||dados.area,paiTag:t.paiTag||'',paiNome:t.paiNome||''};}}
       if(i>=0){lista[i]={...impMesclar(lista[i],dados),atualizadaEm:agora};atualizados++;}
       else{lista.unshift({id:eqIdNovoEstavel(dados.tag,dados.nome,lista),nome:'',area:'',paiId:'',paiTag:'',paiNome:'',criticidade:'Média',criticidadeManual:false,critSeguranca:'',critProducao:'',critQualidade:'',critCusto:'',critReserva:'',fabricanteModelo:'',ano:'',observacoes:'',...impMesclar({},dados),criadaEm:agora,atualizadaEm:agora});novos++;}
     });
@@ -13900,7 +14250,10 @@ function impAplicarPrevia(previa){
   if(previa.abas.sobressalentes?.validos.length){
     const lista=lerSobressalentes(); let novos=0,atualizados=0; const movs=[];
     previa.abas.sobressalentes.validos.forEach(({dados,existente})=>{
-      const i=existente?lista.findIndex(p=>p.id===existente.id):-1;
+      // Re-resolve pelo código ao gravar (posição na planilha não conta;
+      // prévia antiga ou duplicado já existente atualiza o mesmo item).
+      let i=existente?lista.findIndex(p=>p.id===existente.id):-1;
+      if(i<0)i=lista.findIndex(p=>chaveCodigoItem(p.codigo)===chaveCodigoItem(dados.codigo));
       if(i>=0){
         const antes=numEstoque(lista[i].estoque);
         // Código é a chave e não é renomeado na importação.
