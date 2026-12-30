@@ -1507,6 +1507,7 @@ if (pageId === 'tecnicos') renderizarTecnicos();
 if (pageId === 'sobressalentes') renderizarSobressalentes();
 if (pageId === 'itens-sistema') renderizarItensSistema();
 if (pageId === 'analises') renderizarAnalises();
+if (pageId === 'config' && typeof atualizarBotaoLimpezaCatalogo==='function') atualizarBotaoLimpezaCatalogo();
 atualizarTopbarAcoes(pageId);
 }
 
@@ -7027,7 +7028,7 @@ function renderizarItensSistema(){
   const tbody=document.getElementById('is-tabela');
   if(!tbody)return;
   if(!filtradas.length){
-    tbody.innerHTML=`<tr><td colspan="7" class="om-empty">${lista.length?'Nenhum item encontrado para os filtros selecionados.':'Nenhum item cadastrado. Clique em “Novo item” ou importe a lista completa na planilha (aba Sobressalentes, coluna Sobressalente sim/não).'}</td></tr>`;
+    tbody.innerHTML=`<tr><td colspan="7" class="om-empty">${lista.length?'Nenhum item encontrado para os filtros selecionados.':'Nenhum item cadastrado. Clique em “Novo item” ou importe a planilha (aba Sobressalentes — do Excel só sobe quem está Sobressalente = sim).'}</td></tr>`;
     return;
   }
   renderizarLinhasEmLotes(tbody, filtradas, p=>{
@@ -11956,6 +11957,94 @@ function confirmarZerarApp(){
   alert('App zerado. Pronto para importar os dados atualizados pelo Excel em Configurações e Importação → Subir planilha preenchida.');
   return true;
 }
+// ==================== LIMPEZA: ITENS SÓ CATÁLOGO (NÃO) ====================
+// Do Excel só sobe Sobressalente = SIM. Quem já subiu a lista completa
+// (milhares de itens só catálogo) limpa por aqui, com segurança: baixa o
+// backup completo antes, pede confirmação e preserva SIM e também o não
+// que tem movimentação de estoque ou vínculo em ordem/plano.
+function codigosReferenciadosTextoPecas(texto){
+  const codigos=new Set();
+  String(texto||'').split(/\r?\n/).forEach(linha=>{
+    const m=linha.trim().match(/^([A-Za-z0-9][A-Za-z0-9._\/-]*)/);
+    if(m)codigos.add(normalizarTextoEq(m[1]));
+  });
+  return codigos;
+}
+function analisarLimpezaCatalogo(){
+  const lista=lerSobressalentes();
+  const movIds=new Set(), movCodigos=new Set();
+  lerMovEstoque().forEach(m=>{
+    if(m.pecaId)movIds.add(m.pecaId);
+    if(m.codigo)movCodigos.add(normalizarTextoEq(m.codigo));
+  });
+  const ordemIds=new Set(), ordemCodigos=new Set();
+  lerOrdens().forEach(o=>{
+    (Array.isArray(o.itensVinculados)?o.itensVinculados:[]).forEach(i=>{
+      if(i.itemId)ordemIds.add(i.itemId);
+      if(i.codigo)ordemCodigos.add(normalizarTextoEq(i.codigo));
+    });
+    (Array.isArray(o.pecasBaixadas)?o.pecasBaixadas:[]).forEach(b=>{
+      if(b.pecaId)ordemIds.add(b.pecaId);
+      if(b.codigo)ordemCodigos.add(normalizarTextoEq(b.codigo));
+    });
+    if(o.estoqueBaixaRecusadaQtd&&typeof o.estoqueBaixaRecusadaQtd==='object')
+      Object.keys(o.estoqueBaixaRecusadaQtd).forEach(k=>ordemCodigos.add(normalizarTextoEq(k)));
+    codigosReferenciadosTextoPecas(o.materiais).forEach(c=>ordemCodigos.add(c));
+  });
+  const planoCodigos=new Set();
+  lerPlanos().forEach(pl=>codigosReferenciadosTextoPecas(pl.pecasNecessarias).forEach(c=>planoCodigos.add(c)));
+  const catalogo=lista.filter(p=>!ehSobressalente(p));
+  const preservados=[], removiveis=[];
+  let comMovimentacao=0, comVinculoOrdem=0, comVinculoPlano=0;
+  catalogo.forEach(item=>{
+    const codigo=normalizarTextoEq(item.codigo);
+    const mov=movIds.has(item.id)||movCodigos.has(codigo);
+    const ordem=ordemIds.has(item.id)||ordemCodigos.has(codigo);
+    const plano=planoCodigos.has(codigo);
+    if(mov)comMovimentacao++;
+    if(ordem)comVinculoOrdem++;
+    if(plano)comVinculoPlano++;
+    if(mov||ordem||plano)preservados.push(item); else removiveis.push(item);
+  });
+  return {total:lista.length,sim:lista.length-catalogo.length,catalogo:catalogo.length,
+    preservados,removiveis,comMovimentacao,comVinculoOrdem,comVinculoPlano};
+}
+function atualizarBotaoLimpezaCatalogo(){
+  const botao=document.getElementById('btn-remover-catalogo');
+  if(!botao||!usuarioAtual)return;
+  const pagina=botao.closest('.page');
+  if(pagina&&!pagina.classList.contains('active'))return;
+  const a=analisarLimpezaCatalogo();
+  botao.innerHTML=`<i class="fas fa-broom"></i> Remover itens só catálogo (não) — ${a.removiveis.length} removível(is) de ${a.catalogo} não`;
+  botao.title=`Remove só os itens Sobressalente = não sem movimentação nem vínculo em ordem/plano (${a.removiveis.length} de ${a.catalogo}); preserva os ${a.sim} SIM e ${a.preservados.length} não com movimentação/vínculo. Baixa o backup completo antes.`;
+}
+async function abrirRemoverItensCatalogo(){
+  if(!usuarioAtual){alert('Entre no sistema para remover os itens só catálogo.');return;}
+  const a=analisarLimpezaCatalogo();
+  if(!a.removiveis.length){
+    alert(`Nada para remover: são ${a.sim} item(ns) SIM e ${a.catalogo} só catálogo (não)${a.preservados.length?`, e os ${a.preservados.length} não estão preservados por movimentação de estoque ou vínculo em ordem/plano`:''}.`);
+    atualizarBotaoLimpezaCatalogo();
+    return;
+  }
+  const motivos=[a.comMovimentacao?`${a.comMovimentacao} com movimentação de estoque`:'',
+    a.comVinculoOrdem?`${a.comVinculoOrdem} com vínculo em ordem`:'',
+    a.comVinculoPlano?`${a.comVinculoPlano} com vínculo em plano`:''].filter(Boolean).join(', ');
+  if(!confirm(`Remover ${a.removiveis.length} item(ns) só catálogo (Sobressalente = não) sem movimentação nem vínculo?\n\nFicam no app: os ${a.sim} SIM e ${a.preservados.length} não preservado(s)${motivos?` (${motivos})`:''}.\n\nAntes de remover, o app baixa o backup completo (JSON) dos dados atuais. Guarde esse arquivo: é ele que permite voltar atrás.\n\nOK = baixar backup e remover\nCancelar = não remover`))return;
+  const backup=await fazerBackupCompleto({silencioso:true,origem:'automatico-limpeza-catalogo'});
+  if(!backup)return;
+  // Reanalisa depois do backup: remove só o que continua removível agora.
+  const agora=analisarLimpezaCatalogo();
+  const ids=new Set(agora.removiveis.map(p=>p.id));
+  if(!ids.size){alert('Nada foi removido: nenhum item só catálogo removível agora.');atualizarBotaoLimpezaCatalogo();return;}
+  if(!salvarSobressalentes(lerSobressalentes().filter(p=>!ids.has(p.id)))){
+    alert('Não consegui gravar a remoção (espaço do navegador?). Nada foi removido; confira e tente de novo.');
+    return;
+  }
+  ['renderizarSobressalentes','renderizarItensSistema'].forEach(f=>{if(typeof window[f]==='function')window[f]();});
+  atualizarBotaoLimpezaCatalogo();
+  atualizarBackupUI();
+  alert(`Removidos ${ids.size} item(ns) só catálogo (não). Ficaram ${agora.sim} SIM e ${agora.preservados.length} não preservado(s) por movimentação/vínculo. O backup completo de antes da remoção foi baixado — guarde esse arquivo.`);
+}
 // ==================== MESCLAR BACKUPS ====================
 // Pedido de Davidson (27/12/2026): subir 2, 3 ou mais backups JSON de
 // períodos diferentes e analisar o período grande junto, sem duplicar.
@@ -12682,6 +12771,7 @@ function sincronizarPopupBackupConfigUI(m){
   if(confirmarEl)confirmarEl.disabled=!cfg.ativo;
 }
 function atualizarBackupUI(){
+  if(typeof atualizarBotaoLimpezaCatalogo==='function')atualizarBotaoLimpezaCatalogo();
   const banner=document.getElementById('backup-banner');
   const ultimoEl=document.getElementById('backup-ultimo');
   const sel=document.getElementById('backup-intervalo');
@@ -13221,10 +13311,11 @@ const IMP_ABAS = {
     ['EXEMPLO-PR-01-MOT','Motor da Prensa','','EXEMPLO-PR-01','Prensa Hidráulica','B','',2018,'','Componente do EXEMPLO-PR-01 — apagar esta linha de exemplo'],
     ['EXEMPLO-COMP-01','Compressor de Ar','Casa de Máquinas','','','C','',2020,'','Apagar esta linha de exemplo']
   ]},
-  // Aba unica de itens: sobressalente sim = com estoque; nao = so catalogo
-  // (Itens do sistema, para pedido de compra). Narrativa e a descricao
-  // completa do item. Planilha antiga, sem as colunas novas, continua
-  // importando (item entra como sobressalente, como sempre foi).
+  // Aba unica de itens: do Excel so sobe quem esta marcado SIM (com
+  // estoque). Nao/NÃO e ignorado na importacao (contado na previa, sem
+  // erro): a lista completa fica na planilha mestra, fora do app.
+  // Narrativa e a descricao completa do item. Planilha antiga, sem a
+  // coluna Sobressalente, continua importando como sempre foi.
   sobressalentes: { rotulo: 'Sobressalentes', colunas: [
     ['codigo','Código *',['codigo','peca']],
     ['descricao','Descrição *',['descricao','nome']],
@@ -13241,7 +13332,7 @@ const IMP_ABAS = {
     ['observacoes','Observações',['observacoes','obs']]
   ], exemplos: [
     ['EXEMPLO-ROL-001','Rolamento 6205','Rolamento rigido de esferas 6205 ZZ, 25x52x15 mm, blindagem metalica','sim','','un',4,2,'Almoxarifado A1','EXEMPLO-PR-01|Prensa Hidráulica','',85.9,'Apagar esta linha de exemplo'],
-    ['EXEMPLO-RED-R2','Redutor R2','Redutor modelo XXX, fator de reducao 1:20, codigo do fabricante XXXX, marca XXX','nao','Marca XXX','un','','','','EXEMPLO-PR-01|Prensa Hidráulica','',4500,'Apagar esta linha de exemplo — item so de catalogo, para pedido de compra']
+    ['EXEMPLO-RED-R2','Redutor R2','Redutor modelo XXX, fator de reducao 1:20, codigo do fabricante XXXX, marca XXX','nao','Marca XXX','un','','','','EXEMPLO-PR-01|Prensa Hidráulica','',4500,'Apagar esta linha de exemplo — nao sobe: do Excel so entra Sobressalente = sim']
   ]},
   planos: { rotulo: 'Planos', colunas: [
     ['codigo','Código do plano *',['codigo do plano','codigo','plano','manutencao']],
@@ -13565,21 +13656,24 @@ function impValidarPlanos(regs,cadastroEquipamentos){
 }
 function impValidarSobressalentes(regs){
   const existentes=new Map(lerSobressalentes().map(p=>[normalizarTextoEq(p.codigo),p]));
-  const vistos=new Set(); const validos=[]; const erros=[]; let exemplos=0;
+  const vistos=new Set(); const validos=[]; const erros=[]; let exemplos=0, ignoradosNao=0;
   regs.forEach(r=>{
     if(impEhExemplo(r._valores)){exemplos++;return;}
+    // Do Excel só sobe SIM: não/NÃO é ignorado (não é erro, não entra
+    // nem atualiza cadastro existente). Sem a coluna/célula vazia,
+    // continua como sempre foi (entra como sobressalente).
+    let sobressalente=null;
+    const sobBruto=impNorm(r.sobressalente);
+    if(sobBruto){
+      if(['sim','s','true','1','yes'].includes(sobBruto))sobressalente=true;
+      else if(['nao','n','false','0','no'].includes(sobBruto)){ignoradosNao++;return;}
+      else{erros.push(`Linha ${r._linha}: Sobressalente inválido (“${impTexto(r.sobressalente)}”) — use sim ou não.`);return;}
+    }
     const codigo=impTexto(r.codigo), descricao=impTexto(r.descricao);
     if(!codigo||!descricao){erros.push(`Linha ${r._linha}: código e descrição da peça são obrigatórios.`);return;}
     const chave=normalizarTextoEq(codigo);
     if(vistos.has(chave)){erros.push(`Linha ${r._linha}: código “${codigo}” repetido no arquivo.`);return;}
     vistos.add(chave);
-    let sobressalente=null;
-    const sobBruto=impNorm(r.sobressalente);
-    if(sobBruto){
-      if(['sim','s','true','1','yes'].includes(sobBruto))sobressalente=true;
-      else if(['nao','n','false','0','no'].includes(sobBruto))sobressalente=false;
-      else{erros.push(`Linha ${r._linha}: Sobressalente inválido (“${impTexto(r.sobressalente)}”) — use sim ou não.`);return;}
-    }
     const nums={};
     for(const campo of ['estoque','minimo','preco']){
       if(impTexto(r[campo])===''){nums[campo]=null;continue;}
@@ -13592,7 +13686,7 @@ function impValidarSobressalentes(regs){
       local:impTexto(r.local),equipamentos:impTexto(r.equipamentos),fornecedor:impTexto(r.fornecedor),
       preco:nums.preco,observacoes:impTexto(r.observacoes)}});
   });
-  return {validos,erros,exemplos};
+  return {validos,erros,exemplos,ignoradosNao};
 }
 function impValidarOrdens(regs){
   const ordensAtuais=lerOrdens();
@@ -13701,14 +13795,14 @@ function impMesesDosRegistros(previa){
 }
 function impAnalisarPlanilha(abas){
   // abas: {equipamentos: matriz, planos: matriz, ...} -> prévia (sem gravar)
-  const previa={abas:{},totalValidos:0,totalErros:0,totalExemplos:0,totalAvisos:0};
+  const previa={abas:{},totalValidos:0,totalErros:0,totalExemplos:0,totalAvisos:0,totalIgnoradosNao:0};
   let cadastroEqContexto=null;
   Object.keys(IMP_ABAS).forEach(aba=>{
     const linhas=abas[aba];
     if(!linhas||!linhas.length){previa.abas[aba]=null;return;}
     const {registros,semCabecalho}=impLinhasParaRegistros(aba,linhas);
     if(semCabecalho){
-      previa.abas[aba]={validos:[],erros:[`Aba ${IMP_ABAS[aba].rotulo}: não reconheci o cabeçalho. Use a planilha modelo baixada do app.`],exemplos:0};
+      previa.abas[aba]={validos:[],erros:[`Aba ${IMP_ABAS[aba].rotulo}: não reconheci o cabeçalho. Use a planilha modelo baixada do app.`],exemplos:0,ignoradosNao:0};
     }else if(aba==='planos'){
       // Planos enxergam também os equipamentos da própria planilha,
       // para "Equipamento (TAG)" só com código ligar pelo Nome.
@@ -13726,6 +13820,7 @@ function impAnalisarPlanilha(abas){
     previa.totalValidos+=previa.abas[aba].validos.length;
     previa.totalErros+=previa.abas[aba].erros.length;
     previa.totalExemplos+=previa.abas[aba].exemplos;
+    previa.totalIgnoradosNao+=previa.abas[aba].ignoradosNao||0;
     previa.totalAvisos+=(previa.abas[aba].avisos||[]).length;
   });
   // Vínculo com equipamento: TAG repetida só liga pelo Nome exato.
@@ -13880,7 +13975,7 @@ function impModeloAbas(){
     [''],
     ['Equipamentos: a TAG é obrigatória e PODE REPETIR para equipamentos diferentes (ex.: LP-120-TA para ACABADOR A-1, A-2, A-3...). Quem separa é o Nome: a identidade é TAG + Nome. Mesmo TAG + Nome reimportado atualiza sem duplicar; nome diferente com a mesma TAG entra como outro equipamento. Se a TAG repete, o Nome é obrigatório. Criticidade: Criticidade: preencha só a letra A (alta), B (média) ou C (baixa) na coluna Criticidade (A/B/C). A matriz de 5 perguntas continua no cadastro do equipamento dentro do app, para quem quiser calcular por lá. Planilha antiga com as colunas Crit. Segurança/Produção/Qualidade/Custo/Reserva continua sendo aceita na importação. Célula vazia não apaga a criticidade cadastrada. Árvore estrutural: Área/Setor agrupa a planta e Pai (TAG) + Pai (Nome) ligam o componente ao equipamento-pai (ex.: motor dentro da prensa) — opcionais; se a TAG do pai repete, informe também Pai (Nome), senão o elo é ignorado com aviso na prévia. Componente sem área herda a área do pai. Pai que não existe vira aviso na prévia e o equipamento entra sem pai.'],
     ['Planos: código + TAG + Nome do equipamento + FT são a chave. FT em dias: FT = 90 e Unidade FT = Dias. Equipamento móvel/horímetro: FT (horas) = 250 (ou FT = 250 com Unidade FT = Horas), Horímetro da última manutenção e Horímetro atual (no plano ou na aba Equipamentos); próximo vencimento = horímetro da última + FT, sem virar data e fora do Mapa 52. Descrição como M.PREV 250 HORAS também é reconhecida quando o FT é 250 ou está vazio — o mesmo código de plano em equipamentos diferentes entra como planos diferentes, e reimportar atualiza sem duplicar. Se a TAG repete, o Nome é quem liga o plano no equipamento certo; nome que não bate com a TAG gera aviso na prévia e o plano entra com o texto, sem ligar num equipamento específico. Também aceita o formato do ERP com uma coluna só "Equipamento (TAG)" trazendo só o código do equipamento (ex.: BBA019), sem Nome separado: se esse código é TAG única no cadastro, o plano liga e guarda o Nome; senão entra com o próprio código como equipamento/TAG, sem erro. Equipe aceita Mecânica, Elétrica, MEC, ELE e ELE/MEC. Quem manda na periodicidade é o FT. Tarefas/checklist: uma tarefa por linha dentro da célula (Alt+Enter). Peças necessárias: uma por linha no formato CODIGO;QUANTIDADE. Plano que não roda mais: escreva OBSOLETO na coluna Peças necessárias (pode ir junto das peças, em outra linha) ou Obsoleto na coluna Status do plano — ele continua cadastrado como histórico, mas não gera ordem e não entra no Mapa 52, na Programação nem no planejamento. Para reativar, Status do plano = Ativo.'],
-    ['Sobressalentes (aba única de itens): código e descrição obrigatórios. Narrativa completa = modelo, fator de redução, código do fabricante, marca e especificação, para comprar sem erro. Sobressalente sim = fica em estoque (preencha estoque/mínimo/local); não = só catálogo em Itens do sistema, para pedido de compra (estoque pode ficar vazio). Equipamentos ligados: TAG|Nome separados por ponto e vírgula (ex.: LP-120-TA|ACABADOR A-1; PR-01|PRENSA 01). Só a TAG também aceita, mas se ela repete a peça não liga em nenhum equipamento específico e a prévia avisa.'],
+    ['Sobressalentes (aba única de itens): código e descrição obrigatórios. Narrativa completa = modelo, fator de redução, código do fabricante, marca e especificação, para comprar sem erro. Do Excel só sobe quem está Sobressalente = sim (fica em estoque; preencha estoque/mínimo/local): linha com não é ignorada na importação, contada na prévia e sem erro — a lista completa dos não fica guardada nesta planilha, fora do app. Sem a coluna Sobressalente (planilha antiga), entra como sempre foi. Item só catálogo continua existindo se cadastrado na mão no app (Itens do sistema). Equipamentos ligados: TAG|Nome separados por ponto e vírgula (ex.: LP-120-TA|ACABADOR A-1; PR-01|PRENSA 01). Só a TAG também aceita, mas se ela repete a peça não liga em nenhum equipamento específico e a prévia avisa.'],
     ['Técnicos NÃO entram nesta planilha: o cadastro de técnicos é só no app, na página Técnicos (nome e chapa em campos separados). Ele vai no backup completo, não na planilha de importação/exportação.'],
     ['Ordens: aba opcional — Equipamento (nome) + TAG ligam a ordem; se a TAG repete e o nome não bate, a prévia avisa e a ordem entra com o texto, sem ligar num equipamento específico. pensada para ordens abertas/planejadas na implantação. Número da ordem (externo): preencha só se a ordem já tem número em outro sistema; o app guarda esse número e, ao importar de novo a mesma planilha, atualiza a ordem em vez de duplicar. Sem sistema nenhum, deixe vazio: o número interno OM-ano-0001 é sempre gerado pelo app. Plano: código de corretiva configurado no app (padrão CORR) para corretiva; preventiva leva o código do plano (ex.: PM-001). HH prevista em horas decimais (2,5 = 2h30). Recomendações de segurança: deixe vazio para valer o texto padrão de Configurações, ou escreva o texto próprio daquela ordem.'],
     ['Datas no formato dd/mm/aaaa. Não mude o nome das abas nem das colunas. Guarde esta planilha preenchida: ela serve para implantar em outro cliente.']
@@ -14275,7 +14370,8 @@ function impRenderizarPrevia(previa,erro){
     if(!r) return '';
     const novos=r.validos.filter(v=>!v.existente).length;
     const atualizam=r.validos.length-novos;
-    return `<tr><td><strong>${IMP_ABAS[aba].rotulo}</strong></td><td>${novos} novo(s)</td><td>${atualizam} atualiza(m)</td><td>${r.erros.length?`<span class="imp-erro-txt">${r.erros.length} erro(s)</span>`:'—'}</td><td>${r.exemplos?r.exemplos+' exemplo(s) ignorado(s)':'—'}</td></tr>`;
+    const ignorados=[r.exemplos?r.exemplos+' exemplo(s)':'',r.ignoradosNao?r.ignoradosNao+' não (só sobe SIM)':''].filter(Boolean).join(' · ');
+    return `<tr><td><strong>${IMP_ABAS[aba].rotulo}</strong></td><td>${novos} novo(s)</td><td>${atualizam} atualiza(m)</td><td>${r.erros.length?`<span class="imp-erro-txt">${r.erros.length} erro(s)</span>`:'—'}</td><td>${ignorados?ignorados+' ignorado(s)':'—'}</td></tr>`;
   }).join('');
   const erros=Object.keys(IMP_ABAS).flatMap(aba=>(previa.abas[aba]?.erros||[]).map(e=>`${IMP_ABAS[aba].rotulo} — ${e}`));
   const avisosImp=Object.keys(IMP_ABAS).flatMap(aba=>(previa.abas[aba]?.avisos||[]).map(e=>`${IMP_ABAS[aba].rotulo} — ${e}`));
@@ -14287,9 +14383,10 @@ function impRenderizarPrevia(previa,erro){
   const blocoMeses=linhaMeses('Ordens',mesesPrevia.ordens)+linhaMeses('Planos (próxima manutenção)',mesesPrevia.planos)+avisoFora;
   area.innerHTML=`<div class="imp-previa-box">
     <h4><i class="fas fa-search"></i> Prévia da importação — nada foi gravado ainda</h4>
-    <div class="table-responsive"><table class="table table-hover align-middle"><thead><tr><th>Aba</th><th>Novos</th><th>Atualizam</th><th>Erros</th><th>Exemplos</th></tr></thead><tbody>${linhasAbas}</tbody></table></div>
+    <div class="table-responsive"><table class="table table-hover align-middle"><thead><tr><th>Aba</th><th>Novos</th><th>Atualizam</th><th>Erros</th><th>Ignorados</th></tr></thead><tbody>${linhasAbas}</tbody></table></div>
     ${blocoMeses}
     ${previa.totalExemplos?`<p class="imp-aviso"><i class="fas fa-info-circle"></i> ${previa.totalExemplos} linha(s) de exemplo do modelo foram ignoradas. Apague-as da planilha quando puder.</p>`:''}
+    ${previa.totalIgnoradosNao?`<p class="imp-aviso"><i class="fas fa-info-circle"></i> ${previa.totalIgnoradosNao} item(ns) com Sobressalente = não foram ignorados: do Excel só sobe quem está SIM. Os não continuam na planilha, fora do app.</p>`:''}
     ${avisosImp.length?`<p class="imp-aviso"><i class="fas fa-info-circle"></i> <strong>Avisos (não travam a importação):</strong></p><ul class="imp-lista-erros">${avisosImp.slice(0,30).map(e=>`<li>${escapeHtml(e)}</li>`).join('')}</ul>`:''}
     ${erros.length?`<p class="imp-aviso"><strong>Linhas com erro não entram</strong> (as demais importam normalmente). Corrija na planilha e importe de novo se quiser:</p><ul class="imp-lista-erros">${erros.slice(0,30).map(e=>`<li>${escapeHtml(e)}</li>`).join('')}${erros.length>30?`<li>... e mais ${erros.length-30} erro(s).</li>`:''}</ul>`:''}
     <p class="text-muted"><small>Importar nunca apaga o que já existe: só adiciona ou atualiza. Antes de gravar, o app baixa o backup completo para você poder voltar atrás.</small></p>
