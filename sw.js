@@ -1,11 +1,11 @@
 /* PCM Pro — service worker (app instalável / offline) */
-const CACHE = 'pcm-pro-v180-20261229-obsoletos-busca';
+const CACHE = 'pcm-pro-v181-20261230-tag-repetida';
 const APP_SHELL = [
   './',
   './index.html',
-  './style.css?v=20261229v180-obsoletos-busca',
-  './script.js?v=20261229v180-obsoletos-busca',
-  './pwa.js?v=20261229v180-obsoletos-busca',
+  './style.css?v=20261230v181-tag-repetida',
+  './script.js?v=20261230v181-tag-repetida',
+  './pwa.js?v=20261230v181-tag-repetida',
   './manifest.webmanifest',
   './icon-192.png',
   './icon-512.png',
