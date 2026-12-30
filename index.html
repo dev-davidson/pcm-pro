@@ -19,7 +19,7 @@
 <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
-<link rel="stylesheet" href="style.css?v=20261230v188-selecionar-excluir">
+<link rel="stylesheet" href="style.css?v=20261230v190-excluir-sem-pasta">
 </head>
 <body>
 
@@ -2645,7 +2645,7 @@ print(&#x27;CONTEM: Dashboard gerencial com KPIs de manutenção, gráficos anal
   <div class="form-section">
     <div id="eq-arvore-wrap" class="eq-arvore" style="display:none"></div>
     <div id="eq-prioridade-wrap" class="painel-prio" style="display:none"></div>
-    <div class="sel-exclusao-barra" id="sel-barra-equipamentos"><label class="sel-exclusao-todos"><input type="checkbox" id="sel-todos-equipamentos" onchange="selAlternarTodos('equipamentos',this.checked)"> Selecionar filtrados</label><span class="sel-exclusao-contador" id="sel-contador-equipamentos">0 selecionado(s)</span><button type="button" class="btn btn-danger btn-sm" id="sel-excluir-equipamentos" disabled onclick="excluirSelecionados('equipamentos')"><i class="fas fa-trash"></i> Excluir selecionados</button><button type="button" class="btn btn-outline-light btn-sm" id="sel-limpar-equipamentos" disabled onclick="selLimpar('equipamentos')">Limpar seleção</button></div><div id="eq-lista-wrap" class="table-responsive"><table class="table table-hover align-middle"><thead><tr><th class="sel-exclusao-col">Selecionar</th><th>Tag / Código</th><th>Equipamento</th><th>Área / Setor</th><th>Criticidade</th><th>Ordens</th><th>Ações</th></tr></thead><tbody id="eq-tabela"><tr><td colspan="7" class="text-center text-muted">Nenhum equipamento cadastrado.</td></tr></tbody></table></div>
+    <div class="sel-exclusao-barra" id="sel-barra-equipamentos"><label class="sel-exclusao-todos"><input type="checkbox" id="sel-todos-equipamentos" onchange="selAlternarTodos('equipamentos',this.checked)"> Selecionar filtrados</label><span class="sel-exclusao-contador" id="sel-contador-equipamentos">0 selecionado(s)</span><button type="button" class="btn btn-danger btn-sm" title="Marque a caixinha na primeira coluna primeiro" id="sel-excluir-equipamentos" onclick="excluirSelecionados('equipamentos')"><i class="fas fa-trash"></i> Excluir selecionados</button><button type="button" class="btn btn-outline-light btn-sm" id="sel-limpar-equipamentos" disabled onclick="selLimpar('equipamentos')">Limpar seleção</button></div><div id="eq-lista-wrap" class="table-responsive"><table class="table table-hover align-middle"><thead><tr><th class="sel-exclusao-col">Marque p/ excluir</th><th>Tag / Código</th><th>Equipamento</th><th>Área / Setor</th><th>Criticidade</th><th>Ordens</th><th>Ações</th></tr></thead><tbody id="eq-tabela"><tr><td colspan="7" class="text-center text-muted">Nenhum equipamento cadastrado.</td></tr></tbody></table></div>
   </div>
   <div id="eq-form-area"></div>
   <div id="eq-detalhe-area"></div>
@@ -2665,7 +2665,7 @@ print(&#x27;CONTEM: Dashboard gerencial com KPIs de manutenção, gráficos anal
     <div class="om-stat"><span>Em dia</span><strong id="pl-total-emdia">0</strong></div>
   </div>
   <div class="form-section">
-    <div class="sel-exclusao-barra" id="sel-barra-planos"><label class="sel-exclusao-todos"><input type="checkbox" id="sel-todos-planos" onchange="selAlternarTodos('planos',this.checked)"> Selecionar filtrados</label><span class="sel-exclusao-contador" id="sel-contador-planos">0 selecionado(s)</span><button type="button" class="btn btn-danger btn-sm" id="sel-excluir-planos" disabled onclick="excluirSelecionados('planos')"><i class="fas fa-trash"></i> Excluir selecionados</button><button type="button" class="btn btn-outline-light btn-sm" id="sel-limpar-planos" disabled onclick="selLimpar('planos')">Limpar seleção</button></div><div class="table-responsive"><table class="table table-hover align-middle"><thead><tr><th class="sel-exclusao-col">Selecionar</th><th>Plano</th><th>Equipamento</th><th>TAG</th><th>Equipe</th><th>FT</th><th>Última</th><th>Próxima</th><th>Status</th><th>HH prev.</th><th>Ações</th></tr></thead><tbody id="pl-tabela"><tr><td colspan="11" class="text-center text-muted">Nenhum plano cadastrado.</td></tr></tbody></table></div>
+    <div class="sel-exclusao-barra" id="sel-barra-planos"><label class="sel-exclusao-todos"><input type="checkbox" id="sel-todos-planos" onchange="selAlternarTodos('planos',this.checked)"> Selecionar filtrados</label><span class="sel-exclusao-contador" id="sel-contador-planos">0 selecionado(s)</span><button type="button" class="btn btn-danger btn-sm" title="Marque a caixinha na primeira coluna primeiro" id="sel-excluir-planos" onclick="excluirSelecionados('planos')"><i class="fas fa-trash"></i> Excluir selecionados</button><button type="button" class="btn btn-outline-light btn-sm" id="sel-limpar-planos" disabled onclick="selLimpar('planos')">Limpar seleção</button></div><div class="table-responsive"><table class="table table-hover align-middle"><thead><tr><th class="sel-exclusao-col">Marque p/ excluir</th><th>Plano</th><th>Equipamento</th><th>TAG</th><th>Equipe</th><th>FT</th><th>Última</th><th>Próxima</th><th>Status</th><th>HH prev.</th><th>Ações</th></tr></thead><tbody id="pl-tabela"><tr><td colspan="11" class="text-center text-muted">Nenhum plano cadastrado.</td></tr></tbody></table></div>
   </div>
   <div id="pl-form-area"></div>
 </div>
@@ -2691,7 +2691,7 @@ print(&#x27;CONTEM: Dashboard gerencial com KPIs de manutenção, gráficos anal
     <div class="om-stat"><span>HH total prevista em aberto</span><strong id="om-hh-abertas">0,0</strong><small id="om-hh-equipes" class="om-stat-equipes">—</small></div>
   </div>
   <div class="form-section">
-    <div class="sel-exclusao-barra" id="sel-barra-ordens"><label class="sel-exclusao-todos"><input type="checkbox" id="sel-todos-ordens" onchange="selAlternarTodos('ordens',this.checked)"> Selecionar filtrados</label><span class="sel-exclusao-contador" id="sel-contador-ordens">0 selecionado(s)</span><button type="button" class="btn btn-danger btn-sm" id="sel-excluir-ordens" disabled onclick="excluirSelecionados('ordens')"><i class="fas fa-trash"></i> Excluir selecionados</button><button type="button" class="btn btn-outline-light btn-sm" id="sel-limpar-ordens" disabled onclick="selLimpar('ordens')">Limpar seleção</button></div><div class="table-responsive"><table class="table table-hover align-middle"><thead><tr><th class="sel-exclusao-col">Selecionar</th><th>Ordem</th><th>Equipamento</th><th>TAG</th><th>Equipe</th><th>Tipo / Prioridade</th><th>Data prevista</th><th>Status</th><th>HH total</th><th>Ações</th></tr></thead><tbody id="om-tabela"><tr><td colspan="10" class="text-center text-muted">Nenhuma ordem cadastrada.</td></tr></tbody></table></div>
+    <div class="sel-exclusao-barra" id="sel-barra-ordens"><label class="sel-exclusao-todos"><input type="checkbox" id="sel-todos-ordens" onchange="selAlternarTodos('ordens',this.checked)"> Selecionar filtrados</label><span class="sel-exclusao-contador" id="sel-contador-ordens">0 selecionado(s)</span><button type="button" class="btn btn-danger btn-sm" title="Marque a caixinha na primeira coluna primeiro" id="sel-excluir-ordens" onclick="excluirSelecionados('ordens')"><i class="fas fa-trash"></i> Excluir selecionados</button><button type="button" class="btn btn-outline-light btn-sm" id="sel-limpar-ordens" disabled onclick="selLimpar('ordens')">Limpar seleção</button></div><div class="table-responsive"><table class="table table-hover align-middle"><thead><tr><th class="sel-exclusao-col">Marque p/ excluir</th><th>Ordem</th><th>Equipamento</th><th>TAG</th><th>Equipe</th><th>Tipo / Prioridade</th><th>Data prevista</th><th>Status</th><th>HH total</th><th>Ações</th></tr></thead><tbody id="om-tabela"><tr><td colspan="10" class="text-center text-muted">Nenhuma ordem cadastrada.</td></tr></tbody></table></div>
   </div>
   <div id="om-form-area"></div>
 </div>
@@ -2962,7 +2962,7 @@ print(&#x27;CONTEM: Dashboard gerencial com KPIs de manutenção, gráficos anal
 </main>
 </div>
 
-<script src="script.js?v=20261230v188-selecionar-excluir"></script>
-<script src="pwa.js?v=20261230v188-selecionar-excluir"></script>
+<script src="script.js?v=20261230v190-excluir-sem-pasta"></script>
+<script src="pwa.js?v=20261230v190-excluir-sem-pasta"></script>
 </body>
 </html>

@@ -3662,7 +3662,7 @@ let desfazerExclusaoPendente=null;
 function selRotuloTipo(tipo){return tipo==='equipamentos'?'equipamento(s)':tipo==='planos'?'plano(s)':'ordem(ns)';}
 function selCheckboxHTML(tipo,id){
   const marcado=selExclusao[tipo].has(id);
-  return `<td class="sel-exclusao-cel"><input type="checkbox" class="sel-exclusao-check" data-sel-tipo="${tipo}" data-sel-id="${escapeHtml(id)}" ${marcado?'checked':''} aria-label="Selecionar para excluir" onchange="selAlternar('${tipo}','${id}',this)"></td>`;
+  return `<td class="sel-exclusao-cel"><input type="checkbox" class="sel-exclusao-check" data-sel-tipo="${tipo}" data-sel-id="${escapeHtml(id)}" ${marcado?'checked':''} aria-label="Selecionar para excluir" onchange="selAlternar('${tipo}',this.dataset.selId,this)"></td>`;
 }
 function selAlternar(tipo,id,el){
   if(el.checked)selExclusao[tipo].add(id);else selExclusao[tipo].delete(id);
@@ -3692,7 +3692,7 @@ function selAtualizarBarra(tipo){
   const contador=document.getElementById('sel-contador-'+tipo);
   if(contador)contador.textContent=`${n} selecionado(s)`;
   const btn=document.getElementById('sel-excluir-'+tipo);
-  if(btn){btn.disabled=!n; btn.innerHTML=`<i class="fas fa-trash"></i> Excluir selecionados${n?` (${n})`:''}`;}
+  if(btn){btn.disabled=false; btn.title=n?'Excluir os marcados':'Marque a caixinha na primeira coluna primeiro'; btn.innerHTML=`<i class="fas fa-trash"></i> Excluir selecionados${n?` (${n})`:''}`;}
   const limpar=document.getElementById('sel-limpar-'+tipo);
   if(limpar)limpar.disabled=!n;
   const todos=document.getElementById('sel-todos-'+tipo);
@@ -3734,7 +3734,7 @@ function selAvisoVinculos(tipo,registros){
 }
 async function excluirSelecionados(tipo){
   const ids=new Set(selExclusao[tipo]);
-  if(!ids.size)return;
+  if(!ids.size){alert('Marque primeiro a caixinha na primeira coluna de cada linha que quer excluir (ou toque em Selecionar filtrados). Depois toque em Excluir selecionados.');return;}
   const listaAtual=tipo==='equipamentos'?lerEquipamentos():tipo==='planos'?lerPlanos():lerOrdens();
   const registros=listaAtual.filter(r=>ids.has(r.id));
   if(!registros.length){selLimpar(tipo);return;}
@@ -3742,8 +3742,9 @@ async function excluirSelecionados(tipo){
     :tipo==='planos'?`${r.codigo||''}${r.tag?' · '+r.tag:''}`:`${r.numero||''}${r.equipamento?' — '+r.equipamento:''}`).join('\n• ');
   const aviso=selAvisoVinculos(tipo,registros);
   if(!confirm(`Excluir ${registros.length} ${selRotuloTipo(tipo)} selecionado(s)?\n\n• ${exemplos}${registros.length>5?`\n• … e mais ${registros.length-5}`:''}${aviso}\n\nAntes de excluir, o backup completo baixa automaticamente — guarde esse arquivo.`))return;
-  const backup=await fazerBackupCompleto({silencioso:true,origem:'automatico-excluir-selecionados'});
-  if(!backup){alert('Não foi possível baixar o backup, então nada foi excluído.');return;}
+  let backup=null;
+  try{backup=await fazerBackupCompleto({silencioso:true,origem:'automatico-excluir-selecionados'});}catch(e){backup=null;}
+  if(!backup){alert('Não foi possível baixar o backup, então nada foi excluído. Tente de novo e aceite o download do backup.');return;}
   // Foto das listas para o Desfazer imediato.
   const antes={equipamentos:lerEquipamentos(),planos:lerPlanos(),ordens:lerOrdens()};
   let ok=false;
@@ -12015,14 +12016,20 @@ function nomeArquivoSemSobrepor(nomeBase,agora){
 // cancelando a escolha, baixa do jeito normal. Nunca lança erro para
 // quem chamou: importar/fechar semana/zerar seguem o fluxo com o
 // arquivo baixado. Nome repetido na mesma pasta ganha sufixo -2, -3...
-async function salvarArquivoApp(blob,nomeBase){
+async function salvarArquivoApp(blob,nomeBase,opcoes){
+  // Backup automático (antes de excluir/mesclar/zerar): NUNCA abre a
+  // janela de escolher pasta no meio da ação — sem pasta lembrada com
+  // permissão, baixa normal direto. Era isso que travava o Excluir
+  // selecionados no espelho (endereço novo, sem pasta lembrada):
+  // confirmava e ficava esperando na janela 'Pasta dos arquivos'.
+  const semEscolherPasta=!!(opcoes&&opcoes.semEscolherPasta);
   const nomeComCarimbo=nomeArquivoSemSobrepor(nomeBase);
   if(backupSuportaPasta()){
     const guardada=await backupPastaGuardada();
     let pasta=await backupPastaComPermissao(guardada);
     if(guardada&&!pasta)await backupLimparPasta(); // permissão negada/pasta inválida: não insistir nela
     if(pasta&&pastaNomeBloqueado(pasta.name)){await backupLimparPasta();pasta=null;}
-    if(!pasta)pasta=await backupEscolherPasta();
+    if(!pasta&&!semEscolherPasta)pasta=await backupEscolherPasta();
     if(pasta){
       try{
         let nome=nomeComCarimbo;
@@ -12047,7 +12054,7 @@ async function salvarArquivoApp(blob,nomeBase){
   return {nome:nomeComCarimbo,pasta:null,via:'download'};
 }
 // Compatibilidade: o backup usa a mesma função única.
-async function salvarArquivoBackup(blob,nomeBase){return salvarArquivoApp(blob,nomeBase);}
+async function salvarArquivoBackup(blob,nomeBase,opcoes){return salvarArquivoApp(blob,nomeBase,opcoes);}
 // Planilha (SheetJS) e PDF (jsPDF) viram Blob e salvam pela função única.
 async function salvarPlanilhaApp(wb,nomeBase){
   const dados=XLSX.write(wb,{bookType:'xlsx',type:'array'});
@@ -12081,7 +12088,7 @@ async function fazerBackupCompleto(opcoes){
   if(!usuarioAtual){alert('Entre no sistema para fazer backup.');return false;}
   const dados=coletarDadosBackupAtual();
   const blob=new Blob([JSON.stringify(dados,null,2)],{type:'application/json;charset=utf-8;'});
-  const salvo=await salvarArquivoBackup(blob,nomeArquivoBackup());
+  const salvo=await salvarArquivoBackup(blob,nomeArquivoBackup(),{semEscolherPasta:!!(opcoes&&opcoes.silencioso)});
   dados.arquivoBackup=salvo;
   const m=lerBackupMeta();m.ultimoBackup=new Date().toISOString();m.ultimoBackupArquivo=salvo.nome;m.ultimoBackupPasta=salvo.pasta||'';m.ultimoBackupOrigem=(opcoes&&opcoes.origem)||'manual';delete m.adiarAte;delete m.adiarAteData;delete m.lembretePopupAdiadoAte;delete m.lembretePopupDispensadoData;delete backupBannerDispensadoSessao[usuarioAtual];delete m.dadosAlteradosEm;delete m.dadosAlteradosOrigem;salvarBackupMeta(m);
   atualizarBackupUI();
