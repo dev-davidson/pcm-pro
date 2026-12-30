@@ -2737,3 +2737,13 @@ body.assistente-sugestoes-desligado .assistente-sugestoes-ui{display:none!import
 .postit-form-fixar{flex-direction:row!important;align-items:center;gap:8px}
 .postit-form-acoes{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap}
 @media(max-width:640px){.postits-grade{grid-template-columns:1fr}.postit{min-height:150px}}
+
+/* Seleção múltipla para excluir (Equipamentos/Planos/Ordens) */
+.sel-exclusao-barra{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem;margin:.6rem 0;padding:.55rem .7rem;border:1px solid rgba(255,255,255,.16);border-radius:.6rem;background:rgba(255,255,255,.04)}
+.sel-exclusao-todos{display:flex;align-items:center;gap:.45rem;margin:0;cursor:pointer;font-weight:600}
+.sel-exclusao-todos input,.sel-exclusao-check{width:1.15rem;height:1.15rem;accent-color:#dc3545;cursor:pointer;vertical-align:middle}
+.sel-exclusao-contador{font-weight:700}
+.sel-exclusao-col{width:2.6rem;text-align:center}
+.sel-exclusao-cel{text-align:center}
+tr.sel-exclusao-marcada>td{background:rgba(220,53,69,.14)!important}
+.desfazer-exclusao-barra{position:fixed;left:50%;bottom:1rem;transform:translateX(-50%);z-index:3000;display:flex;gap:.7rem;align-items:center;padding:.7rem 1rem;border-radius:.7rem;background:#20242b;color:#fff;border:1px solid rgba(255,255,255,.25);box-shadow:0 8px 28px rgba(0,0,0,.45);max-width:94vw}

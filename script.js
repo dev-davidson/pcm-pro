@@ -3649,6 +3649,149 @@ function registroNaAreaEq(reg,areaFiltro,listaEq){
   const area=eq?eqAreaEfetiva(eq,lista):String(reg?.setor||'').trim();
   return normalizarTextoEq(area)===normalizarTextoEq(areaFiltro);
 }
+// ===== Seleção múltipla para excluir: Equipamentos, Planos e Ordens =====
+// Marcar um ou vários, selecionar todos os filtrados, contador e botão
+// Excluir selecionados. Excluir em lote baixa o backup completo antes,
+// avisa os vínculos e NÃO apaga em cascata (plano/ordem de equipamento
+// excluído continuam; ordem de plano excluído continua). Dá para desfazer
+// logo depois pelo botão Desfazer (vale enquanto a página não recarregar;
+// o backup baixado é a volta definitiva).
+const selExclusao={equipamentos:new Set(),planos:new Set(),ordens:new Set()};
+const selFiltrados={equipamentos:[],planos:[],ordens:[]};
+let desfazerExclusaoPendente=null;
+function selRotuloTipo(tipo){return tipo==='equipamentos'?'equipamento(s)':tipo==='planos'?'plano(s)':'ordem(ns)';}
+function selCheckboxHTML(tipo,id){
+  const marcado=selExclusao[tipo].has(id);
+  return `<td class="sel-exclusao-cel"><input type="checkbox" class="sel-exclusao-check" data-sel-tipo="${tipo}" data-sel-id="${escapeHtml(id)}" ${marcado?'checked':''} aria-label="Selecionar para excluir" onchange="selAlternar('${tipo}','${id}',this)"></td>`;
+}
+function selAlternar(tipo,id,el){
+  if(el.checked)selExclusao[tipo].add(id);else selExclusao[tipo].delete(id);
+  const tr=el.closest('tr'); if(tr)tr.classList.toggle('sel-exclusao-marcada',el.checked);
+  selAtualizarBarra(tipo);
+}
+function selAlternarTodos(tipo,marcar){
+  if(marcar)selFiltrados[tipo].forEach(id=>selExclusao[tipo].add(id));
+  else selFiltrados[tipo].forEach(id=>selExclusao[tipo].delete(id));
+  document.querySelectorAll(`input.sel-exclusao-check[data-sel-tipo="${tipo}"]`).forEach(c=>{
+    c.checked=selExclusao[tipo].has(c.dataset.selId);
+    const tr=c.closest('tr'); if(tr)tr.classList.toggle('sel-exclusao-marcada',c.checked);
+  });
+  selAtualizarBarra(tipo);
+}
+function selLimpar(tipo){
+  selExclusao[tipo].clear();
+  document.querySelectorAll(`input.sel-exclusao-check[data-sel-tipo="${tipo}"]`).forEach(c=>{
+    c.checked=false; const tr=c.closest('tr'); if(tr)tr.classList.remove('sel-exclusao-marcada');
+  });
+  selAtualizarBarra(tipo);
+}
+function selAtualizarBarra(tipo){
+  const n=selExclusao[tipo].size;
+  const filtrados=selFiltrados[tipo];
+  const nFiltradosMarcados=filtrados.filter(id=>selExclusao[tipo].has(id)).length;
+  const contador=document.getElementById('sel-contador-'+tipo);
+  if(contador)contador.textContent=`${n} selecionado(s)`;
+  const btn=document.getElementById('sel-excluir-'+tipo);
+  if(btn){btn.disabled=!n; btn.innerHTML=`<i class="fas fa-trash"></i> Excluir selecionados${n?` (${n})`:''}`;}
+  const limpar=document.getElementById('sel-limpar-'+tipo);
+  if(limpar)limpar.disabled=!n;
+  const todos=document.getElementById('sel-todos-'+tipo);
+  if(todos){todos.checked=filtrados.length>0&&nFiltradosMarcados===filtrados.length;
+    todos.indeterminate=nFiltradosMarcados>0&&nFiltradosMarcados<filtrados.length;}
+}
+function selRegistrarFiltrados(tipo,ids,existentes){
+  selFiltrados[tipo]=ids.slice();
+  if(existentes){const vivos=new Set(existentes); [...selExclusao[tipo]].forEach(id=>{if(!vivos.has(id))selExclusao[tipo].delete(id);});}
+  selAtualizarBarra(tipo);
+}
+function selAvisoVinculos(tipo,registros){
+  const ids=new Set(registros.map(r=>r.id));
+  if(tipo==='equipamentos'){
+    const todos=lerEquipamentos(), planos=lerPlanos(), ordens=lerOrdens();
+    const nPlanos=planos.filter(p=>registros.some(eq=>eqRegistroLigaEquipamento(p,eq,todos))).length;
+    const nOrdens=ordens.filter(o=>registros.some(eq=>eqRegistroLigaEquipamento(o,eq,todos))).length;
+    const nFilhos=todos.filter(e=>!ids.has(e.id)&&registros.some(eq=>eqPaiDe(e,todos)?.id===eq.id)).length;
+    const nFMEA=registros.reduce((s,eq)=>s+fmeaDoEquipamento(eq).length,0);
+    let t='\n\nSó o cadastro do equipamento é excluído: planos e ordens NÃO são apagados junto.';
+    if(nPlanos)t+=`\n• ${nPlanos} plano(s) ligado(s) continuam, sem o cadastro do equipamento.`;
+    if(nOrdens)t+=`\n• ${nOrdens} ordem(ns) no histórico continuam.`;
+    if(nFilhos)t+=`\n• ${nFilhos} componente(s) da árvore ficam sem pai (raiz da área).`;
+    if(nFMEA)t+=`\n• ${nFMEA} modo(s) de falha do FMEA continuam guardados; recadastrar a mesma TAG + Nome traz de volta.`;
+    return t;
+  }
+  if(tipo==='planos'){
+    const ordens=lerOrdens();
+    const nOrdens=ordens.filter(o=>registros.some(p=>ordemEhDoPlano(o,p))).length;
+    return '\n\nSó o plano é excluído: as ordens já geradas NÃO são apagadas junto.'
+      +(nOrdens?`\n• ${nOrdens} ordem(ns) gerada(s) desse(s) plano(s) continuam em Ordens.`:'');
+  }
+  const nAnexos=registros.reduce((s,o)=>s+anexosOrdem(o).length,0);
+  const nItens=registros.reduce((s,o)=>s+itensVinculadosOrdem(o).length,0);
+  let t='\n\nA ordem sai inteira, com apontamentos e histórico dela.';
+  if(nAnexos)t+=`\n• ${nAnexos} anexo(s) de foto/desenho vão junto.`;
+  if(nItens)t+=`\n• ${nItens} item(ns) vinculado(s): a baixa de estoque já feita NÃO volta sozinha — confira o estoque se precisar estornar.`;
+  return t;
+}
+async function excluirSelecionados(tipo){
+  const ids=new Set(selExclusao[tipo]);
+  if(!ids.size)return;
+  const listaAtual=tipo==='equipamentos'?lerEquipamentos():tipo==='planos'?lerPlanos():lerOrdens();
+  const registros=listaAtual.filter(r=>ids.has(r.id));
+  if(!registros.length){selLimpar(tipo);return;}
+  const exemplos=registros.slice(0,5).map(r=>tipo==='equipamentos'?`${r.tag||''}${r.nome?' — '+r.nome:''}`
+    :tipo==='planos'?`${r.codigo||''}${r.tag?' · '+r.tag:''}`:`${r.numero||''}${r.equipamento?' — '+r.equipamento:''}`).join('\n• ');
+  const aviso=selAvisoVinculos(tipo,registros);
+  if(!confirm(`Excluir ${registros.length} ${selRotuloTipo(tipo)} selecionado(s)?\n\n• ${exemplos}${registros.length>5?`\n• … e mais ${registros.length-5}`:''}${aviso}\n\nAntes de excluir, o backup completo baixa automaticamente — guarde esse arquivo.`))return;
+  const backup=await fazerBackupCompleto({silencioso:true,origem:'automatico-excluir-selecionados'});
+  if(!backup){alert('Não foi possível baixar o backup, então nada foi excluído.');return;}
+  // Foto das listas para o Desfazer imediato.
+  const antes={equipamentos:lerEquipamentos(),planos:lerPlanos(),ordens:lerOrdens()};
+  let ok=false;
+  if(tipo==='equipamentos'){
+    const restantes=antes.equipamentos.filter(e=>!ids.has(e.id))
+      .map(e=>ids.has(eqPaiDe(e,antes.equipamentos)?.id)?{...e,paiId:'',paiTag:'',paiNome:''}:e);
+    ok=salvarEquipamentos(restantes);
+    if(ok){const det=document.getElementById('eq-detalhe-area'); if(det)det.innerHTML='';}
+  }else if(tipo==='planos'){
+    ok=salvarPlanos(antes.planos.filter(p=>!ids.has(p.id)));
+  }else{
+    ok=salvarOrdens(antes.ordens.filter(o=>!ids.has(o.id)));
+  }
+  if(!ok){alert('Não foi possível salvar a exclusão neste aparelho. Nada foi excluído.');return;}
+  selExclusao[tipo].clear();
+  desfazerExclusaoPendente={tipo,antes,qtd:registros.length};
+  if(tipo==='equipamentos')renderizarEquipamentos();
+  else if(tipo==='planos')renderizarPlanos();
+  else renderizarOrdens();
+  selMostrarDesfazer();
+}
+function selMostrarDesfazer(){
+  document.getElementById('desfazer-exclusao-barra')?.remove();
+  if(!desfazerExclusaoPendente)return;
+  const {tipo,qtd}=desfazerExclusaoPendente;
+  const barra=document.createElement('div');
+  barra.id='desfazer-exclusao-barra'; barra.className='desfazer-exclusao-barra';
+  barra.innerHTML=`<span>${qtd} ${selRotuloTipo(tipo)} excluído(s). Backup baixado antes.</span>`
+    +`<button type="button" class="btn btn-warning btn-sm" onclick="desfazerUltimaExclusao()"><i class="fas fa-rotate-left"></i> Desfazer</button>`
+    +`<button type="button" class="btn btn-outline-light btn-sm" onclick="fecharDesfazerExclusao()">Fechar</button>`;
+  document.body.appendChild(barra);
+}
+function fecharDesfazerExclusao(){
+  desfazerExclusaoPendente=null;
+  document.getElementById('desfazer-exclusao-barra')?.remove();
+}
+function desfazerUltimaExclusao(){
+  if(!desfazerExclusaoPendente)return;
+  const {tipo,antes}=desfazerExclusaoPendente;
+  let ok=true;
+  if(tipo==='equipamentos')ok=salvarEquipamentos(antes.equipamentos);
+  else if(tipo==='planos')ok=salvarPlanos(antes.planos);
+  else ok=salvarOrdens(antes.ordens);
+  if(!ok){alert('Não foi possível desfazer neste aparelho. Use o backup baixado antes da exclusão para restaurar.');return;}
+  fecharDesfazerExclusao();
+  renderizarEquipamentos(); renderizarPlanos(); renderizarOrdens();
+  alert('Exclusão desfeita: os registros voltaram como estavam.');
+}
 function renderizarEquipamentos(){
   const lista = lerEquipamentos();
   const busca = normalizarTextoEq(document.getElementById('eq-busca')?.value || '');
@@ -3689,13 +3832,14 @@ function renderizarEquipamentos(){
     if(eqVisaoAtual==='arvore')wrapArvore.innerHTML=eqArvoreHTML(lista,filtrados,ordensPorEq); }
   if(wrapPrioridade){ wrapPrioridade.style.display=eqVisaoAtual==='prioridade'?'':'none';
     if(eqVisaoAtual==='prioridade')wrapPrioridade.innerHTML=painelPrioridadeHTML(lista,filtrados); }
+  selRegistrarFiltrados('equipamentos',filtrados.map(e=>e.id),lista.map(e=>e.id));
   const tbody = document.getElementById('eq-tabela');
   if(!tbody) return;
   if(!filtrados.length){
-    tbody.innerHTML = `<tr><td colspan="6" class="om-empty">${lista.length ? 'Nenhum equipamento encontrado para os filtros selecionados.' : 'Nenhum equipamento cadastrado. Clique em “Novo equipamento” ou importe a lista da planta.'}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="7" class="om-empty">${lista.length ? 'Nenhum equipamento encontrado para os filtros selecionados.' : 'Nenhum equipamento cadastrado. Clique em “Novo equipamento” ou importe a lista da planta.'}</td></tr>`;
     return;
   }
-  renderizarLinhasEmLotes(tbody, filtrados, e=>`<tr>
+  renderizarLinhasEmLotes(tbody, filtrados, e=>`<tr class="${selExclusao.equipamentos.has(e.id)?'sel-exclusao-marcada':''}">${selCheckboxHTML('equipamentos',e.id)}
     <td><span class="eq-tag">${escapeHtml(e.tag)}</span></td>
     <td>${escapeHtml(e.nome || '—')}${e.fabricanteModelo?`<br><small class="text-muted">${escapeHtml(e.fabricanteModelo)}${e.ano?' · '+escapeHtml(e.ano):''}</small>`:''}</td>
     <td>${escapeHtml(eqAreaEfetiva(e,lista) || '—')}${e.paiTag?`<br><small class="text-muted">↳ pai: ${escapeHtml(e.paiTag)}${e.paiNome?' — '+escapeHtml(e.paiNome):''}</small>`:''}</td>
@@ -6541,10 +6685,11 @@ function renderizarPlanos(){
   setTxt('pl-total-vencidos',comStatus.filter(x=>x.st.classe==='vencido').length);
   setTxt('pl-total-7dias',comStatus.filter(x=>x.st.classe==='vence7').length);
   setTxt('pl-total-emdia',comStatus.filter(x=>x.st.classe==='emdia').length);
+  selRegistrarFiltrados('planos',filtrados.map(x=>x.p.id),todosPlanos.map(p=>p.id));
   const tbody=document.getElementById('pl-tabela');
   if(!tbody) return;
   if(!filtrados.length){
-    tbody.innerHTML=`<tr><td colspan="10" class="om-empty">${todosPlanos.length?'Nenhum plano encontrado para a busca/filtros selecionados.':'Nenhum plano cadastrado ainda. Clique em “Novo plano” ou importe a planilha.'}</td></tr>`;
+    tbody.innerHTML=`<tr><td colspan="11" class="om-empty">${todosPlanos.length?'Nenhum plano encontrado para a busca/filtros selecionados.':'Nenhum plano cadastrado ainda. Clique em “Novo plano” ou importe a planilha.'}</td></tr>`;
     return;
   }
   const ordensPlanos=lerOrdens();
@@ -6552,7 +6697,7 @@ function renderizarPlanos(){
   renderizarLinhasEmLotes(tbody, filtrados, ({p,st})=>{
     const aberta=planoCicloChave(p)?ordemAbertaDoPlano(p,planoCicloChave(p),ordensPlanos):null;
     const ultimaEncerrada=textoUltimaOrdemEncerradaPlano(p,ordensPlanos);
-    return `<tr>
+    return `<tr class="${selExclusao.planos.has(p.id)?'sel-exclusao-marcada':''}">${selCheckboxHTML('planos',p.id)}
     <td><span class="eq-tag">${escapeHtml(p.codigo)}</span>${planoObsoleto(p)?' <span class="pl-status obsoleto">Obsoleto</span>':''}${p.descricao?`<br><small class="text-muted">${escapeHtml(p.descricao)}</small>`:''}</td>
     <td>${escapeHtml(p.equipamento||'—')}</td>
     <td><span class="eq-tag">${escapeHtml(p.tag||'—')}</span>${(()=>{const eqP=eqMapaPorTag(listaEqPl).get(normalizarTextoEq(p.tag));return eqP?' '+etiquetaCriticidadeHTML(eqP,true):'';})()}</td>
@@ -9195,9 +9340,10 @@ function renderizarOrdens(){
  // Fila priorizada: corretivas abertas na frente, por urgência x criticidade.
  if(ordemFilaOM==='fila')filtradas=ordenarFilaPrioridade(filtradas.filter(o=>o.tipo==='Corretiva'&&!['Concluída','Encerrada','Cancelada'].includes(o.status)),o=>o.tag,listaEqOM).concat(filtradas.filter(o=>!(o.tipo==='Corretiva'&&!['Concluída','Encerrada','Cancelada'].includes(o.status))));
  atualizarAlertaVencidas();
- const tbody=document.getElementById('om-tabela'); if(!filtradas.length){tbody.innerHTML=`<tr><td colspan="8" class="om-empty">Nenhuma ordem em ${escapeHtml(periodoRotulo())} para os filtros selecionados. Troque o mês no seletor do topo para ver outros meses.</td></tr>`;return;}
+ selRegistrarFiltrados('ordens',filtradas.map(o=>o.id),lerOrdens().map(o=>o.id));
+ const tbody=document.getElementById('om-tabela'); if(!filtradas.length){tbody.innerHTML=`<tr><td colspan="10" class="om-empty">Nenhuma ordem em ${escapeHtml(periodoRotulo())} para os filtros selecionados. Troque o mês no seletor do topo para ver outros meses.</td></tr>`;return;}
  const mapaRetrabalhoOM=retrabalhoMapa(lerOrdens());
- renderizarLinhasEmLotes(tbody, filtradas, o=>{const eq=progEquipeOrdem(o);const q=qtdTecnicosOrdem(o);const venc=ordemVencida(o,hojeISO);const histRem=historicoRemarcacoesOrdem(o).length;return `<tr><td><strong>${escapeHtml(o.numero)}</strong>${o.numeroExterno?`<br><small class="text-muted">Nº externo: ${escapeHtml(o.numeroExterno)}</small>`:''}<br><small class="text-muted">${escapeHtml(o.dataAbertura||'')}</small></td><td>${escapeHtml(o.equipamento||'—')}<br><small class="text-muted">${escapeHtml(o.setor||'')}</small></td><td><span class="eq-tag">${escapeHtml(o.tag||'—')}</span>${(()=>{const eqO=eqDoRegistro(o,listaEqOM);return eqO?' '+etiquetaCriticidadeHTML(eqO,true):'';})()}</td><td><span class="pl-equipe ${classeEquipe(eq)}">${escapeHtml(eq)}</span>${o.responsavel&&normalizarTextoEq(o.responsavel)!==normalizarTextoEq(eq)?`<br><small class="text-muted">${escapeHtml(o.responsavel)}</small>`:''}</td><td>${escapeHtml(o.tipo)}${planoOrdemTexto(o)?`<br><small class="text-muted">Plano: <strong>${escapeHtml(planoOrdemTexto(o))}</strong></small>`:''}<br><span class="om-prioridade ${escapeHtml(o.prioridade)}">${escapeHtml(o.prioridade)}</span>${o.tipo==='Corretiva'?`<br>${etiquetaPrioridadeHTML(o,eqDoRegistro(o,listaEqOM))}`:''}${mapaRetrabalhoOM.has(o.id)?`<br>${retrabalhoEtiquetaHTML(mapaRetrabalhoOM.get(o.id),true)}`:''}</td><td>${escapeHtml(o.dataPrevista?dataBRPlano(o.dataPrevista):'—')}${venc?`<br><span class="om-atraso">${diasAtrasoOrdem(o,hojeISO)} dia${diasAtrasoOrdem(o,hojeISO)===1?'':'s'} de atraso</span>`:''}${histRem?`<br><small class="text-muted">remarcada ${histRem}×</small>`:''}</td><td><span class="om-status" data-status="${escapeHtml(o.status)}">${escapeHtml(o.status)}</span>${anexosOrdem(o).length?`<br><span class="om-anexos-lista-cont" title="Anexos da ordem (fotos/desenhos)">📎 ${anexosOrdem(o).length} anexo${anexosOrdem(o).length>1?'s':''}</span>`:''}${(()=>{const ck=checklistProgresso(o);return ck.total?`<br><span class="om-check-progresso-lista" title="Checklist: ${ck.feitas} de ${ck.total} tarefas feitas">☑ ${ck.feitas}/${ck.total}</span><span class="om-check-mini"><span style="width:${ck.pct}%"></span></span>`:'';})()}</td><td><strong>${fmtHHDecimal(hhTotalOrdem(o))} HH</strong><br><small class="text-muted">${fmtHHDecimal(o.hhPrevista)}h x ${q} téc.</small></td><td><button class="om-icon-btn" title="Visualização rápida" onclick="verOrdemRapido('${o.id}')"><i class="fas fa-eye"></i></button>${venc?`<button class="om-icon-btn" title="Remarcar ordem vencida" onclick="abrirRemarcarVencidas('${o.id}')"><i class="fas fa-calendar-days"></i></button>`:''}<button class="om-icon-btn" title="Editar" onclick="novaOrdemManutencao('${o.id}')"><i class="fas fa-edit"></i></button><button class="om-icon-btn" title="Visualizar folha da ordem" onclick="visualizarOrdem('${o.id}')"><i class="fas fa-file-alt"></i></button><button class="om-icon-btn" title="Baixar ordem (PDF)" onclick="baixarOrdem('${o.id}')"><i class="fas fa-download"></i></button><button class="om-icon-btn" title="Excluir" onclick="excluirOrdem('${o.id}')"><i class="fas fa-trash"></i></button></td></tr>`;});
+ renderizarLinhasEmLotes(tbody, filtradas, o=>{const eq=progEquipeOrdem(o);const q=qtdTecnicosOrdem(o);const venc=ordemVencida(o,hojeISO);const histRem=historicoRemarcacoesOrdem(o).length;return `<tr class="${selExclusao.ordens.has(o.id)?'sel-exclusao-marcada':''}">${selCheckboxHTML('ordens',o.id)}<td><strong>${escapeHtml(o.numero)}</strong>${o.numeroExterno?`<br><small class="text-muted">Nº externo: ${escapeHtml(o.numeroExterno)}</small>`:''}<br><small class="text-muted">${escapeHtml(o.dataAbertura||'')}</small></td><td>${escapeHtml(o.equipamento||'—')}<br><small class="text-muted">${escapeHtml(o.setor||'')}</small></td><td><span class="eq-tag">${escapeHtml(o.tag||'—')}</span>${(()=>{const eqO=eqDoRegistro(o,listaEqOM);return eqO?' '+etiquetaCriticidadeHTML(eqO,true):'';})()}</td><td><span class="pl-equipe ${classeEquipe(eq)}">${escapeHtml(eq)}</span>${o.responsavel&&normalizarTextoEq(o.responsavel)!==normalizarTextoEq(eq)?`<br><small class="text-muted">${escapeHtml(o.responsavel)}</small>`:''}</td><td>${escapeHtml(o.tipo)}${planoOrdemTexto(o)?`<br><small class="text-muted">Plano: <strong>${escapeHtml(planoOrdemTexto(o))}</strong></small>`:''}<br><span class="om-prioridade ${escapeHtml(o.prioridade)}">${escapeHtml(o.prioridade)}</span>${o.tipo==='Corretiva'?`<br>${etiquetaPrioridadeHTML(o,eqDoRegistro(o,listaEqOM))}`:''}${mapaRetrabalhoOM.has(o.id)?`<br>${retrabalhoEtiquetaHTML(mapaRetrabalhoOM.get(o.id),true)}`:''}</td><td>${escapeHtml(o.dataPrevista?dataBRPlano(o.dataPrevista):'—')}${venc?`<br><span class="om-atraso">${diasAtrasoOrdem(o,hojeISO)} dia${diasAtrasoOrdem(o,hojeISO)===1?'':'s'} de atraso</span>`:''}${histRem?`<br><small class="text-muted">remarcada ${histRem}×</small>`:''}</td><td><span class="om-status" data-status="${escapeHtml(o.status)}">${escapeHtml(o.status)}</span>${anexosOrdem(o).length?`<br><span class="om-anexos-lista-cont" title="Anexos da ordem (fotos/desenhos)">📎 ${anexosOrdem(o).length} anexo${anexosOrdem(o).length>1?'s':''}</span>`:''}${(()=>{const ck=checklistProgresso(o);return ck.total?`<br><span class="om-check-progresso-lista" title="Checklist: ${ck.feitas} de ${ck.total} tarefas feitas">☑ ${ck.feitas}/${ck.total}</span><span class="om-check-mini"><span style="width:${ck.pct}%"></span></span>`:'';})()}</td><td><strong>${fmtHHDecimal(hhTotalOrdem(o))} HH</strong><br><small class="text-muted">${fmtHHDecimal(o.hhPrevista)}h x ${q} téc.</small></td><td><button class="om-icon-btn" title="Visualização rápida" onclick="verOrdemRapido('${o.id}')"><i class="fas fa-eye"></i></button>${venc?`<button class="om-icon-btn" title="Remarcar ordem vencida" onclick="abrirRemarcarVencidas('${o.id}')"><i class="fas fa-calendar-days"></i></button>`:''}<button class="om-icon-btn" title="Editar" onclick="novaOrdemManutencao('${o.id}')"><i class="fas fa-edit"></i></button><button class="om-icon-btn" title="Visualizar folha da ordem" onclick="visualizarOrdem('${o.id}')"><i class="fas fa-file-alt"></i></button><button class="om-icon-btn" title="Baixar ordem (PDF)" onclick="baixarOrdem('${o.id}')"><i class="fas fa-download"></i></button><button class="om-icon-btn" title="Excluir" onclick="excluirOrdem('${o.id}')"><i class="fas fa-trash"></i></button></td></tr>`;});
 }
 function excluirOrdem(id){if(!confirm('Excluir esta ordem de manutenção?'))return;const nova=lerOrdens().filter(o=>o.id!==id);if(salvarOrdens(nova))renderizarOrdens();}
 function folhaOrdemHTML(o){

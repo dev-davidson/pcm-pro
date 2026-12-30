@@ -128,6 +128,8 @@ Atualizada em 22/12/2026, a pedido de Davidson: para não perder nem esquecer co
 - Escreva a tag nas ordens do mesmo jeito do cadastro, senão o histórico da ficha não encontra a ordem.
 - Depois de importar muitos equipamentos, faça o backup completo quando o aviso aparecer.
 
+- **Excluir um ou vários:** marque a caixinha na primeira coluna de cada equipamento (ou **Selecionar filtrados** para marcar todos os que estão na tela com a busca/filtros atuais), confira o contador e toque em **Excluir selecionados**. A confirmação mostra quantos vão sair e os vínculos (planos, ordens, componentes da árvore e FMEA); o backup completo baixa antes de excluir. Só o cadastro sai — planos e ordens ligados NÃO são apagados junto, e componente da árvore fica sem pai. Logo depois aparece o botão **Desfazer** para voltar atrás (enquanto a página não recarregar; depois, o caminho é restaurar o backup baixado).
+
 ## Planos de Manutenção {#planos}
 
 **Para que serve:** Guardar cada preventiva com FT e gerar a ordem quando ela vence: o Mapa mostra, o Plano gera a ordem.
@@ -156,6 +158,8 @@ Atualizada em 22/12/2026, a pedido de Davidson: para não perder nem esquecer co
 - Enviar ao Mapa substitui as colunas atuais do Mapa, com confirmação se já houver algo colado.
 - **Plano obsoleto:** plano que não roda mais não precisa ser excluído. Na planilha de importação, escreva **OBSOLETO** na coluna **Peças necessárias** (sozinho ou em outra linha junto das peças reais; também aceita PLANO OBSOLETO/INATIVO) ou **Obsoleto** na coluna **Status do plano**. No app, edite o plano e troque o Status do plano. Ele continua cadastrado, visível e buscável como histórico (selo discreto **Obsoleto** na linha; para achar, busque por **plano obsoleto**, **obsoletos** ou **obsoleta**, em qualquer período), mas clicar em gerar ordem mostra **“Plano obsoleto”** e não cria ordem; também não entra no lote de vencidos, no Mapa 52 Semanas, na Programação Semanal/planejamento, no painel de prioridade nem no backlog/aderência. Para voltar a usar, edite para Ativo ou importe com Status do plano = Ativo. O status vai no backup, no CSV, na planilha exportada e na planilha completa.
 - **Importar planos do ERP (Equipamento (TAG)):** a planilha pode trazer uma coluna só **Equipamento (TAG)** com o código do equipamento (ex.: BBA019), sem Nome em coluna separada. Esse código vale como TAG do plano: se é TAG única no cadastro (inclusive equipamentos da mesma planilha), o plano liga e guarda o Nome; senão entra com o próprio código como equipamento/TAG, sem erro de obrigatório. O mesmo código de plano em equipamentos diferentes (ex.: LIMP115 em BBA019 e em UTL001) entra como planos diferentes — identidade é código + TAG + Nome do equipamento — e reimportar atualiza sem duplicar. Equipe aceita Mecânica, Elétrica, MEC, ELE e ELE/MEC. Plano obsoleto continua pela frase **plano obsoleto**/**OBSOLETO** em Peças necessárias.
+
+- **Excluir um ou vários:** marque a caixinha na primeira coluna de cada plano (ou **Selecionar filtrados** para marcar todos os que estão na tela com a busca/filtros atuais), confira o contador e toque em **Excluir selecionados**. A confirmação mostra quantos vão sair; o backup completo baixa antes de excluir. Só o plano sai — as ordens já geradas NÃO são apagadas junto. Logo depois aparece o botão **Desfazer** para voltar atrás (enquanto a página não recarregar; depois, o caminho é restaurar o backup baixado).
 
 ## Ordens de Manutenção {#ordens}
 
@@ -191,6 +195,8 @@ Atualizada em 22/12/2026, a pedido de Davidson: para não perder nem esquecer co
 
 - Excluir ordem não tem volta pelo app; só o backup restaura.
 - Preencha a TAG no campo próprio para a ordem aparecer na ficha do equipamento e para a Programação reconhecer a equipe pelo responsável.
+
+- **Excluir uma ou várias:** marque a caixinha na primeira coluna de cada ordem (ou **Selecionar filtrados** para marcar todas as que estão na tela com a busca/filtros e o período atuais), confira o contador e toque em **Excluir selecionados**. A confirmação mostra quantas vão sair, com anexos e itens vinculados; o backup completo baixa antes de excluir. A ordem sai inteira, com apontamentos e anexos, e a baixa de estoque já feita não volta sozinha. Logo depois aparece o botão **Desfazer** para voltar atrás (enquanto a página não recarregar; depois, o caminho é restaurar o backup baixado).
 
 ## Programação Semanal {#programacao}
 
