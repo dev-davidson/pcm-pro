@@ -1,11 +1,11 @@
 /* PCM Pro — service worker (app instalável / offline) */
-const CACHE = 'pcm-pro-v183-20261230-ft-horas';
+const CACHE = 'pcm-pro-v184-20261230-planos-cadastro';
 const APP_SHELL = [
   './',
   './index.html',
-  './style.css?v=20261230v183-ft-horas',
-  './script.js?v=20261230v183-ft-horas',
-  './pwa.js?v=20261230v183-ft-horas',
+  './style.css?v=20261230v184-planos-cadastro',
+  './script.js?v=20261230v184-planos-cadastro',
+  './pwa.js?v=20261230v184-planos-cadastro',
   './manifest.webmanifest',
   './icon-192.png',
   './icon-512.png',

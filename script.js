@@ -327,8 +327,9 @@ function periodoRotuloCurto(periodo){
   return p.meses.map(periodoRotuloMesCurto).join(' + ');
 }
 // Mês de referência de cada registro operacional:
-// ordem = data prevista (sem prevista, abertura); plano = próxima
-// manutenção; análise = data da análise; indicador = data do cálculo.
+// ordem = data prevista (sem prevista, abertura); análise = data da
+// análise; indicador = data do cálculo. Plano é cadastro-base: a tela
+// de Planos mostra todos, sem corte do período (ver planosTelaDados).
 function ordemMesReferencia(o){ return periodoMesDeData(o?.dataPrevista||o?.dataAbertura); }
 function ordemNoPeriodo(o,periodo){
   const p=periodo?periodoNormalizar(periodo):lerPeriodoSelecionado();
@@ -337,16 +338,6 @@ function ordemNoPeriodo(o,periodo){
 function ordensNoPeriodo(lista,periodo){
   const p=periodo?periodoNormalizar(periodo):lerPeriodoSelecionado();
   return (lista||[]).filter(o=>ordemNoPeriodo(o,p));
-}
-function planoMesReferencia(plano){
-  const proxima=(typeof planoProximaData==='function')?planoProximaData(plano):null;
-  return proxima?dataLocalISO(proxima).slice(0,7):'';
-}
-function planoNoPeriodo(plano,periodo){
-  if(typeof planoObsoleto==='function'&&planoObsoleto(plano))return false;
-  if(typeof planoEhHoras==='function'&&planoEhHoras(plano))return true; // horímetro não vence por mês
-  const p=periodo?periodoNormalizar(periodo):lerPeriodoSelecionado();
-  return p.todos||p.meses.includes(planoMesReferencia(plano));
 }
 function historicoMesReferencia(item){ return periodoMesDeData(item?.data||item?.timestamp); }
 function historicoNoPeriodo(lista,periodo){
@@ -378,7 +369,7 @@ function renderizarPainelPeriodo(){
     return `<button type="button" class="periodo-mes${sel?' selecionado':''}${mes===mesAtual?' atual':''}" aria-pressed="${sel}" title="${nome} de ${ano}${mes===mesAtual?' (mês atual)':''}" onclick="alternarMesPeriodo('${mes}')">${PERIODO_MESES_CURTOS[i]}</button>`;
   }).join('');
   painel.innerHTML=`
-    <div class="periodo-painel-topo"><strong><i class="fas fa-calendar-days"></i> Mês de trabalho${infoIconeHTML('O app mostra só o período selecionado; marque vários meses para analisar juntos. Equipamentos, Técnicos e Sobressalentes/Itens são cadastros-base e continuam completos. Trocar o período não apaga dados.','Mês de trabalho')}</strong><button type="button" class="periodo-fechar" aria-label="Fechar seletor de período" onclick="fecharPainelPeriodo()">×</button></div>
+    <div class="periodo-painel-topo"><strong><i class="fas fa-calendar-days"></i> Mês de trabalho${infoIconeHTML('O app mostra só o período selecionado; marque vários meses para analisar juntos. Equipamentos, Planos, Técnicos e Sobressalentes/Itens são cadastros-base e continuam completos. Trocar o período não apaga dados.','Mês de trabalho')}</strong><button type="button" class="periodo-fechar" aria-label="Fechar seletor de período" onclick="fecharPainelPeriodo()">×</button></div>
     <div class="periodo-atalhos">
       <button type="button" class="periodo-atalho${!periodo.todos&&periodo.meses.length===1&&periodo.meses[0]===mesAtual?' ativo':''}" onclick="selecionarPeriodoMesAtual()">Mês atual</button>
       <button type="button" class="periodo-atalho${periodo.todos?' ativo':''}" onclick="selecionarPeriodoTodos()">Todos os meses</button>
@@ -6455,10 +6446,15 @@ function textoUltimaOrdemEncerradaPlano(plano,ordens){
   const data=dataEncerramentoOrdem(o);
   return `Última ordem ${o.numero||''} ${verbo}${data?' em '+dataBRPlano(data):''}`;
 }
-function renderizarPlanos(){
+// Planos é cadastro-base, igual Equipamentos/Técnicos/Sobressalentes:
+// a tela mostra TODOS os planos importados/cadastrados, independente do
+// período do topo — plano em dias sem última data (sem próxima
+// manutenção) e plano com próxima fora do mês continuam visíveis.
+// Só busca e filtros da própria tela (equipe/status/equipamento/TAG/
+// área) escondem linha. O período continua valendo onde é cálculo/
+// planejamento (Dashboard, Programação, gerar vencidos), não no cadastro.
+function planosTelaDados(){
   const todosPlanos=lerPlanos();
-  // Obsoleto é histórico: continua visível/buscável em qualquer período.
-  const lista=todosPlanos.filter(p=>planoObsoleto(p)||planoNoPeriodo(p));
   const busca=normalizarTextoEq(document.getElementById('pl-busca')?.value||'');
   const equipeFiltro=document.getElementById('pl-filtro-equipe')?.value||'';
   const statusFiltro=document.getElementById('pl-filtro-status')?.value||'';
@@ -6467,12 +6463,7 @@ function renderizarPlanos(){
   atualizarFiltroAreasEq('pl-filtro-area');
   const areaFiltroPl=document.getElementById('pl-filtro-area')?.value||'';
   const listaEqPl=lerEquipamentos();
-  const comStatus=lista.map(p=>({p,st:planoStatus(p)}));
-  const setTxt=(id,v)=>{const el=document.getElementById(id);if(el)el.textContent=v;};
-  setTxt('pl-total',lista.length);
-  setTxt('pl-total-vencidos',comStatus.filter(x=>x.st.classe==='vencido').length);
-  setTxt('pl-total-7dias',comStatus.filter(x=>x.st.classe==='vence7').length);
-  setTxt('pl-total-emdia',comStatus.filter(x=>x.st.classe==='emdia').length);
+  const comStatus=todosPlanos.map(p=>({p,st:planoStatus(p)}));
   const ordemClasse={vencido:0,vence7:1,emdia:2,semdata:3,obsoleto:4};
   const filtrados=comStatus
     .filter(({p,st})=>(!equipeFiltro||equipeValidaPlano(p.equipe)===equipeFiltro)
@@ -6484,13 +6475,24 @@ function renderizarPlanos(){
     .sort((a,b)=>ordemClasse[a.st.classe]-ordemClasse[b.st.classe]
       ||((a.st.restantes??Infinity)-(b.st.restantes??Infinity))||((a.st.proxima?a.st.proxima.getTime():Infinity)-(b.st.proxima?b.st.proxima.getTime():Infinity))
       ||String(a.p.codigo||'').localeCompare(String(b.p.codigo||''),'pt-BR',{numeric:true}));
+  return {todosPlanos,comStatus,filtrados};
+}
+function renderizarPlanos(){
+  const {todosPlanos,comStatus,filtrados}=planosTelaDados();
+  const setTxt=(id,v)=>{const el=document.getElementById(id);if(el)el.textContent=v;};
+  // Contadores do cadastro inteiro, sem corte do período do topo.
+  setTxt('pl-total',todosPlanos.length);
+  setTxt('pl-total-vencidos',comStatus.filter(x=>x.st.classe==='vencido').length);
+  setTxt('pl-total-7dias',comStatus.filter(x=>x.st.classe==='vence7').length);
+  setTxt('pl-total-emdia',comStatus.filter(x=>x.st.classe==='emdia').length);
   const tbody=document.getElementById('pl-tabela');
   if(!tbody) return;
   if(!filtrados.length){
-    tbody.innerHTML=`<tr><td colspan="10" class="om-empty">${lista.length?'Nenhum plano encontrado para os filtros selecionados.':`Nenhum plano com próxima manutenção em ${escapeHtml(periodoRotulo())}. Troque o mês no seletor do topo ou clique em “Novo plano”.`}</td></tr>`;
+    tbody.innerHTML=`<tr><td colspan="10" class="om-empty">${todosPlanos.length?'Nenhum plano encontrado para a busca/filtros selecionados.':'Nenhum plano cadastrado ainda. Clique em “Novo plano” ou importe a planilha.'}</td></tr>`;
     return;
   }
   const ordensPlanos=lerOrdens();
+  const listaEqPl=lerEquipamentos();
   renderizarLinhasEmLotes(tbody, filtrados, ({p,st})=>{
     const aberta=planoCicloChave(p)?ordemAbertaDoPlano(p,planoCicloChave(p),ordensPlanos):null;
     const ultimaEncerrada=textoUltimaOrdemEncerradaPlano(p,ordensPlanos);
@@ -6774,7 +6776,9 @@ function gerarOrdemDoPlano(id){
   }
 }
 function gerarOrdensPlanosVencidos(){
-  const candidatos=lerPlanos().filter(p=>planoAtivo(p)&&planoNoPeriodo(p)).map(p=>({p,st:planoStatus(p)}))
+  // Vencido/próximo é pelo status (data/horímetro de hoje), sem corte do
+  // período do topo: vencido de outro mês continua vencido e gera ordem.
+  const candidatos=lerPlanos().filter(planoAtivo).map(p=>({p,st:planoStatus(p)}))
     .filter(x=>x.st.classe==='vencido'||x.st.classe==='vence7');
   if(!candidatos.length){alert('Nenhum plano vencido ou próximo do vencimento (7 dias ou 50 h de horímetro).');return;}
   if(!confirm(`Gerar ordens preventivas para ${candidatos.length} plano(s) vencido(s)/próximo(s) do vencimento (7 dias ou 50 h)?\n\nPlano que já tem ordem (aberta, concluída ou encerrada) para o mesmo ciclo/data não duplica.`)) return;
@@ -6882,8 +6886,10 @@ function importarPlanos(){
   }
 }
 async function exportarPlanosCSV(){
-  const lista=lerPlanos().filter(p=>planoObsoleto(p)||planoNoPeriodo(p)).slice().sort((a,b)=>String(a.codigo||'').localeCompare(String(b.codigo||''),'pt-BR',{numeric:true}));
-  if(!lista.length){alert(`Não existem planos com próxima manutenção em ${periodoRotulo()} para exportar.`);return;}
+  // Mesmo recorte da tela: todos os planos do cadastro, respeitando só
+  // a busca/filtros da tela de Planos — o período do topo não corta.
+  const lista=planosTelaDados().filtrados.map(x=>x.p).slice().sort((a,b)=>String(a.codigo||'').localeCompare(String(b.codigo||''),'pt-BR',{numeric:true}));
+  if(!lista.length){alert('Não existem planos para exportar com a busca/filtros selecionados.');return;}
   const linhas=lista.map(p=>{
     const st=planoStatus(p);
     return [p.codigo,p.equipamento,p.tag||'',p.descricao,p.ft,planoEhHoras(p)?'Horas':'Dias',equipeValidaPlano(p.equipe),planoObsoleto(p)?'Obsoleto':'Ativo',p.hhPrevista||0,
@@ -13686,7 +13692,9 @@ function impMesesDosRegistros(previa){
     const proxima=new Date(ultima); proxima.setDate(proxima.getDate()+ft);
     return dataLocalISO(proxima).slice(0,7);
   }));
-  const foraDoPeriodo=[...ordens,...planos]
+  // Plano é cadastro-base: entra e aparece na tela de Planos em qualquer
+  // período, então fora do período só contam as ordens.
+  const foraDoPeriodo=ordens
     .filter(x=>x.mes&&!periodoContemMes(x.mes))
     .reduce((soma,x)=>soma+x.qtd,0);
   return {ordens,planos,foraDoPeriodo};
@@ -13925,7 +13933,7 @@ function impExportarAbas(){
     ['Atenção: esta planilha NÃO se atualiza sozinha. Se você alterar algo no app depois de exportar, exporte de novo antes de revisar, para não subir uma versão velha por cima.'],
     ['Importar nunca apaga: equipamento atualiza por TAG + Nome (TAG pode repetir), plano por código + TAG + Nome, peça pelo código e ordem pelo número externo ou pelo número interno (PCM Pro). Célula vazia não apaga o cadastro. Linha apagada da planilha NÃO exclui o cadastro no app.'],
     ['Técnicos não vão nesta planilha: o cadastro de técnicos é só no app (página Técnicos) e no backup completo.'],
-    ['Período exportado: '+periodoRotulo()+'. As abas Planos (próxima manutenção) e Ordens trazem só os registros desse período; Equipamentos e Sobressalentes/Itens são cadastros-base e vão completos. Para exportar outro mês, troque o período no seletor do topo do app e exporte de novo.'],
+    ['Período exportado: '+periodoRotulo()+'. A aba Ordens traz só as ordens desse período; Equipamentos, Sobressalentes/Itens e Planos são cadastros-base e vão completos, independente do período do topo (plano sem última data também vai). Para exportar ordens de outro mês, troque o período no seletor do topo do app e exporte de novo.'],
     ['A aba Ordens traz só as ordens abertas/planejadas (concluídas, encerradas e canceladas ficam fora), com o número externo (sistema externo, quando houver) e o número interno (PCM Pro) para a reimportação atualizar sem duplicar. Não apague essas duas colunas.'],
     ['O backup completo (JSON) continua sendo a cópia de segurança de tudo, incluindo histórico e movimentações. Esta planilha é para revisar cadastro, não substitui o backup.'],
     ['Datas em dd/mm/aaaa. Tarefas/checklist: uma por linha dentro da célula (Alt+Enter). Peças necessárias: uma por linha no formato CODIGO;QUANTIDADE. Plano em horas sai com FT (horas) e Unidade FT = Horas, com horímetros; plano obsoleto sai com Status do plano = Obsoleto (e entra de qualquer período, como histórico); na importação, OBSOLETO na coluna Peças necessárias também trava o plano. Não mude o nome das abas nem das colunas.']
@@ -13933,7 +13941,7 @@ function impExportarAbas(){
   const cab=aba=>IMP_ABAS[aba].colunas.filter(c=>c[3]!=='legado').map(c=>c[1]);
   const equipamentos=lerEquipamentos().map(e=>[e.tag||'',e.nome||'',e.area||'',e.paiTag||'',e.paiNome||'',criticidadeLetraEq(e),e.fabricanteModelo||'',impNumExport(e.ano),impNumExport(e.horimetroAtual),e.observacoes||'']);
   const sobressalentes=lerSobressalentes().map(p=>[p.codigo||'',p.descricao||'',p.narrativa||'',ehSobressalente(p)?'sim':'nao',p.marca||'',p.unidade||'un',impNumExport(p.estoque),impNumExport(p.minimo),p.local||'',p.equipamentos||'',p.fornecedor||'',impNumExport(p.preco),p.observacoes||'']);
-  const planos=lerPlanos().filter(p=>planoObsoleto(p)||planoNoPeriodo(p)).map(p=>[p.codigo||'',p.equipamento||'',p.tag||'',p.equipe||'',planoObsoleto(p)?'Obsoleto':'Ativo',p.descricao||'',planoEhHoras(p)?'':impNumExport(p.ft),planoEhHoras(p)?impNumExport(p.ft):'',planoEhHoras(p)?'Horas':'Dias',impNumExport(p.hhPrevista),impDataBR(p.ultimaData),impNumExport(p.ultimaHorimetro),impNumExport(p.horimetroAtual),String(p.tarefas||''),String(p.pecasNecessarias||'')]);
+  const planos=lerPlanos().map(p=>[p.codigo||'',p.equipamento||'',p.tag||'',p.equipe||'',planoObsoleto(p)?'Obsoleto':'Ativo',p.descricao||'',planoEhHoras(p)?'':impNumExport(p.ft),planoEhHoras(p)?impNumExport(p.ft):'',planoEhHoras(p)?'Horas':'Dias',impNumExport(p.hhPrevista),impDataBR(p.ultimaData),impNumExport(p.ultimaHorimetro),impNumExport(p.horimetroAtual),String(p.tarefas||''),String(p.pecasNecessarias||'')]);
   const fechadas=['Concluída','Encerrada','Cancelada'];
   const ordens=ordensNoPeriodo(lerOrdens()).filter(o=>!fechadas.includes(o.status)).map(o=>[
     o.numeroExterno||'',impDataBR(o.dataAbertura),o.equipamento||'',o.tag||'',o.setor||'',o.tipo||'',planoOrdemTexto(o),o.prioridade||'',urgenciaEfetiva(o),o.solicitante||'',
@@ -14275,7 +14283,7 @@ function impRenderizarPrevia(previa,erro){
   const linhaMeses=(rotulo,itens)=>itens.length
     ?`<p class="imp-aviso"><i class="fas fa-calendar-days"></i> <strong>Meses dos registros — ${rotulo}:</strong> ${itens.map(x=>`${escapeHtml(x.rotulo)}: ${x.qtd}`).join(' · ')}</p>`:'';
   const avisoFora=mesesPrevia.foraDoPeriodo
-    ?`<p class="imp-aviso"><i class="fas fa-triangle-exclamation"></i> ${mesesPrevia.foraDoPeriodo} registro(s) são de fora do período selecionado (${escapeHtml(periodoRotulo())}). Eles entram no app normalmente, mas só aparecem nas telas quando você selecionar aqueles meses (ou Todos os meses) no seletor do topo.</p>`:'';
+    ?`<p class="imp-aviso"><i class="fas fa-triangle-exclamation"></i> ${mesesPrevia.foraDoPeriodo} ordem(ns) são de fora do período selecionado (${escapeHtml(periodoRotulo())}). Elas entram no app normalmente, mas só aparecem nas telas de ordens quando você selecionar aqueles meses (ou Todos os meses) no seletor do topo. Os planos são cadastro e aparecem na tela de Planos em qualquer período.</p>`:'';
   const blocoMeses=linhaMeses('Ordens',mesesPrevia.ordens)+linhaMeses('Planos (próxima manutenção)',mesesPrevia.planos)+avisoFora;
   area.innerHTML=`<div class="imp-previa-box">
     <h4><i class="fas fa-search"></i> Prévia da importação — nada foi gravado ainda</h4>
