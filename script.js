@@ -3812,7 +3812,7 @@ function renderizarEquipamentos(){
     .filter(e => { const areaEfetiva=eqAreaEfetiva(e,lista);
       return (!areaFiltro || areaEfetiva===areaFiltro)
       && (!critFiltro || criticidadeEfetivaEq(e)===critFiltro)
-      && (!busca || [e.tag,e.nome,e.area,areaEfetiva,e.paiTag,e.paiNome,e.fabricanteModelo,e.observacoes].some(x=>normalizarTextoEq(x).includes(busca))); })
+      && (!busca || [e.tag,e.nome,e.area,areaEfetiva,e.paiTag,e.paiNome,e.centroCusto,e.fabricanteModelo,e.observacoes].some(x=>normalizarTextoEq(x).includes(busca))); })
     .sort((a,b)=>String(a.tag||'').localeCompare(String(b.tag||''),'pt-BR',{numeric:true})||String(a.nome||'').localeCompare(String(b.nome||''),'pt-BR',{numeric:true}));
   const btnLista=document.getElementById('eq-visao-lista'), btnArvore=document.getElementById('eq-visao-arvore'), btnPrioridade=document.getElementById('eq-visao-prioridade');
   if(btnLista)btnLista.classList.toggle('eq-visao-ativa',eqVisaoAtual==='lista');
@@ -3834,7 +3834,7 @@ function renderizarEquipamentos(){
   renderizarLinhasEmLotes(tbody, filtrados, e=>`<tr class="${selExclusao.equipamentos.has(e.id)?'sel-exclusao-marcada':''}">${selCheckboxHTML('equipamentos',e.id)}
     <td><span class="eq-tag">${escapeHtml(e.tag)}</span></td>
     <td>${escapeHtml(e.nome || '—')}${e.fabricanteModelo?`<br><small class="text-muted">${escapeHtml(e.fabricanteModelo)}${e.ano?' · '+escapeHtml(e.ano):''}</small>`:''}</td>
-    <td>${escapeHtml(eqAreaEfetiva(e,lista) || '—')}${e.paiTag?`<br><small class="text-muted">↳ pai: ${escapeHtml(e.paiTag)}${e.paiNome?' — '+escapeHtml(e.paiNome):''}</small>`:''}</td>
+    <td>${escapeHtml(eqAreaEfetiva(e,lista) || '—')}${e.centroCusto?`<br><small class="text-muted">CC ${escapeHtml(e.centroCusto)}</small>`:''}${e.paiTag?`<br><small class="text-muted">↳ pai: ${escapeHtml(e.paiTag)}${e.paiNome?' — '+escapeHtml(e.paiNome):''}</small>`:''}</td>
     <td>${etiquetaCriticidadeHTML(e)}</td>
     <td>${ordensPorEq.get(e.id) || 0}</td>
     <td><button class="om-icon-btn" title="Ficha técnica" onclick="abrirFichaTecnica('${e.id}')"><i class="fas fa-id-card"></i></button><button class="om-icon-btn" title="Visualização rápida" onclick="verEquipamentoRapido('${e.id}')"><i class="fas fa-eye"></i></button><button class="om-icon-btn" title="Editar" onclick="novoEquipamento('${e.id}')"><i class="fas fa-edit"></i></button><button class="om-icon-btn" title="Excluir" onclick="excluirEquipamento('${e.id}')"><i class="fas fa-trash"></i></button></td>
@@ -3892,6 +3892,7 @@ function novoEquipamento(id=null){
   <option value="automatica" ${!atual?.criticidadeManual?'selected':''}>Automática — calculada pela matriz</option>
   ${['A','B','C'].map(l=>`<option value="${l}" ${atual?.criticidadeManual&&criticidadeLetraEq(atual)===l?'selected':''}>Manual: ${l} (${criticidadeValidaEq(l)})</option>`).join('')}</select>
 </div>
+  <div><label>Centro de Custo</label><input class="form-control" name="centroCusto" value="${v('centroCusto')}" maxlength="40" placeholder="Ex.: 203605"></div>
   <div><label>Fabricante / Modelo</label><input class="form-control" name="fabricanteModelo" value="${v('fabricanteModelo')}" maxlength="120" placeholder="Opcional"></div>
   <div><label>Ano</label><input class="form-control" name="ano" type="number" min="1900" max="2100" step="1" value="${v('ano')}" placeholder="Opcional"></div>
   <div><label>Horímetro atual</label><input class="form-control" name="horimetroAtual" type="number" min="0" step="any" value="${v('horimetroAtual')}" placeholder="Equipamento móvel"></div>
@@ -3909,7 +3910,7 @@ function salvarEquipamento(event,id){
   const dados = Object.fromEntries(new FormData(event.target).entries());
   dados.tag = String(dados.tag || '').trim();
   if(!dados.tag){ alert('Informe a tag/código do equipamento.'); return; }
-  ['nome','area','fabricanteModelo','observacoes'].forEach(k=>{ dados[k]=String(dados[k]||'').trim(); });
+  ['nome','area','centroCusto','fabricanteModelo','observacoes'].forEach(k=>{ dados[k]=String(dados[k]||'').trim(); });
   dados.area=maiusculasTexto(dados.area);
   dados.nome=maiusculasTexto(dados.nome);
   dados.tag=maiusculasTexto(dados.tag);
@@ -3986,7 +3987,7 @@ function abrirEquipamento(id){
       <button class="btn btn-sm btn-outline-light" onclick="novoEquipamento('${eq.id}')"><i class="fas fa-edit"></i> Editar</button>
       <button class="btn btn-sm btn-outline-light" onclick="document.getElementById('eq-detalhe-area').innerHTML=''">Fechar</button></span>
     </div>
-    <p class="text-muted mb-2">Área/setor: <strong>${escapeHtml(eqAreaEfetiva(eq,lerEquipamentos())||'—')}</strong>${eq.paiTag?' · Equipamento-pai: <strong>'+escapeHtml(eq.paiTag)+(eq.paiNome?' — '+escapeHtml(eq.paiNome):'')+'</strong>':''} · Criticidade: ${etiquetaCriticidadeHTML(eq)}${eq.fabricanteModelo?' · Fabricante/modelo: <strong>'+escapeHtml(eq.fabricanteModelo)+'</strong>':''}${eq.ano?' · Ano: <strong>'+escapeHtml(eq.ano)+'</strong>':''}</p>
+    <p class="text-muted mb-2">Área/setor: <strong>${escapeHtml(eqAreaEfetiva(eq,lerEquipamentos())||'—')}</strong>${eq.paiTag?' · Equipamento-pai: <strong>'+escapeHtml(eq.paiTag)+(eq.paiNome?' — '+escapeHtml(eq.paiNome):'')+'</strong>':''} · Criticidade: ${etiquetaCriticidadeHTML(eq)}${eq.centroCusto?' · Centro de Custo: <strong>'+escapeHtml(eq.centroCusto)+'</strong>':''}${eq.fabricanteModelo?' · Fabricante/modelo: <strong>'+escapeHtml(eq.fabricanteModelo)+'</strong>':''}${eq.ano?' · Ano: <strong>'+escapeHtml(eq.ano)+'</strong>':''}</p>
     ${eq.observacoes?`<p class="mb-3">${escapeHtml(eq.observacoes)}</p>`:''}
     <h4 class="mb-2">Histórico de ordens (${ordens.length})</h4>
     <div class="table-responsive"><table class="table table-hover align-middle"><thead><tr><th>Ordem</th><th>Descrição</th><th>Tipo</th><th>Status</th><th>Data prevista</th></tr></thead><tbody>${linhas}</tbody></table></div>
@@ -4021,7 +4022,7 @@ function importarEquipamentos(){
     const cols = linha.split(sep).map(c=>c.trim().replace(/^"|"$/g,''));
     if(idx===0&&typeof impMapearCabecalho==='function'){
       const normas=cols.map(c=>impNorm(c));
-      if(normas.includes('tag')&&normas.includes('nome')){
+      if(normas.includes('nome')&&(normas.includes('tag')||normas.includes('equipamento')||normas.includes('equipamento tag'))){
         mapaColunas=impMapearCabecalho('equipamentos',cols);
         return; // cabeçalho
       }
@@ -4038,7 +4039,7 @@ function importarEquipamentos(){
       fabricanteModelo: pegar('fabricanteModelo',4),
       ano: pegar('ano',5) && Number.isFinite(Number(pegar('ano',5))) ? Number(pegar('ano',5)) : '',
       observacoes: pegar('observacoes',6),
-      paiTag: pegar('paiTag',7), paiNome: pegar('paiNome',8)
+      paiTag: pegar('paiTag',7), paiNome: pegar('paiNome',8), centroCusto: pegar('centroCusto',9)
     };
     if(!dados.nome&&lista.some(e=>eqParteIdentidade(e.tag)===eqParteIdentidade(tag))){ ignorados++; return; }
     let existente = porIdentidade.get(eqChaveIdentidade(tag,dados.nome));
@@ -4570,7 +4571,7 @@ function fichaTecnicaDados(eq,fontes){
     paiTag:String(eq.paiTag||''),paiNome:String(eq.paiNome||''),
     letra:criticidadeLetraEq(eq),criticidade:criticidadeEfetivaEq(eq),
     critOrigem:eq.criticidadeManual?'Manual':(calc?calc.pontos+' pontos na matriz':'Cadastro'),
-    fabricanteModelo:String(eq.fabricanteModelo||''),ano:eq.ano?String(eq.ano):'',
+    centroCusto:String(eq.centroCusto||''),fabricanteModelo:String(eq.fabricanteModelo||''),ano:eq.ano?String(eq.ano):'',
     observacoes:String(eq.observacoes||''),
     componentes,planos:planosLigados,ordens:ultimasOrdens,totalOrdens:ordensDoEq.length,retrabalhos,
     sobressalentes:sobLigados
@@ -4592,7 +4593,7 @@ function abrirFichaTecnica(id){
       <div class="ficha-cab-texto">
         <strong>${escapeHtml(d.nome||d.tag)}</strong>
         <span>${escapeHtml(d.tag)}${d.area?' · '+escapeHtml(d.area):''} · Criticidade ${d.letra} (${escapeHtml(d.criticidade)} · ${escapeHtml(d.critOrigem)})</span>
-        ${(d.fabricanteModelo||d.ano||d.paiTag)?`<small>${[d.fabricanteModelo?'Fabricante/Modelo: '+escapeHtml(d.fabricanteModelo):'',d.ano?'Ano '+escapeHtml(d.ano):'',d.paiTag?'Equipamento-pai: '+escapeHtml(d.paiTag)+(d.paiNome?' — '+escapeHtml(d.paiNome):''):''].filter(Boolean).join(' · ')}</small>`:''}
+        ${(d.centroCusto||d.fabricanteModelo||d.ano||d.paiTag)?`<small>${[d.centroCusto?'Centro de Custo: '+escapeHtml(d.centroCusto):'',d.fabricanteModelo?'Fabricante/Modelo: '+escapeHtml(d.fabricanteModelo):'',d.ano?'Ano '+escapeHtml(d.ano):'',d.paiTag?'Equipamento-pai: '+escapeHtml(d.paiTag)+(d.paiNome?' — '+escapeHtml(d.paiNome):''):''].filter(Boolean).join(' · ')}</small>`:''}
       </div>
     </div>
     ${fichaSecaoHTML('Componentes (árvore)',
@@ -4644,7 +4645,7 @@ async function baixarFichaTecnicaPDF(id){
   doc.text(String(d.nome||d.tag).toUpperCase(),35,34);
   doc.setFontSize(11);doc.setFont(undefined,'normal');doc.setTextColor(71,85,105);
   doc.text([d.tag,d.area,'Criticidade '+d.letra+' ('+d.criticidade+' · '+d.critOrigem+')'].filter(Boolean).join(' · '),35,40.5);
-  const linhaFab=[d.fabricanteModelo?'Fabricante/Modelo: '+d.fabricanteModelo:'',d.ano?'Ano '+d.ano:'',d.paiTag?'Equipamento-pai: '+d.paiTag+(d.paiNome?' — '+d.paiNome:''):''].filter(Boolean).join(' · ');
+  const linhaFab=[d.centroCusto?'Centro de Custo: '+d.centroCusto:'',d.fabricanteModelo?'Fabricante/Modelo: '+d.fabricanteModelo:'',d.ano?'Ano '+d.ano:'',d.paiTag?'Equipamento-pai: '+d.paiTag+(d.paiNome?' — '+d.paiNome:''):''].filter(Boolean).join(' · ');
   if(linhaFab)doc.text(linhaFab,35,46);
   let y=linhaFab?52:48;
   const secao=(titulo,cabecalho,linhas,vazio)=>{
@@ -4713,7 +4714,7 @@ function imprimirFichaTecnica(id){
   <div class="cab"><span class="letra ${d.letra}">${d.letra}</span><div>
     <strong>${escapeHtml(d.nome||d.tag)}</strong>
     <span>${escapeHtml([d.tag,d.area,'Criticidade '+d.letra+' ('+d.criticidade+' · '+d.critOrigem+')'].filter(Boolean).join(' · '))}</span>
-    ${[d.fabricanteModelo?'Fabricante/Modelo: '+d.fabricanteModelo:'',d.ano?'Ano '+d.ano:'',d.paiTag?'Equipamento-pai: '+d.paiTag+(d.paiNome?' — '+d.paiNome:''):''].filter(Boolean).length?`<small>${escapeHtml([d.fabricanteModelo?'Fabricante/Modelo: '+d.fabricanteModelo:'',d.ano?'Ano '+d.ano:'',d.paiTag?'Equipamento-pai: '+d.paiTag+(d.paiNome?' — '+d.paiNome:''):''].filter(Boolean).join(' · '))}</small>`:''}
+    ${[d.centroCusto?'Centro de Custo: '+d.centroCusto:'',d.fabricanteModelo?'Fabricante/Modelo: '+d.fabricanteModelo:'',d.ano?'Ano '+d.ano:'',d.paiTag?'Equipamento-pai: '+d.paiTag+(d.paiNome?' — '+d.paiNome:''):''].filter(Boolean).length?`<small>${escapeHtml([d.centroCusto?'Centro de Custo: '+d.centroCusto:'',d.fabricanteModelo?'Fabricante/Modelo: '+d.fabricanteModelo:'',d.ano?'Ano '+d.ano:'',d.paiTag?'Equipamento-pai: '+d.paiTag+(d.paiNome?' — '+d.paiNome:''):''].filter(Boolean).join(' · '))}</small>`:''}
   </div></div>
   ${tabela('Componentes (árvore)',['Componente','TAG','Criticidade'],
     d.componentes.map(c=>['  '.repeat(Math.min(c.nivel-1,6))+(c.nome||c.tag),c.tag,c.letra]),
@@ -5950,7 +5951,7 @@ async function baixarFMEAPDF(eqId){
 async function exportarEquipamentosCSV(){
   const lista = lerEquipamentos().slice().sort((a,b)=>String(a.tag||'').localeCompare(String(b.tag||''),'pt-BR',{numeric:true})||String(a.nome||'').localeCompare(String(b.nome||''),'pt-BR',{numeric:true}));
   if(!lista.length){ alert('Não existem equipamentos para exportar.'); return; }
-  const cols = ['tag','nome','area','paiTag','paiNome','criticidade','fabricanteModelo','ano','observacoes'];
+  const cols = ['tag','nome','area','paiTag','paiNome','criticidade','centroCusto','fabricanteModelo','ano','observacoes'];
   const linhaEqCSV=e=>cols.map(k=>k==='criticidade'?criticidadeLetraEq(e):(e[k] ?? ''));
   const csv = '\uFEFF' + [cols.join(';'), ...lista.map(e=>linhaEqCSV(e).map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(';'))].join('\r\n');
   await salvarArquivoApp(new Blob([csvEmMaiusculas(csv)],{type:'text/csv;charset=utf-8;'}),'Equipamentos_PCM.csv');
@@ -7520,6 +7521,7 @@ function verEquipamentoRapido(id){
       ['Área / setor',vrTexto(eqAreaEfetiva(e,lerEquipamentos()))],
       ['Equipamento-pai',vrTexto(e.paiTag)],
       ['Criticidade',etiquetaCriticidadeHTML(e)+(calcularCriticidadeEq(e)&&!e.criticidadeManual?` <small class="text-muted">(${calcularCriticidadeEq(e).pontos} pontos na matriz)</small>`:e.criticidadeManual?' <small class="text-muted">(manual)</small>':'')],
+      ['Centro de Custo',vrTexto(e.centroCusto)],
       ['Fabricante / modelo',vrTexto(e.fabricanteModelo)],
       ['Ano',vrTexto(e.ano)],
       ['Ordens no histórico',escapeHtml(ordens.length)],
@@ -12390,7 +12392,7 @@ function mesclarDuplicadosEquipamentos(){
   lista.forEach(e=>{ if(e.paiId)refs.set(e.paiId,(refs.get(e.paiId)||0)+2); });
   const freqArea=new Map();
   lista.forEach(e=>{ const a=eqParteIdentidade(e.area); if(a)freqArea.set(a,(freqArea.get(a)||0)+1); });
-  const completude=e=>['area','paiTag','paiNome','fabricanteModelo','ano','observacoes','critSeguranca','critProducao','critQualidade','critCusto','critReserva'].filter(k=>String(e[k]||'').trim()).length;
+  const completude=e=>['area','paiTag','paiNome','centroCusto','fabricanteModelo','ano','observacoes','critSeguranca','critProducao','critQualidade','critCusto','critReserva'].filter(k=>String(e[k]||'').trim()).length;
   // Estrutura manda mais que vínculo: plano/ordem apontando para o
   // trocado é consequência da duplicação. Área de verdade agrupa
   // vários equipamentos (LP-115-TI é área de muitos); se a TAG do
@@ -12412,7 +12414,7 @@ function mesclarDuplicadosEquipamentos(){
     const fica=ordenado[0];
     ordenado.slice(1).forEach(dup=>{
       const trocado=!!eqTrocaTagAreaPai(fica,dup);
-      ['fabricanteModelo','ano','observacoes','critSeguranca','critProducao','critQualidade','critCusto','critReserva','horimetroAtual'].forEach(k=>{
+      ['centroCusto','fabricanteModelo','ano','observacoes','critSeguranca','critProducao','critQualidade','critCusto','critReserva','horimetroAtual'].forEach(k=>{
         if(!String(fica[k]??'').trim()&&String(dup[k]??'').trim())fica[k]=dup[k];});
       if(!trocado){
         ['area','paiId','paiTag','paiNome'].forEach(k=>{
@@ -13748,12 +13750,13 @@ const IMP_ABAS = {
   // (pcm-pro-planilha-modelo-importacao.xlsx). A importação também aceita
   // colunas extras opcionais (ex.: Número da OM, Checklist) se ele adicionar.
   equipamentos: { rotulo: 'Equipamentos', colunas: [
-    ['tag','TAG *',['tag','codigo','tag codigo']],
+    ['tag','TAG *',['tag','codigo','tag codigo','equipamento tag','codigo do equipamento','equipamento codigo','equipamento']],
     ['nome','Nome',['nome','nome descricao','descricao','equipamento']],
     ['area','Área/Setor',['area local','area setor','area','local','setor']],
     ['paiTag','Pai (TAG)',['pai tag','equipamento pai','tag pai','pai']],
     ['paiNome','Pai (Nome)',['pai nome','nome do pai','equipamento pai nome']],
     ['criticidade','Criticidade (A/B/C)',['criticidade a b c','criticidade']],
+    ['centroCusto','Centro de Custo',['centro de custo','centro custo','cc']],
     ['critSeguranca','Crit. Segurança',['crit seguranca','criticidade seguranca'],'legado'],
     ['critProducao','Crit. Produção',['crit producao','criticidade producao'],'legado'],
     ['critQualidade','Crit. Qualidade',['crit qualidade','criticidade qualidade'],'legado'],
@@ -13764,9 +13767,9 @@ const IMP_ABAS = {
     ['horimetroAtual','Horímetro atual',['horimetro atual','horimetro']],
     ['observacoes','Observações',['observacoes','obs']]
   ], exemplos: [
-    ['EXEMPLO-PR-01','Prensa Hidráulica','Produção','','','A','Fabricante X / Modelo Y',2018,'','Apagar esta linha de exemplo'],
-    ['EXEMPLO-PR-01-MOT','Motor da Prensa','','EXEMPLO-PR-01','Prensa Hidráulica','B','',2018,'','Componente do EXEMPLO-PR-01 — apagar esta linha de exemplo'],
-    ['EXEMPLO-COMP-01','Compressor de Ar','Casa de Máquinas','','','C','',2020,'','Apagar esta linha de exemplo']
+    ['EXEMPLO-PR-01','Prensa Hidráulica','Produção','','','A','203001','Fabricante X / Modelo Y',2018,'','Apagar esta linha de exemplo'],
+    ['EXEMPLO-PR-01-MOT','Motor da Prensa','','EXEMPLO-PR-01','Prensa Hidráulica','B','203001','',2018,'','Componente do EXEMPLO-PR-01 — apagar esta linha de exemplo'],
+    ['EXEMPLO-COMP-01','Compressor de Ar','Casa de Máquinas','','','C','203002','',2020,'','Apagar esta linha de exemplo']
   ]},
   // Aba unica de itens: do Excel so sobe quem esta marcado SIM (com
   // estoque). Nao/NÃO e ignorado na importacao (contado na previa, sem
@@ -14023,7 +14026,7 @@ function impValidarEquipamentos(regs){
       criticidade:critBruta?criticidadeValidaEq(critBruta):(calcCrit?calcCrit.criticidade:''),
       criticidadeManual:critBruta?true:(calcCrit?false:''),
       ...critResp,
-      fabricanteModelo:impTexto(r.fabricanteModelo),ano,horimetroAtual,observacoes:impTexto(r.observacoes)}});
+      centroCusto:impTexto(r.centroCusto),fabricanteModelo:impTexto(r.fabricanteModelo),ano,horimetroAtual,observacoes:impTexto(r.observacoes)}});
   });
   // Árvore: pai pode estar no app ou na própria planilha, resolvido por
   // Pai (TAG) + Pai (Nome); só TAG quando ela é única. Pai ambíguo,
@@ -14366,7 +14369,7 @@ function impAplicarPrevia(previa){
       if(i<0)i=lista.findIndex(e=>eqIdentidadeRegistro(e)===eqChaveIdentidade(dados.tag,dados.nome));
       if(i<0){const t=eqAcharTrocaNaLista(dados,lista); if(t){i=lista.indexOf(t); dados={...dados,tag:t.tag,area:t.area||dados.area,paiTag:t.paiTag||'',paiNome:t.paiNome||''};}}
       if(i>=0){lista[i]={...impMesclar(lista[i],dados),atualizadaEm:agora};atualizados++;}
-      else{lista.unshift({id:eqIdNovoEstavel(dados.tag,dados.nome,lista),nome:'',area:'',paiId:'',paiTag:'',paiNome:'',criticidade:'Média',criticidadeManual:false,critSeguranca:'',critProducao:'',critQualidade:'',critCusto:'',critReserva:'',fabricanteModelo:'',ano:'',observacoes:'',...impMesclar({},dados),criadaEm:agora,atualizadaEm:agora});novos++;}
+      else{lista.unshift({id:eqIdNovoEstavel(dados.tag,dados.nome,lista),nome:'',area:'',paiId:'',paiTag:'',paiNome:'',criticidade:'Média',criticidadeManual:false,critSeguranca:'',critProducao:'',critQualidade:'',critCusto:'',critReserva:'',centroCusto:'',fabricanteModelo:'',ano:'',observacoes:'',...impMesclar({},dados),criadaEm:agora,atualizadaEm:agora});novos++;}
     });
     // Pai resolvido depois de todos entrarem: guarda id + TAG + Nome.
     lista.forEach(e=>{
@@ -14475,8 +14478,8 @@ function impModeloAbas(){
     ['Ordem recomendada: 1) Equipamentos  2) Sobressalentes/Itens (aba única)  3) Planos  4) Ordens (opcional).'],
     ['Na importação, o app mostra prévia com novos, atualizações e erros antes de gravar; importar não apaga o que já existe — equipamento atualiza por TAG + Nome, plano por código + TAG + Nome, peça pelo código; e baixa o backup completo antes de gravar.'],
     [''],
-    ['Equipamentos: a TAG é obrigatória e PODE REPETIR para equipamentos diferentes (ex.: LP-120-TA para ACABADOR A-1, A-2, A-3...). Quem separa é o Nome: a identidade é TAG + Nome. Mesmo TAG + Nome reimportado atualiza sem duplicar; nome diferente com a mesma TAG entra como outro equipamento. Se a TAG repete, o Nome é obrigatório. Criticidade: Criticidade: preencha só a letra A (alta), B (média) ou C (baixa) na coluna Criticidade (A/B/C). A matriz de 5 perguntas continua no cadastro do equipamento dentro do app, para quem quiser calcular por lá. Planilha antiga com as colunas Crit. Segurança/Produção/Qualidade/Custo/Reserva continua sendo aceita na importação. Célula vazia não apaga a criticidade cadastrada. Árvore estrutural: Área/Setor agrupa a planta e Pai (TAG) + Pai (Nome) ligam o componente ao equipamento-pai (ex.: motor dentro da prensa) — opcionais; se a TAG do pai repete, informe também Pai (Nome), senão o elo é ignorado com aviso na prévia. Componente sem área herda a área do pai. Pai que não existe vira aviso na prévia e o equipamento entra sem pai.'],
-    ['Planos: código + TAG + Nome do equipamento + FT são a chave. FT em dias: FT = 90 e Unidade FT = Dias. Equipamento móvel/horímetro: FT (horas) = 250 (ou FT = 250 com Unidade FT = Horas), Horímetro da última manutenção e Horímetro atual (no plano ou na aba Equipamentos); próximo vencimento = horímetro da última + FT, sem virar data e fora do Mapa 52. Descrição como M.PREV 250 HORAS também é reconhecida quando o FT é 250 ou está vazio — o mesmo código de plano em equipamentos diferentes entra como planos diferentes, e reimportar atualiza sem duplicar. Se a TAG repete, o Nome é quem liga o plano no equipamento certo; nome que não bate com a TAG gera aviso na prévia e o plano entra com o texto, sem ligar num equipamento específico. Também aceita o formato do ERP com uma coluna só "Equipamento (TAG)" trazendo só o código do equipamento (ex.: BBA019), sem Nome separado: se esse código é TAG única no cadastro, o plano liga e guarda o Nome; senão entra com o próprio código como equipamento/TAG, sem erro. Equipe aceita Mecânica, Elétrica, MEC, ELE e ELE/MEC. Quem manda na periodicidade é o FT. Tarefas/checklist: uma tarefa por linha dentro da célula (Alt+Enter). Peças necessárias: uma por linha no formato CODIGO;QUANTIDADE. Plano que não roda mais: escreva OBSOLETO na coluna Peças necessárias (pode ir junto das peças, em outra linha) ou Obsoleto na coluna Status do plano — ele continua cadastrado como histórico, mas não gera ordem e não entra no Mapa 52, na Programação nem no planejamento. Para reativar, Status do plano = Ativo.'],
+    ['Equipamentos: aceita o formato Nome | Equipamento (código, ex.: LAM008) | Criticidade | Centro de Custo | Ano | Observações — a coluna Equipamento vale como TAG/código quando há Nome separado; também aceita TAG * | Nome (formato do modelo). A TAG é obrigatória e PODE REPETIR para equipamentos diferentes (ex.: LP-120-TA para ACABADOR A-1, A-2, A-3...). Quem separa é o Nome: a identidade é TAG + Nome. Mesmo TAG + Nome reimportado atualiza sem duplicar; nome diferente com a mesma TAG entra como outro equipamento. Se a TAG repete, o Nome é obrigatório. Criticidade: Criticidade: preencha só a letra A (alta), B (média) ou C (baixa) na coluna Criticidade (A/B/C). A matriz de 5 perguntas continua no cadastro do equipamento dentro do app, para quem quiser calcular por lá. Planilha antiga com as colunas Crit. Segurança/Produção/Qualidade/Custo/Reserva continua sendo aceita na importação. Célula vazia não apaga a criticidade cadastrada. Árvore estrutural: Área/Setor agrupa a planta e Pai (TAG) + Pai (Nome) ligam o componente ao equipamento-pai (ex.: motor dentro da prensa) — opcionais; se a TAG do pai repete, informe também Pai (Nome), senão o elo é ignorado com aviso na prévia. Componente sem área herda a área do pai. Pai que não existe vira aviso na prévia e o equipamento entra sem pai.'],
+    ['Planos: código + TAG + Nome do equipamento + FT são a chave. FT em dias: FT = 90 e Unidade FT = Dias. Equipamento móvel/horímetro: FT (horas) = 250 (ou FT = 250 com Unidade FT = Horas), Horímetro da última manutenção e Horímetro atual (no plano ou na aba Equipamentos); próximo vencimento = horímetro da última + FT, sem virar data e fora do Mapa 52. Descrição como M.PREV 250 HORAS também é reconhecida quando o FT é 250 ou está vazio — o mesmo código de plano em equipamentos diferentes entra como planos diferentes, e reimportar atualiza sem duplicar. Se a TAG repete, o Nome é quem liga o plano no equipamento certo; nome que não bate com a TAG gera aviso na prévia e o plano entra com o texto, sem ligar num equipamento específico. Também aceita uma coluna só "Equipamento" ou "Equipamento (TAG)" trazendo só o código do equipamento (ex.: PEN003FB, ARR001), sem Nome separado: se esse código é TAG única no cadastro, o plano liga e guarda o Nome; senão entra com o próprio código como equipamento/TAG, sem erro. Equipe aceita Mecânica, Elétrica, MEC, ELE e ELE/MEC. Quem manda na periodicidade é o FT. Tarefas/checklist: uma tarefa por linha dentro da célula (Alt+Enter). Peças necessárias: uma por linha no formato CODIGO;QUANTIDADE. Plano que não roda mais: escreva OBSOLETO na coluna Peças necessárias (pode ir junto das peças, em outra linha) ou Obsoleto na coluna Status do plano — ele continua cadastrado como histórico, mas não gera ordem e não entra no Mapa 52, na Programação nem no planejamento. Para reativar, Status do plano = Ativo.'],
     ['Sobressalentes (aba única de itens): código e descrição obrigatórios. Narrativa completa = modelo, fator de redução, código do fabricante, marca e especificação, para comprar sem erro. Do Excel só sobe quem está Sobressalente = sim (fica em estoque; preencha estoque/mínimo/local): linha com não é ignorada na importação, contada na prévia e sem erro — a lista completa dos não fica guardada nesta planilha, fora do app. Sem a coluna Sobressalente (planilha antiga), entra como sempre foi. Item só catálogo continua existindo se cadastrado na mão no app (Itens do sistema). Equipamentos ligados: TAG|Nome separados por ponto e vírgula (ex.: LP-120-TA|ACABADOR A-1; PR-01|PRENSA 01). Só a TAG também aceita, mas se ela repete a peça não liga em nenhum equipamento específico e a prévia avisa.'],
     ['Técnicos NÃO entram nesta planilha: o cadastro de técnicos é só no app, na página Técnicos (nome e chapa em campos separados). Ele vai no backup completo, não na planilha de importação/exportação.'],
     ['Ordens: aba opcional — Equipamento (nome) + TAG ligam a ordem; se a TAG repete e o nome não bate, a prévia avisa e a ordem entra com o texto, sem ligar num equipamento específico. pensada para ordens abertas/planejadas na implantação. Número da ordem (externo): preencha só se a ordem já tem número em outro sistema; o app guarda esse número e, ao importar de novo a mesma planilha, atualiza a ordem em vez de duplicar. Sem sistema nenhum, deixe vazio: o número interno OM-ano-0001 é sempre gerado pelo app. Plano: código de corretiva configurado no app (padrão CORR) para corretiva; preventiva leva o código do plano (ex.: PM-001). HH prevista em horas decimais (2,5 = 2h30). Recomendações de segurança: deixe vazio para valer o texto padrão de Configurações, ou escreva o texto próprio daquela ordem.'],
@@ -14536,7 +14539,7 @@ function impExportarAbas(){
     ['Datas em dd/mm/aaaa. Tarefas/checklist: uma por linha dentro da célula (Alt+Enter). Peças necessárias: uma por linha no formato CODIGO;QUANTIDADE. Plano em horas sai com FT (horas) e Unidade FT = Horas, com horímetros; plano obsoleto sai com Status do plano = Obsoleto (e entra de qualquer período, como histórico); na importação, OBSOLETO na coluna Peças necessárias também trava o plano. Não mude o nome das abas nem das colunas.']
   ];
   const cab=aba=>IMP_ABAS[aba].colunas.filter(c=>c[3]!=='legado').map(c=>c[1]);
-  const equipamentos=lerEquipamentos().map(e=>[e.tag||'',e.nome||'',e.area||'',e.paiTag||'',e.paiNome||'',criticidadeLetraEq(e),e.fabricanteModelo||'',impNumExport(e.ano),impNumExport(e.horimetroAtual),e.observacoes||'']);
+  const equipamentos=lerEquipamentos().map(e=>[e.tag||'',e.nome||'',e.area||'',e.paiTag||'',e.paiNome||'',criticidadeLetraEq(e),e.centroCusto||'',e.fabricanteModelo||'',impNumExport(e.ano),impNumExport(e.horimetroAtual),e.observacoes||'']);
   const sobressalentes=lerSobressalentes().map(p=>[p.codigo||'',p.descricao||'',p.narrativa||'',ehSobressalente(p)?'sim':'nao',p.marca||'',p.unidade||'un',impNumExport(p.estoque),impNumExport(p.minimo),p.local||'',p.equipamentos||'',p.fornecedor||'',impNumExport(p.preco),p.observacoes||'']);
   const planos=lerPlanos().map(p=>[p.codigo||'',p.equipamento||'',p.tag||'',p.equipe||'',planoObsoleto(p)?'Obsoleto':'Ativo',p.descricao||'',planoEhHoras(p)?'':impNumExport(p.ft),planoEhHoras(p)?impNumExport(p.ft):'',planoEhHoras(p)?'Horas':'Dias',impNumExport(p.hhPrevista),impDataBR(p.ultimaData),impNumExport(p.ultimaHorimetro),impNumExport(p.horimetroAtual),String(p.tarefas||''),String(p.pecasNecessarias||'')]);
   const fechadas=['Concluída','Encerrada','Cancelada'];
@@ -14726,8 +14729,8 @@ function planilhaCompletaAbas(){
   ];
   const abas=[
     {nome:'Instruções',linhas:resumo},
-    {nome:'Equipamentos',linhas:[['TAG','Equipamento','Área/Setor','Pai (TAG)','Pai (Nome)','Criticidade (A/B/C)','Fabricante/Modelo','Ano','Horímetro atual','Observações','Criado em','Atualizado em'],
-      ...equipamentos.map(e=>[e.tag||'',e.nome||'',e.area||'',e.paiTag||'',e.paiNome||'',criticidadeLetraEq(e),e.fabricanteModelo||'',impNumExport(e.ano),impNumExport(e.horimetroAtual),e.observacoes||'',pcDataHora(e.criadaEm),pcDataHora(e.atualizadaEm)])]},
+    {nome:'Equipamentos',linhas:[['TAG','Equipamento','Área/Setor','Pai (TAG)','Pai (Nome)','Criticidade (A/B/C)','Centro de Custo','Fabricante/Modelo','Ano','Horímetro atual','Observações','Criado em','Atualizado em'],
+      ...equipamentos.map(e=>[e.tag||'',e.nome||'',e.area||'',e.paiTag||'',e.paiNome||'',criticidadeLetraEq(e),e.centroCusto||'',e.fabricanteModelo||'',impNumExport(e.ano),impNumExport(e.horimetroAtual),e.observacoes||'',pcDataHora(e.criadaEm),pcDataHora(e.atualizadaEm)])]},
     {nome:'Sobressalentes e Itens',linhas:[['Código','Descrição','Narrativa completa','Sobressalente','Marca/Fabricante','Unidade','Estoque atual','Estoque mínimo','Local guardado','Equipamentos (TAG|Nome)','Fornecedor','Preço estimado (R$)','Valor em estoque (R$)','Situação','Comprar (sugerido)','Observações','Criado em','Atualizado em'],
       ...itens.map(p=>[p.codigo||'',p.descricao||'',p.narrativa||'',pcSimNao(ehSobressalente(p)),p.marca||'',p.unidade||'un',impNumExport(p.estoque),impNumExport(p.minimo),p.local||'',p.equipamentos||'',p.fornecedor||'',impNumExport(p.preco),ehSobressalente(p)?impNumExport(numEstoque(p.estoque)*numEstoque(p.preco)):'',ehSobressalente(p)?statusPeca(p).rotulo:'Só catálogo',ehSobressalente(p)?impNumExport(qtdSugeridaCompra(p)):'',p.observacoes||'',pcDataHora(p.criadaEm),pcDataHora(p.atualizadaEm)])]},
     {nome:'Movimentações Estoque',linhas:[['Data','Código','Tipo','Quantidade','Efeito no estoque','Motivo','Ordem (OM)','Registrado em'],

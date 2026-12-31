@@ -1,11 +1,11 @@
 /* PCM Pro — service worker (app instalável / offline) */
-const CACHE = 'pcm-pro-v195-20261231-config-botoes-alinhados';
+const CACHE = 'pcm-pro-v196-20261231-equipamentos-centro-custo';
 const APP_SHELL = [
   './',
   './index.html',
-  './style.css?v=20261231v195-config-botoes-alinhados',
-  './script.js?v=20261231v195-config-botoes-alinhados',
-  './pwa.js?v=20261231v195-config-botoes-alinhados',
+  './style.css?v=20261231v196-equipamentos-centro-custo',
+  './script.js?v=20261231v196-equipamentos-centro-custo',
+  './pwa.js?v=20261231v196-equipamentos-centro-custo',
   './manifest.webmanifest',
   './icon-192.png',
   './icon-512.png',
