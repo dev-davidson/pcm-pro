@@ -2845,3 +2845,11 @@ tr.sel-exclusao-marcada>td{background:rgba(220,53,69,.14)!important}
 .config-linha .backup-popup-horario-linha{flex-direction:row!important;align-items:center!important}
 .config-acoes .btn-outline-light{background:transparent;color:#e2e8f0;border:1px solid rgba(148,163,184,.45)}
 .config-acoes .btn-outline-danger{background:transparent;color:#f87171;border:1px solid rgba(248,113,113,.55)}
+
+/* Prévia da importação em janela suspensa (mesmo padrão Análises/estoque) */
+.item-detalhe-janela.imp-previa-janela{width:min(860px,100%)}
+.imp-previa-corpo .table{--bs-table-bg:#000;--bs-table-color:#e5e7eb;--bs-table-hover-bg:#1e293b;--bs-table-hover-color:#f8fafc;--bs-table-border-color:#263449}
+.imp-previa-corpo .table thead th{background:#0b1220;color:#93c5fd;border-color:#263449}
+.imp-previa-rodape{padding:14px 22px 18px;border-top:1px solid #263449;background:#000}
+.imp-erro-popup{margin-top:0}
+@media(max-width:640px){.imp-previa-rodape{padding:12px 16px 16px}.imp-previa-rodape .om-actions .btn{flex:1 1 auto}}

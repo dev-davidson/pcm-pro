@@ -15078,11 +15078,63 @@ function impLerArquivo(event){
   }
   mostrarErro('Formato não aceito. Suba a planilha modelo em .xlsx ou um .csv.');
 }
+// Prévia da importação em janela suspensa na frente da tela, mesmo padrão
+// das Análises/estoque: X, clique fora e Esc fecham (equivale a Cancelar,
+// nada é gravado), rolagem interna, fundo parado e, ao fechar, a posição
+// e o foco de Configurações são restaurados. Confirmar/cancelar e as
+// contagens continuam os mesmos; o sucesso volta para a área da página.
+let impPreviaEstado=null;
+function teclaPreviaImportacao(event){
+  if(event.key!=='Escape')return;
+  if(typeof infoPopupAtual!=='undefined'&&infoPopupAtual&&!infoPopupAtual.hidden)return;
+  impCancelarPrevia();
+}
+function fecharJanelaPreviaImportacao(){
+  const modal=document.getElementById('imp-previa-modal');
+  if(modal)modal.remove();
+  document.removeEventListener('keydown',teclaPreviaImportacao);
+  if(impPreviaEstado){
+    document.body.style.overflow=impPreviaEstado.overflowAnterior||'';
+    const {scrollX,scrollY,elementoAnterior}=impPreviaEstado;
+    impPreviaEstado=null;
+    window.scrollTo(scrollX,scrollY);
+    if(elementoAnterior&&document.contains(elementoAnterior)&&typeof elementoAnterior.focus==='function')elementoAnterior.focus({preventScroll:true});
+  }
+}
+function abrirJanelaPreviaImportacao(tituloHTML,corpoHTML,rodapeHTML){
+  let modal=document.getElementById('imp-previa-modal');
+  if(!modal){
+    impPreviaEstado={overflowAnterior:document.body.style.overflow||'',scrollX:window.scrollX||0,scrollY:window.scrollY||0,elementoAnterior:document.activeElement||null};
+    modal=document.createElement('div');
+    modal.id='imp-previa-modal';
+    modal.className='item-detalhe-modal imp-previa-modal';
+    modal.setAttribute('role','dialog');
+    modal.setAttribute('aria-modal','true');
+    modal.setAttribute('aria-labelledby','imp-previa-titulo');
+    modal.addEventListener('click',event=>{if(event.target===modal)impCancelarPrevia();});
+    document.body.appendChild(modal);
+    document.body.style.overflow='hidden';
+    document.addEventListener('keydown',teclaPreviaImportacao);
+  }
+  modal.innerHTML=`<section class="item-detalhe-janela imp-previa-janela">
+    <div class="item-detalhe-topo"><h3 id="imp-previa-titulo">${tituloHTML}</h3><button type="button" class="item-detalhe-fechar" aria-label="Fechar prévia da importação" title="Fechar" onclick="impCancelarPrevia()"><i class="fas fa-times"></i></button></div>
+    <div class="item-detalhe-corpo imp-previa-corpo">${corpoHTML}</div>
+    ${rodapeHTML?`<div class="imp-previa-rodape">${rodapeHTML}</div>`:''}
+  </section>`;
+  modal.querySelector('.item-detalhe-fechar')?.focus({preventScroll:true});
+  return modal;
+}
 function impRenderizarPrevia(previa,erro){
   const area=document.getElementById('imp-previa');
-  if(!area) return;
-  if(erro){ area.innerHTML=`<div class="imp-erro"><i class="fas fa-exclamation-triangle"></i> ${escapeHtml(erro)}</div>`; return; }
-  if(!previa){ area.innerHTML=''; return; }
+  if(erro){
+    if(area)area.innerHTML='';
+    abrirJanelaPreviaImportacao('<i class="fas fa-exclamation-triangle"></i> Importação da planilha',
+      `<div class="imp-erro imp-erro-popup">${escapeHtml(erro)}</div>`,
+      '<div class="om-actions"><button class="btn btn-outline-light" onclick="impCancelarPrevia()">Fechar</button></div>');
+    return;
+  }
+  if(!previa){ fecharJanelaPreviaImportacao(); if(area)area.innerHTML=''; return; }
+  if(area)area.innerHTML='';
   const linhasAbas=Object.keys(IMP_ABAS).map(aba=>{
     const r=previa.abas[aba];
     if(!r) return '';
@@ -15099,20 +15151,19 @@ function impRenderizarPrevia(previa,erro){
   const avisoFora=mesesPrevia.foraDoPeriodo
     ?`<p class="imp-aviso"><i class="fas fa-triangle-exclamation"></i> ${mesesPrevia.foraDoPeriodo} ordem(ns) são de fora do período selecionado (${escapeHtml(periodoRotulo())}). Elas entram no app normalmente, mas só aparecem nas telas de ordens quando você selecionar aqueles meses (ou Todos os meses) no seletor do topo. Os planos são cadastro e aparecem na tela de Planos em qualquer período.</p>`:'';
   const blocoMeses=linhaMeses('Ordens',mesesPrevia.ordens)+linhaMeses('Planos (próxima manutenção)',mesesPrevia.planos)+avisoFora;
-  area.innerHTML=`<div class="imp-previa-box">
-    <h4><i class="fas fa-search"></i> Prévia da importação — nada foi gravado ainda</h4>
+  const corpo=`
     <div class="table-responsive"><table class="table table-hover align-middle"><thead><tr><th>Aba</th><th>Novos</th><th>Atualizam</th><th>Erros</th><th>Ignorados</th></tr></thead><tbody>${linhasAbas}</tbody></table></div>
     ${blocoMeses}
     ${previa.totalExemplos?`<p class="imp-aviso"><i class="fas fa-info-circle"></i> ${previa.totalExemplos} linha(s) de exemplo do modelo foram ignoradas. Apague-as da planilha quando puder.</p>`:''}
     ${previa.totalIgnoradosNao?`<p class="imp-aviso"><i class="fas fa-info-circle"></i> ${previa.totalIgnoradosNao} item(ns) com Sobressalente = não foram ignorados: do Excel só sobe quem está SIM. Os não continuam na planilha, fora do app.</p>`:''}
     ${avisosImp.length?`<p class="imp-aviso"><i class="fas fa-info-circle"></i> <strong>Avisos (não travam a importação):</strong></p><ul class="imp-lista-erros">${avisosImp.slice(0,30).map(e=>`<li>${escapeHtml(e)}</li>`).join('')}</ul>`:''}
     ${erros.length?`<p class="imp-aviso"><strong>Linhas com erro não entram</strong> (as demais importam normalmente). Corrija na planilha e importe de novo se quiser:</p><ul class="imp-lista-erros">${erros.slice(0,30).map(e=>`<li>${escapeHtml(e)}</li>`).join('')}${erros.length>30?`<li>... e mais ${erros.length-30} erro(s).</li>`:''}</ul>`:''}
-    <p class="text-muted"><small>Importar nunca apaga o que já existe: só adiciona ou atualiza. Antes de gravar, o app baixa o backup completo para você poder voltar atrás.</small></p>
-    <div class="om-actions">
+    <p class="text-muted"><small>Importar nunca apaga o que já existe: só adiciona ou atualiza. Antes de gravar, o app baixa o backup completo para você poder voltar atrás.</small></p>`;
+  const rodape=`<div class="om-actions">
       <button class="btn btn-success" onclick="impConfirmarImportacao()" ${previa.totalValidos?'':'disabled'}><i class="fas fa-file-import"></i> Confirmar importação (${previa.totalValidos} registro(s))</button>
       <button class="btn btn-outline-light" onclick="impCancelarPrevia()">Cancelar</button>
-    </div></div>`;
-  area.scrollIntoView({behavior:'smooth',block:'start'});
+    </div>`;
+  abrirJanelaPreviaImportacao('<i class="fas fa-search"></i> Prévia da importação — nada foi gravado ainda',corpo,rodape);
 }
 function impCancelarPrevia(){ impPreviaAtual=null; impRenderizarPrevia(null); }
 async function impConfirmarImportacao(){
@@ -15123,6 +15174,7 @@ async function impConfirmarImportacao(){
   impPreviaAtual=null;
   if(!resumo){ impRenderizarPrevia(null,'Não consegui gravar a importação (espaço do navegador?). Seus dados anteriores continuam como estavam; confira e tente de novo.'); return; }
   const partes=Object.entries(resumo).map(([aba,r])=>`${IMP_ABAS[aba].rotulo}: ${r.novos} novo(s), ${r.atualizados} atualizado(s)`);
+  fecharJanelaPreviaImportacao();
   const area=document.getElementById('imp-previa');
   if(area) area.innerHTML=`<div class="imp-sucesso"><i class="fas fa-check-circle"></i> <strong>Importação concluída.</strong> ${escapeHtml(partes.join(' · '))}. Confira nas telas de cada cadastro e faça um novo backup quando terminar de conferir.</div>`;
   ['renderizarEquipamentos','renderizarPlanos','renderizarOrdens','renderizarProgramacao','renderizarSobressalentes','renderizarItensSistema']
