@@ -2754,3 +2754,38 @@ tr.sel-exclusao-marcada>td{background:rgba(220,53,69,.14)!important}
 .sel-exclusao-barra{gap:.45rem;margin:.35rem 0;padding:.35rem .5rem}
 .sel-exclusao-cel{padding:.22rem .3rem!important}
 .sel-exclusao-check{width:1.45rem;height:1.45rem}
+
+/* Configurações: cards padronizados (prévia aprovada 31/12/2026) */
+.config-grid{grid-auto-rows:1fr;gap:14px}
+.config-item{padding:0 14px 14px;border-top:0!important;border-radius:10px;overflow:hidden;background:#101722;text-align:left}
+.config-item h3{order:-2;margin:0 -14px;padding:13px 14px 30px;background:#05080f;border-bottom:1px solid rgba(148,163,184,.22);font-size:.95rem;text-align:center}
+.config-icone{order:-1;align-self:center;width:52px;height:52px;margin:-26px 0 10px;border:2px solid #94a3b8;border-radius:50%;background:#05080f;display:flex;align-items:center;justify-content:center;font-size:1.25rem;color:#dbeafe;z-index:1}
+.config-item p{font-size:.78rem;line-height:1.35;margin-bottom:6px;text-align:left}
+.config-item label{font-size:.74rem;margin:5px 0 3px}
+.config-item .form-control{min-height:28px;padding:3px 8px;font-size:.78rem;border-radius:5px}
+.config-item textarea.form-control{min-height:44px}
+.config-item .btn,.config-item button.btn{width:auto!important;min-height:26px;padding:3px 10px;font-size:.74rem;line-height:1.2;border-radius:5px;margin:0!important}
+.config-rodape{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:auto;padding-top:10px}
+.config-botoes{display:flex;flex-wrap:wrap;gap:6px}
+.config-stats{gap:8px;width:100%}
+.config-stats>div{padding:8px;border-radius:6px}
+.config-stats strong{font-size:1rem}
+.config-stats span{font-size:.68rem}
+.config-destaque{font-size:1rem;text-align:center!important}
+.backup-popup-config{font-size:.74rem;gap:6px;margin:4px 0}
+.backup-popup-config input{width:14px;height:14px}
+.backup-popup-horario-linha{display:flex;gap:6px;align-items:center}
+.backup-popup-horario-linha .form-control{flex:1}
+.config-item .info-icone{width:16px;height:16px;font-size:.65rem;vertical-align:middle;margin-left:5px}
+@media(max-width:640px){.config-grid{grid-auto-rows:auto}.config-item{min-height:0}}
+
+/* Configurações: botões pequenos, alinhados e padronizados */
+.config-rodape,.config-botoes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;align-items:stretch;width:100%}
+.config-item .btn,.config-item button.btn{width:100%!important;height:28px;min-height:28px;padding:2px 6px;font-size:11px;line-height:1.1;display:flex;align-items:center;justify-content:center;text-align:center;white-space:normal;overflow:hidden}
+.config-rodape>.btn:only-child,.config-botoes>.btn:only-child{grid-column:1/-1}
+.config-rodape>.atualizar-app-status{grid-column:1/-1;text-align:center}
+.backup-popup-horario-linha{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px}
+.backup-popup-horario-linha .form-control{height:28px}
+.config-item .form-control{height:28px}
+.config-item textarea.form-control{height:44px}
+@media(max-width:420px){.config-rodape,.config-botoes{grid-template-columns:repeat(2,minmax(0,1fr))}.config-item .btn{font-size:10.5px;padding:2px 4px}}

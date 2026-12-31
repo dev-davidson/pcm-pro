@@ -447,6 +447,8 @@ Atualizada em 22/12/2026, a pedido de Davidson: para não perder nem esquecer co
 
 ## Configurações e Importação {#config}
 
+Os 6 cards de Configurações são padronizados e da mesma altura: título no topo escuro, ícone em círculo sobre a divisória, textos, caixas de digitar e botões pequenos, com os botões curtos alinhados no rodapé de cada card. Todas as funções continuam nos mesmos cards.
+
 **Para que serve:** Ver o usuário, cuidar do backup completo, importar a planilha que alimenta o sistema e limpar dados quando necessário. A tela é uma grade limpa de seis cards escuros do mesmo tamanho, três por linha, no modelo: linha azul no topo, ícone grande centralizado com o título centralizado embaixo — bonequinho em Usuário Atual, chave de boca em Código de corretiva, setas de atualizar em Atualização do app, disquete em Backup completo, planilha em Importar e exportar planilha e vassoura em Dados e limpeza — sem números nos cards e com os botões coloridos dentro de cada card, no rodapé; em tela estreita, dois por linha e, no celular, um por linha. A busca de equipamento do topo não aparece nesta tela.
 
 ### Como usar
