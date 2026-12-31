@@ -2747,3 +2747,10 @@ body.assistente-sugestoes-desligado .assistente-sugestoes-ui{display:none!import
 .sel-exclusao-cel{text-align:center;padding:.6rem!important;cursor:pointer}
 tr.sel-exclusao-marcada>td{background:rgba(220,53,69,.14)!important}
 .desfazer-exclusao-barra{position:fixed;left:50%;bottom:1rem;transform:translateX(-50%);z-index:3000;display:flex;gap:.7rem;align-items:center;padding:.7rem 1rem;border-radius:.7rem;background:#20242b;color:#fff;border:1px solid rgba(255,255,255,.25);box-shadow:0 8px 28px rgba(0,0,0,.45);max-width:94vw}
+
+/* Listas compactas: linhas bem fechadas (muitos itens) */
+#page-equipamentos .table,#page-planos .table,#page-ordens .table,#page-sobressalentes .table,#page-itens-sistema .table,#page-tecnicos .table{font-size:.85rem;line-height:1.15}
+#page-equipamentos .table>:not(caption)>*>*,#page-planos .table>:not(caption)>*>*,#page-ordens .table>:not(caption)>*>*,#page-sobressalentes .table>:not(caption)>*>*,#page-itens-sistema .table>:not(caption)>*>*,#page-tecnicos .table>:not(caption)>*>*{padding:.22rem .4rem}
+.sel-exclusao-barra{gap:.45rem;margin:.35rem 0;padding:.35rem .5rem}
+.sel-exclusao-cel{padding:.22rem .3rem!important}
+.sel-exclusao-check{width:1.45rem;height:1.45rem}

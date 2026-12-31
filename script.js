@@ -3651,11 +3651,9 @@ function registroNaAreaEq(reg,areaFiltro,listaEq){
 }
 // ===== Seleção múltipla para excluir: Equipamentos, Planos e Ordens =====
 // Marcar um ou vários, selecionar todos os filtrados, contador e botão
-// Excluir selecionados. Excluir em lote baixa o backup completo antes,
-// avisa os vínculos e NÃO apaga em cascata (plano/ordem de equipamento
-// excluído continuam; ordem de plano excluído continua). Dá para desfazer
-// logo depois pelo botão Desfazer (vale enquanto a página não recarregar;
-// o backup baixado é a volta definitiva).
+// Excluir selecionados: confirmação simples (sem download, sem listar
+// itens), NÃO apaga em cascata. Desfazer logo depois, enquanto a
+// página não recarregar.
 const selExclusao={equipamentos:new Set(),planos:new Set(),ordens:new Set()};
 const selFiltrados={equipamentos:[],planos:[],ordens:[]};
 let desfazerExclusaoPendente=null;
@@ -3738,14 +3736,7 @@ async function excluirSelecionados(tipo){
   const listaAtual=tipo==='equipamentos'?lerEquipamentos():tipo==='planos'?lerPlanos():lerOrdens();
   const registros=listaAtual.filter(r=>ids.has(r.id));
   if(!registros.length){selLimpar(tipo);return;}
-  const exemplos=registros.slice(0,5).map(r=>tipo==='equipamentos'?`${r.tag||''}${r.nome?' — '+r.nome:''}`
-    :tipo==='planos'?`${r.codigo||''}${r.tag?' · '+r.tag:''}`:`${r.numero||''}${r.equipamento?' — '+r.equipamento:''}`).join('\n• ');
-  const aviso=selAvisoVinculos(tipo,registros);
-  if(!confirm(`Excluir ${registros.length} ${selRotuloTipo(tipo)} selecionado(s)?\n\n• ${exemplos}${registros.length>5?`\n• … e mais ${registros.length-5}`:''}${aviso}\n\nAntes de excluir, o backup completo baixa automaticamente — guarde esse arquivo.`))return;
-  let backup=null;
-  try{backup=await fazerBackupCompleto({silencioso:true,origem:'automatico-excluir-selecionados'});}catch(e){backup=null;}
-  if(!backup){alert('Não foi possível baixar o backup, então nada foi excluído. Tente de novo e aceite o download do backup.');return;}
-  // Foto das listas para o Desfazer imediato.
+  if(!confirm(`Deseja excluir ${registros.length} ${selRotuloTipo(tipo)} selecionado(s)?`))return;
   const antes={equipamentos:lerEquipamentos(),planos:lerPlanos(),ordens:lerOrdens()};
   let ok=false;
   if(tipo==='equipamentos'){
@@ -3772,7 +3763,7 @@ function selMostrarDesfazer(){
   const {tipo,qtd}=desfazerExclusaoPendente;
   const barra=document.createElement('div');
   barra.id='desfazer-exclusao-barra'; barra.className='desfazer-exclusao-barra';
-  barra.innerHTML=`<span>${qtd} ${selRotuloTipo(tipo)} excluído(s). Backup baixado antes.</span>`
+  barra.innerHTML=`<span>${qtd} ${selRotuloTipo(tipo)} excluído(s).</span>`
     +`<button type="button" class="btn btn-warning btn-sm" onclick="desfazerUltimaExclusao()"><i class="fas fa-rotate-left"></i> Desfazer</button>`
     +`<button type="button" class="btn btn-outline-light btn-sm" onclick="fecharDesfazerExclusao()">Fechar</button>`;
   document.body.appendChild(barra);
@@ -3788,7 +3779,7 @@ function desfazerUltimaExclusao(){
   if(tipo==='equipamentos')ok=salvarEquipamentos(antes.equipamentos);
   else if(tipo==='planos')ok=salvarPlanos(antes.planos);
   else ok=salvarOrdens(antes.ordens);
-  if(!ok){alert('Não foi possível desfazer neste aparelho. Use o backup baixado antes da exclusão para restaurar.');return;}
+  if(!ok){alert('Não foi possível desfazer neste aparelho.');return;}
   fecharDesfazerExclusao();
   renderizarEquipamentos(); renderizarPlanos(); renderizarOrdens();
   alert('Exclusão desfeita: os registros voltaram como estavam.');
@@ -14392,7 +14383,11 @@ function impAplicarPrevia(previa){
   if(previa.abas.planos?.validos.length){
     const lista=lerPlanos(); let novos=0,atualizados=0;
     previa.abas.planos.validos.forEach(({dados,existente})=>{
-      const i=existente?lista.findIndex(p=>p.id===existente.id):-1;
+      // Re-resolve pela identidade (código + TAG + equipamento) ao
+      // gravar: descrição melhorada atualiza o mesmo plano, nunca duplica.
+      let i=existente?lista.findIndex(p=>p.id===existente.id):-1;
+      if(i<0)i=lista.findIndex(p=>chavePlanoEquip(p)===chavePlanoEquip(dados));
+      if(i<0){const cand=lista.filter(p=>eqParteIdentidade(p.codigo)===eqParteIdentidade(dados.codigo)&&eqParteIdentidade(p.tag)===eqParteIdentidade(dados.tag)); if(cand.length===1)i=lista.indexOf(cand[0]);}
       if(i>=0){lista[i]={...impMesclar(lista[i],dados),atualizadaEm:agora};atualizados++;}
       else{lista.unshift({id:idNovo('pl'),descricao:'',equipe:'Mecânica',hhPrevista:0,ultimaData:'',tarefas:'',pecasNecessarias:'',...impMesclar({},dados),criadaEm:agora,atualizadaEm:agora});novos++;}
     });
@@ -14438,7 +14433,8 @@ function impAplicarPrevia(previa){
     previa.abas.ordens.validos.forEach(({dados,existente})=>{
       const {checklistTexto,numeroInterno,...resto}=dados;
       const checklist=checklistTexto?checklistTexto.split(/[|\r\n]+/).map(s=>s.trim()).filter(Boolean).map(t=>novoItemChecklist(t)):null;
-      const i=existente?lista.findIndex(o=>o.id===existente.id):-1;
+      let i=existente?lista.findIndex(o=>o.id===existente.id):-1;
+      if(i<0&&resto.numeroExterno)i=lista.findIndex(o=>normalizarTextoEq(o.numeroExterno)===normalizarTextoEq(resto.numeroExterno));
       if(i>=0){
         const mesclada=impMesclar(lista[i],resto);
         if(checklist&&checklist.length){
