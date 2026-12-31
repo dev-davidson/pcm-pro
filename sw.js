@@ -1,11 +1,11 @@
 /* PCM Pro — service worker (app instalável / offline) */
-const CACHE = 'pcm-pro-v196-20261231-equipamentos-centro-custo';
+const CACHE = 'pcm-pro-v197-20261231-codigo-equipamento';
 const APP_SHELL = [
   './',
   './index.html',
-  './style.css?v=20261231v196-equipamentos-centro-custo',
-  './script.js?v=20261231v196-equipamentos-centro-custo',
-  './pwa.js?v=20261231v196-equipamentos-centro-custo',
+  './style.css?v=20261231v197-codigo-equipamento',
+  './script.js?v=20261231v197-codigo-equipamento',
+  './pwa.js?v=20261231v197-codigo-equipamento',
   './manifest.webmanifest',
   './icon-192.png',
   './icon-512.png',
