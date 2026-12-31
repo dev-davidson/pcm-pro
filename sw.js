@@ -1,11 +1,11 @@
 /* PCM Pro — service worker (app instalável / offline) */
-const CACHE = 'pcm-pro-v192-20261230-listas-compactas';
+const CACHE = 'pcm-pro-v193-20261230-equipamentos-botoes';
 const APP_SHELL = [
   './',
   './index.html',
-  './style.css?v=20261230v192-instalar-app',
-  './script.js?v=20261230v192-instalar-app',
-  './pwa.js?v=20261230v192-instalar-app',
+  './style.css?v=20261230v193-equipamentos-botoes',
+  './script.js?v=20261230v193-equipamentos-botoes',
+  './pwa.js?v=20261230v193-equipamentos-botoes',
   './manifest.webmanifest',
   './icon-192.png',
   './icon-512.png',

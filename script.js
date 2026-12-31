@@ -3609,7 +3609,7 @@ function eqNoArvoreHTML(no,nivel,ordensPorEq){
       ${seta}<span class="eq-arvore-nome">${escapeHtml(e.nome||e.tag)}</span>
       ${etiquetaCriticidadeHTML(e,true)}<span class="eq-arvore-tag">${escapeHtml(e.tag)}</span>
       ${ordensPorEq.get(e.id)?`<span class="eq-arvore-ordens">${ordensPorEq.get(e.id)} ordem(ns)</span>`:''}
-      <button type="button" class="eq-arvore-ficha" title="Ficha técnica" onclick="event.stopPropagation();abrirFichaTecnica('${e.id}')"><i class="fas fa-id-card"></i> Ficha</button><button type="button" class="eq-arvore-ficha" title="FMEA do equipamento" onclick="event.stopPropagation();abrirFMEA('${e.id}')"><i class="fas fa-triangle-exclamation"></i> FMEA</button>
+      <button type="button" class="eq-arvore-ficha" title="Ficha técnica" onclick="event.stopPropagation();abrirFichaTecnica('${e.id}')"><i class="fas fa-id-card"></i> Ficha</button>
     </div>${filhos}</div>`;
 }
 function eqArvoreHTML(lista,filtrados,ordensPorEq){
@@ -3837,7 +3837,7 @@ function renderizarEquipamentos(){
     <td>${escapeHtml(eqAreaEfetiva(e,lista) || '—')}${e.paiTag?`<br><small class="text-muted">↳ pai: ${escapeHtml(e.paiTag)}${e.paiNome?' — '+escapeHtml(e.paiNome):''}</small>`:''}</td>
     <td>${etiquetaCriticidadeHTML(e)}</td>
     <td>${ordensPorEq.get(e.id) || 0}</td>
-    <td><button class="om-icon-btn" title="Ficha técnica" onclick="abrirFichaTecnica('${e.id}')"><i class="fas fa-id-card"></i></button><button class="om-icon-btn" title="FMEA do equipamento" onclick="abrirFMEA('${e.id}')"><i class="fas fa-triangle-exclamation"></i></button><button class="om-icon-btn" title="Visualização rápida" onclick="verEquipamentoRapido('${e.id}')"><i class="fas fa-eye"></i></button><button class="om-icon-btn" title="Histórico de ordens" onclick="abrirEquipamento('${e.id}')"><i class="fas fa-history"></i></button><button class="om-icon-btn" title="Editar" onclick="novoEquipamento('${e.id}')"><i class="fas fa-edit"></i></button><button class="om-icon-btn" title="Excluir" onclick="excluirEquipamento('${e.id}')"><i class="fas fa-trash"></i></button></td>
+    <td><button class="om-icon-btn" title="Ficha técnica" onclick="abrirFichaTecnica('${e.id}')"><i class="fas fa-id-card"></i></button><button class="om-icon-btn" title="Visualização rápida" onclick="verEquipamentoRapido('${e.id}')"><i class="fas fa-eye"></i></button><button class="om-icon-btn" title="Editar" onclick="novoEquipamento('${e.id}')"><i class="fas fa-edit"></i></button><button class="om-icon-btn" title="Excluir" onclick="excluirEquipamento('${e.id}')"><i class="fas fa-trash"></i></button></td>
   </tr>`);
 }
 // Formulário do equipamento em janela suspensa na frente da lista
