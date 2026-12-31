@@ -1,11 +1,11 @@
 /* PCM Pro — service worker (app instalável / offline) */
-const CACHE = 'pcm-pro-v198-20261231-tag-equipamento';
+const CACHE = 'pcm-pro-v199-20261231-config-lista';
 const APP_SHELL = [
   './',
   './index.html',
-  './style.css?v=20261231v198-tag-equipamento',
-  './script.js?v=20261231v198-tag-equipamento',
-  './pwa.js?v=20261231v198-tag-equipamento',
+  './style.css?v=20261231v199-config-lista',
+  './script.js?v=20261231v199-config-lista',
+  './pwa.js?v=20261231v199-config-lista',
   './manifest.webmanifest',
   './icon-192.png',
   './icon-512.png',
