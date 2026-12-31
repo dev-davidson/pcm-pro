@@ -2790,44 +2790,57 @@ tr.sel-exclusao-marcada>td{background:rgba(220,53,69,.14)!important}
 .config-item textarea.form-control{height:44px}
 @media(max-width:420px){.config-rodape,.config-botoes{grid-template-columns:repeat(2,minmax(0,1fr))}.config-item .btn{font-size:10.5px;padding:2px 4px}}
 
-/* Configurações em lista (prévia aprovada 31/12/2026): linha por item,
-   ícone colorido em círculo, título+subtítulo, botões/campos à direita */
-.config-lista{display:flex;flex-direction:column;gap:8px;max-width:1180px;margin:0 auto}
-.config-linha{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:#101722;border:1px solid rgba(148,163,184,.18);border-radius:12px;padding:10px 12px;min-width:0}
-.config-linha .config-icone{order:0;align-self:center;width:44px;height:44px;margin:0;border:0;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:1.35rem;line-height:1;flex:none}
+/* Configurações em lista compacta v200 (igual à prévia aprovada):
+   linha baixa, ícone colorido, título+subtítulo, botões pequenos à direita */
+.config-lista{display:flex;flex-direction:column;gap:6px;max-width:1180px;margin:0 auto}
+.config-linha{display:grid;grid-template-columns:36px minmax(165px,1fr) auto;align-items:center;gap:10px;background:#101722;border:1px solid rgba(148,163,184,.18);border-radius:10px;padding:7px 10px;min-width:0}
+.config-linha .config-icone{width:34px;height:34px;margin:0;border:0;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:1rem;line-height:1}
 .config-icone-azul{background:#1d4ed8}.config-icone-laranja{background:#ea580c}.config-icone-verde{background:#15803d}
 .config-icone-roxo{background:#7c3aed}.config-icone-ciano{background:#0891b2}.config-icone-amarelo{background:#ca8a04}
 .config-icone-vermelho{background:#b91c1c}
-.config-texto{flex:1 1 220px;min-width:0}
-.config-texto h3{margin:0;font-size:.95rem;text-align:left;color:#f1f5f9}
-.config-texto p{margin:2px 0 0;font-size:.78rem;color:#94a3b8;line-height:1.35;text-align:left}
-.config-texto .config-destaque{font-size:.95rem;color:#f1f5f9}
-.config-acoes{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:flex-end;flex:1 1 340px;min-width:0}
-.config-acoes-larga{flex-basis:520px}
-.config-acoes .btn{width:auto!important;height:auto;min-height:32px;padding:5px 11px;font-size:.78rem;line-height:1.2;border-radius:7px;margin:0!important;display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:normal;text-align:center}
-.config-campo{display:flex;align-items:center;gap:6px;font-size:.78rem;color:#94a3b8;margin:0}
-.config-campo .form-control{width:150px;height:32px;min-height:32px;padding:4px 8px;font-size:.8rem;border-radius:6px}
-.config-campo-largo{flex:1 1 100%;align-items:flex-start;flex-direction:column;gap:3px}
-.config-campo-largo textarea.form-control{width:100%;height:auto;min-height:52px}
-.config-acoes .config-stats{display:flex;gap:8px;width:auto}
-.config-acoes .config-stats>div{padding:6px 14px}
-.config-linha .backup-popup-config{display:inline-flex;align-items:center;gap:6px;font-size:.8rem;color:#e2e8f0;margin:0}
-.config-linha .backup-popup-config input[type=checkbox]{width:16px;height:16px;flex:none}
-.config-linha .backup-popup-horario-linha{display:flex;gap:6px;align-items:center}
-.config-linha .backup-popup-horario-linha .form-control{width:76px}
-.config-linha .info-icone{width:16px;height:16px;font-size:.65rem;vertical-align:middle;margin-left:5px}
-.config-linha .atualizar-app-status{font-size:.76rem;color:#94a3b8;margin-top:2px;text-align:left}
-.config-previa{flex:1 1 100%;min-width:0}
+.config-texto{min-width:0}
+.config-texto h3{margin:0;font-size:.86rem;line-height:1.2;text-align:left;color:#f1f5f9;white-space:nowrap}
+.config-texto p{margin:1px 0 0;font-size:.72rem;color:#94a3b8;line-height:1.25;text-align:left}
+.config-texto .config-destaque{font-size:.86rem;color:#f1f5f9}
+.config-acoes{display:flex;flex-wrap:wrap;gap:5px;align-items:center;justify-content:flex-end;min-width:0;max-width:590px}
+.config-acoes .btn{width:auto!important;height:28px!important;min-height:28px!important;padding:3px 9px!important;font-size:.72rem!important;line-height:1.1;border-radius:7px;margin:0!important;display:inline-flex;align-items:center;justify-content:center;gap:4px;white-space:nowrap;text-align:center}
+.config-campo{display:inline-flex;align-items:center;gap:5px;font-size:.72rem;color:#94a3b8;margin:0}
+.config-campo .form-control{width:92px;height:28px;min-height:28px;padding:3px 7px;font-size:.76rem;border-radius:6px}
+.config-campo-largo{flex:0 1 300px}
+.config-campo-largo textarea.form-control{width:300px;max-width:100%;height:34px;min-height:34px;padding:4px 7px;font-size:.72rem;line-height:1.25;resize:vertical;transition:height .15s}
+.config-campo-largo textarea.form-control:focus{height:78px}
+.config-acoes .config-stats{display:flex;gap:5px;width:auto}
+.config-acoes .config-stats>div{display:flex;align-items:center;gap:5px;padding:4px 9px;border:1px solid rgba(148,163,184,.2);border-radius:7px;background:rgba(148,163,184,.06)}
+.config-acoes .config-stats strong{font-size:.82rem;line-height:1}
+.config-acoes .config-stats span{font-size:.66rem;color:#94a3b8;white-space:nowrap}
+.config-linha .backup-popup-config{display:inline-flex;align-items:center;gap:5px;font-size:.74rem;color:#e2e8f0;margin:0;white-space:nowrap}
+.config-linha .backup-popup-config input[type=checkbox]{width:16px;height:16px;flex:none;margin:0}
+.config-linha .backup-popup-horario-linha{display:inline-flex;gap:5px;align-items:center}
+.config-linha .backup-popup-horario-linha .form-control{width:64px;text-align:center}
+.config-linha .info-icone{width:15px;height:15px;font-size:.6rem;vertical-align:middle;margin-left:4px}
+.config-linha .atualizar-app-status{font-size:.7rem;color:#94a3b8;margin-top:1px;text-align:left}
+.config-linha .atualizar-app-status:empty{display:none}
+.config-previa{grid-column:1/-1;min-width:0}
 .config-previa:empty{display:none}
-@media(max-width:760px){
-  .config-linha{align-items:flex-start}
-  .config-texto{flex:1 1 calc(100% - 60px)}
-  .config-acoes{flex:1 1 100%;justify-content:flex-start;padding-left:56px}
-  .config-campo{flex-wrap:wrap}
+@media(max-width:900px){.config-texto h3{white-space:normal}.config-campo-largo{flex-basis:240px}.config-campo-largo textarea.form-control{width:240px}}
+@media(max-width:640px){
+  .config-linha{grid-template-columns:34px minmax(0,1fr)}
+  .config-acoes{grid-column:2;justify-content:flex-start;max-width:none}
+  .config-campo-largo{flex:1 1 100%}
+  .config-campo-largo textarea.form-control{width:100%}
 }
-@media(max-width:420px){
-  .config-acoes{padding-left:0}
-  .config-acoes .btn{flex:1 1 calc(50% - 6px)}
-  .config-campo{flex:1 1 100%}
-  .config-campo .form-control{flex:1;width:auto}
-}
+@media(max-width:420px){.config-acoes .btn{flex:1 1 calc(50% - 5px)}}
+
+.config-linha .config-destaque{text-align:left!important;margin:1px 0 0}
+.config-linha .backup-popup-horario-linha{display:inline-flex!important;gap:5px;align-items:center;margin:0}
+.config-linha .backup-popup-horario-linha #backup-popup-horario{width:64px!important;height:28px!important;min-height:28px!important;padding:3px 6px!important;font-size:.8rem!important;font-weight:600;text-align:center;letter-spacing:.04em}
+.config-linha .backup-popup-horario-linha #backup-popup-confirmar{width:auto!important;height:28px!important;min-height:28px!important;padding:3px 9px!important;font-size:.72rem!important;font-weight:600}
+.config-linha input[type=file].d-none{display:none!important}
+.config-acoes:has(#backup-popup-horario){flex-wrap:nowrap}
+.config-linha .config-campo:has(#backup-popup-horario){flex:none}
+.config-linha label.config-campo:has(#backup-popup-horario){display:inline-flex!important;width:auto!important;flex:0 0 auto!important}
+.config-linha .backup-popup-horario-linha{flex:0 0 auto!important;width:auto!important}
+.config-linha .backup-popup-horario-linha>*{flex:0 0 auto!important}
+.config-linha .backup-popup-horario-linha{flex-direction:row!important;align-items:center!important}
+.config-acoes .btn-outline-light{background:transparent;color:#e2e8f0;border:1px solid rgba(148,163,184,.45)}
+.config-acoes .btn-outline-danger{background:transparent;color:#f87171;border:1px solid rgba(248,113,113,.55)}
