@@ -1,11 +1,11 @@
 /* PCM Pro — service worker (app instalável / offline) */
-const CACHE = 'pcm-pro-v201-20261231-botoes-iguais';
+const CACHE = 'pcm-pro-v202-20261231-config-ordenada';
 const APP_SHELL = [
   './',
   './index.html',
-  './style.css?v=20261231v201-botoes-iguais',
-  './script.js?v=20261231v201-botoes-iguais',
-  './pwa.js?v=20261231v201-botoes-iguais',
+  './style.css?v=20261231v202-config-ordenada',
+  './script.js?v=20261231v202-config-ordenada',
+  './pwa.js?v=20261231v202-config-ordenada',
   './manifest.webmanifest',
   './icon-192.png',
   './icon-512.png',
