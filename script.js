@@ -1240,6 +1240,20 @@ function atualizarBadgeAnomalias(){
 }
 function anomaliaGravidadeClasse(g){ return 'anomalia-grav-'+normalizarTextoEq(g).replace(/[^a-z]/g,''); }
 function anomaliaStatusClasse(s){ return 'anomalia-status-'+normalizarTextoEq(s).replace(/[^a-z]/g,''); }
+// Gravidade (baixa/média/alta) é escolha de quem registra a anomalia.
+// Criticidade A/B/C é do CADASTRO do equipamento: só aparece, separada e
+// discreta, quando está preenchida lá (manual, coluna Criticidade ou
+// matriz completa) — em branco não se inventa letra nenhuma.
+function anomaliaCriticidadeLetra(a,equipamentos){
+  const eq=(equipamentos||lerEquipamentos()).find(e=>anomaliaMesmoEquipamento(a,e));
+  if(!eq)return '';
+  if(eq.criticidadeManual||String(eq.criticidade||'').trim()){
+    const c=criticidadeValidaEq(eq.criticidade);
+    return c==='Alta'?'A':c==='Baixa'?'C':'B';
+  }
+  const calc=calcularCriticidadeEq(eq);
+  return calc?calc.letra:'';
+}
 function renderizarAnomalias(){
   atualizarBadgeAnomalias();
   const listaEl=document.getElementById('anomalias-lista');
@@ -1275,7 +1289,9 @@ function renderizarAnomalias(){
   }
   // Em lotes (60 + 150/quadro), igual às listas grandes: a tela abre
   // leve mesmo com centenas de anomalias acumuladas.
+  const equipamentosAnomalias=lerEquipamentos();
   renderizarLinhasEmLotes(listaEl,visiveis,a=>{
+    const criticidadeLetra=anomaliaCriticidadeLetra(a,equipamentosAnomalias);
     const primeira=anomaliaPrimeira(a),ultima=anomaliaUltima(a);
     const n=a.ocorrencias.length;
     const linhaTempo=a.ocorrencias.slice().reverse().map(o=>`
@@ -1291,6 +1307,7 @@ function renderizarAnomalias(){
         ${a.codigoEquipamento?`<span class="anomalia-codigo" title="Equipamento (código)">${escapeHtml(a.codigoEquipamento)}</span>`:''}
         <span class="anomalia-tipo">${escapeHtml(a.tipo)}</span>
         <span class="anomalia-gravidade ${anomaliaGravidadeClasse(a.gravidade)}">Gravidade ${escapeHtml(a.gravidade)}</span>
+        ${criticidadeLetra?`<span class="anomalia-criticidade" title="Criticidade do cadastro do equipamento (separada da gravidade desta anomalia)">Criticidade ${criticidadeLetra}</span>`:''}
         <span class="anomalia-status ${anomaliaStatusClasse(a.status)}">${escapeHtml(a.status)}</span>
       </div>
       <div class="anomalia-card-resumo">
@@ -1486,6 +1503,7 @@ function abrirAconteceuDeNovo(id){
       ${a.codigoEquipamento?`<span class="anomalia-codigo">${escapeHtml(a.codigoEquipamento)}</span>`:''}
       <span class="anomalia-tipo">${escapeHtml(a.tipo)}</span>
       <span class="anomalia-gravidade ${anomaliaGravidadeClasse(a.gravidade)}">Gravidade ${escapeHtml(a.gravidade)}</span>
+      ${anomaliaCriticidadeLetra(a)?`<span class="anomalia-criticidade" title="Criticidade do cadastro do equipamento (separada da gravidade desta anomalia)">Criticidade ${anomaliaCriticidadeLetra(a)}</span>`:''}
       <span class="anomalia-status ${anomaliaStatusClasse(a.status)}">${escapeHtml(a.status)}</span>
     </div>
     <p class="anomalia-aconteceu-resumo">${a.ocorrencias.length} ocorrência(s) anterior(es) · última em ${escapeHtml(anomaliaDataHoraBR(ultima?.dataHora))}${a.status==='Resolvida'?' · ao salvar, o registro <strong>reabre</strong> mantendo todo o histórico':''}</p>
@@ -1655,7 +1673,8 @@ async function baixarImagemAnomalia(id){
     .slice(0,2).forEach(l=>{ctx.fillText(l,MARGEM,y);y+=60;});
   ctx.font='400 36px Arial, sans-serif';ctx.fillStyle='#cbd5e1';
   ctx.fillText(`TAG: ${a.tag||'—'}${a.codigoEquipamento?'   ·   Equipamento: '+a.codigoEquipamento:''}`,MARGEM,y);y+=54;
-  ctx.fillText(`Tipo: ${a.tipo}   ·   Gravidade: ${a.gravidade}   ·   Status: ${a.status}`,MARGEM,y);y+=54;
+  const criticidadeImg=anomaliaCriticidadeLetra(a);
+  ctx.fillText(`Tipo: ${a.tipo}   ·   Gravidade: ${a.gravidade}${criticidadeImg?'   ·   Criticidade '+criticidadeImg:''}   ·   Status: ${a.status}`,MARGEM,y);y+=54;
   ctx.fillText(`${a.ocorrencias.length} ocorrência(s) · primeira ${anomaliaDataHoraBR(anomaliaPrimeira(a)?.dataHora)} · última ${anomaliaDataHoraBR(anomaliaUltima(a)?.dataHora)}`,MARGEM,y);y+=40;
   ctx.strokeStyle='#334155';ctx.lineWidth=2;
   ctx.beginPath();ctx.moveTo(MARGEM,y);ctx.lineTo(LARGURA-MARGEM,y);ctx.stroke();y+=58;

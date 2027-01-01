@@ -2900,3 +2900,4 @@ tr.sel-exclusao-marcada>td{background:rgba(220,53,69,.14)!important}
 .anomalia-historico-lista{list-style:none;padding:0;margin:6px 0 14px;display:flex;flex-direction:column;gap:7px}
 .anomalia-historico-lista li{background:#0b1220;border:1px solid #263449;border-radius:8px;padding:7px 10px;text-transform:uppercase}
 .anomalia-historico-ordem{background:none;border:0;color:inherit;text-align:left;cursor:pointer;padding:0;text-transform:uppercase;width:100%}
+.anomalia-criticidade{color:#94a3b8;border:1px solid #334155;border-radius:999px;padding:2px 10px;font-size:.78rem;font-weight:600;text-transform:uppercase}
