@@ -1244,8 +1244,7 @@ function anomaliaStatusClasse(s){ return 'anomalia-status-'+normalizarTextoEq(s)
 // Criticidade A/B/C é do CADASTRO do equipamento: só aparece, separada e
 // discreta, quando está preenchida lá (manual, coluna Criticidade ou
 // matriz completa) — em branco não se inventa letra nenhuma.
-function anomaliaCriticidadeLetra(a,equipamentos){
-  const eq=(equipamentos||lerEquipamentos()).find(e=>anomaliaMesmoEquipamento(a,e));
+function anomaliaCriticidadeDoEquipamento(eq){
   if(!eq)return '';
   if(eq.criticidadeManual||String(eq.criticidade||'').trim()){
     const c=criticidadeValidaEq(eq.criticidade);
@@ -1253,6 +1252,10 @@ function anomaliaCriticidadeLetra(a,equipamentos){
   }
   const calc=calcularCriticidadeEq(eq);
   return calc?calc.letra:'';
+}
+function anomaliaCriticidadeLetra(a,equipamentos){
+  const eq=(equipamentos||lerEquipamentos()).find(e=>anomaliaMesmoEquipamento(a,e));
+  return anomaliaCriticidadeDoEquipamento(eq);
 }
 function renderizarAnomalias(){
   atualizarBadgeAnomalias();
@@ -1369,31 +1372,74 @@ function removerFotoAnomaliaForm(){
   const preview=document.getElementById('anomalia-foto-preview');
   if(preview)preview.innerHTML='<span class="text-muted">Nenhuma foto ainda.</span>';
 }
+// Clicar/focar no campo (mesmo vazio) já mostra a lista cadastrada:
+// até 12, ordenada por nome e depois TAG, em caixa rolável. Digitar
+// filtra por TAG, nome ou código (Equipamento). Sem cadastro, avisa
+// para cadastrar em Equipamentos — nada é criado escondido aqui.
+function anomaliaOrdenarEquipamentos(lista){
+  return (lista||[]).slice().sort((a,b)=>
+    normalizarTextoEq(a.nome).localeCompare(normalizarTextoEq(b.nome),'pt-BR')
+    ||normalizarTextoEq(a.tag).localeCompare(normalizarTextoEq(b.tag),'pt-BR')
+    ||normalizarTextoEq(a.codigoEquipamento).localeCompare(normalizarTextoEq(b.codigoEquipamento),'pt-BR'));
+}
 function anomaliaBuscarEquipamentos(termo){
   const busca=normalizarTextoEq(termo||'');
-  if(busca.length<2)return [];
-  return lerEquipamentos()
-    .filter(e=>normalizarTextoEq([e.tag,e.nome,e.codigoEquipamento].join(' ')).includes(busca))
-    .slice(0,8);
+  const ordenados=anomaliaOrdenarEquipamentos(lerEquipamentos());
+  if(!busca)return ordenados.slice(0,12);
+  const partes=busca.split(/\s+/).filter(Boolean);
+  return ordenados
+    .filter(e=>{
+      const texto=normalizarTextoEq([e.tag,e.nome,e.codigoEquipamento].join(' '));
+      return partes.every(parte=>texto.includes(parte));
+    })
+    .slice(0,12);
 }
-function anomaliaSugerirEquipamentos(){
+function anomaliaEqRotulo(eq){
+  return [eq?.tag||'—',eq?.nome||'—',eq?.codigoEquipamento||''].filter(Boolean).join(' | ');
+}
+function anomaliaEqCriticidadeHTML(eq){
+  const letra=anomaliaCriticidadeDoEquipamento(eq);
+  return letra?` <span class="anomalia-criticidade" title="Criticidade do cadastro do equipamento">Criticidade ${letra}</span>`:'';
+}
+function anomaliaEqEscolhidoHTML(eq){
+  return `<div class="anomalia-eq-escolhido">Equipamento: <strong>${escapeHtml(anomaliaEqRotulo(eq))}</strong>${anomaliaEqCriticidadeHTML(eq)}</div>`;
+}
+function anomaliaMostrarSugestoesEquipamentos(){
   const caixa=document.getElementById('anomalia-eq-sugestoes');
   const campo=document.getElementById('anomalia-equipamento-busca');
   if(!caixa||!campo)return;
-  anomaliaEqForm=null;
+  if(!lerEquipamentos().length){
+    caixa.innerHTML='<div class="anomalia-eq-vazio">Nenhum equipamento cadastrado. Cadastre em Equipamentos antes de registrar a anomalia.</div>';
+    return;
+  }
   const achados=anomaliaBuscarEquipamentos(campo.value);
   caixa.innerHTML=achados.length
-    ?achados.map(e=>`<button type="button" class="anomalia-eq-opcao" onclick="anomaliaEscolherEquipamento('${escapeHtml(String(e.id))}')"><strong>${escapeHtml(e.nome||'—')}</strong> <span class="eq-tag">${escapeHtml(e.tag||'—')}</span>${e.codigoEquipamento?` <span class="anomalia-codigo">${escapeHtml(e.codigoEquipamento)}</span>`:''}</button>`).join('')
-    :(campo.value.trim().length>=2?'<div class="anomalia-eq-vazio">Nenhum equipamento encontrado. Confira a TAG/nome ou cadastre em Equipamentos.</div>':'');
+    ?achados.map(e=>`<button type="button" class="anomalia-eq-opcao" onclick="anomaliaEscolherEquipamento('${escapeHtml(String(e.id))}')"><strong>${escapeHtml(e.tag||'—')}</strong> | ${escapeHtml(e.nome||'—')}${e.codigoEquipamento?` | <span class="anomalia-codigo">${escapeHtml(e.codigoEquipamento)}</span>`:''}${anomaliaEqCriticidadeHTML(e)}</button>`).join('')
+    :'<div class="anomalia-eq-vazio">Nenhum equipamento encontrado. Confira a TAG, o nome ou o código, ou cadastre em Equipamentos.</div>';
+}
+function anomaliaSugerirEquipamentos(){
+  anomaliaEqForm=null;
+  anomaliaMostrarSugestoesEquipamentos();
+}
+function anomaliaFocarEquipamentos(){
+  const campo=document.getElementById('anomalia-equipamento-busca');
+  const caixa=document.getElementById('anomalia-eq-sugestoes');
+  if(!campo||!caixa)return;
+  // Já escolhido (ex.: editando): clicar/focar não desfaz a escolha.
+  if(anomaliaEqForm&&campo.value.trim()){
+    caixa.innerHTML=anomaliaEqEscolhidoHTML(anomaliaEqForm);
+    return;
+  }
+  anomaliaMostrarSugestoesEquipamentos();
 }
 function anomaliaEscolherEquipamento(id){
   const eq=lerEquipamentos().find(e=>String(e.id)===String(id));
   if(!eq)return;
   anomaliaEqForm=eq;
   const campo=document.getElementById('anomalia-equipamento-busca');
-  if(campo)campo.value=`${eq.nome||''} — ${eq.tag||''}${eq.codigoEquipamento?' — '+eq.codigoEquipamento:''}`;
+  if(campo)campo.value=anomaliaEqRotulo(eq);
   const caixa=document.getElementById('anomalia-eq-sugestoes');
-  if(caixa)caixa.innerHTML=`<div class="anomalia-eq-escolhido">Equipamento: <strong>${escapeHtml(eq.nome||'—')}</strong> · TAG <strong>${escapeHtml(eq.tag||'—')}</strong>${eq.codigoEquipamento?` · Equipamento (código) <strong>${escapeHtml(eq.codigoEquipamento)}</strong>`:''}</div>`;
+  if(caixa)caixa.innerHTML=anomaliaEqEscolhidoHTML(eq);
 }
 function novaAnomalia(id){
   const existente=id?lerAnomalias().find(a=>a.id===id):null;
@@ -1406,13 +1452,14 @@ function novaAnomalia(id){
   const ultima=existente?anomaliaUltima(existente):null;
   const corpo=`
   <div class="anomalia-form">
-    <label>Equipamento — busque pela TAG, nome ou código
+    <label>Equipamento — clique para ver a lista ou busque pela TAG, nome ou código
       <input type="text" id="anomalia-equipamento-busca" class="form-control" autocomplete="off"
-        placeholder="Ex.: MOT-04 ou motor da bomba"
-        value="${existente?escapeHtml(`${existente.equipamento} — ${existente.tag}${existente.codigoEquipamento?' — '+existente.codigoEquipamento:''}`):''}"
+        placeholder="Clique para ver os equipamentos cadastrados"
+        value="${existente?escapeHtml(anomaliaEqRotulo(anomaliaEqForm)):''}"
+        onfocus="anomaliaFocarEquipamentos()" onclick="anomaliaFocarEquipamentos()"
         oninput="anomaliaSugerirEquipamentos()">
     </label>
-    <div id="anomalia-eq-sugestoes" class="anomalia-eq-sugestoes">${existente?`<div class="anomalia-eq-escolhido">Equipamento: <strong>${escapeHtml(existente.equipamento)}</strong> · TAG <strong>${escapeHtml(existente.tag)}</strong>${existente.codigoEquipamento?` · Equipamento (código) <strong>${escapeHtml(existente.codigoEquipamento)}</strong>`:''}</div>`:''}</div>
+    <div id="anomalia-eq-sugestoes" class="anomalia-eq-sugestoes">${existente?anomaliaEqEscolhidoHTML(anomaliaEqForm):''}</div>
     <div class="anomalia-form-grade">
       <label>Tipo
         <select id="anomalia-tipo" class="form-control">${ANOMALIA_TIPOS.map(t=>`<option${(existente?.tipo||'Ruído')===t?' selected':''}>${t}</option>`).join('')}</select>
@@ -1636,6 +1683,14 @@ function anomaliaQuebrarTexto(ctx,texto,larguraMax){
   const palavras=String(texto||'').split(/\s+/).filter(Boolean);
   const linhas=[];let atual='';
   palavras.forEach(p=>{
+    // Palavra maior que a largura (ex.: código comprido): quebra por letras,
+    // para nada sair cortado na direita da imagem.
+    while(ctx.measureText(p).width>larguraMax&&p.length>1){
+      let corte=p.length-1;
+      while(corte>1&&ctx.measureText(p.slice(0,corte)).width>larguraMax)corte--;
+      if(atual){linhas.push(atual);atual='';}
+      linhas.push(p.slice(0,corte));p=p.slice(corte);
+    }
     const tentativa=atual?atual+' '+p:p;
     if(ctx.measureText(tentativa).width<=larguraMax||!atual)atual=tentativa;
     else{linhas.push(atual);atual=p;}
@@ -1658,8 +1713,20 @@ async function baixarImagemAnomalia(id){
     const linhas=anomaliaQuebrarTexto(medidor,o.relato||'—',larguraTexto-40);
     blocos.push({titulo,linhas,altura:52+linhas.length*46+28});
   });
-  const alturaTopo=430;
-  const altura=Math.max(720,alturaTopo+blocos.reduce((s,b)=>s+b.altura,0)+110);
+  // Cabeçalho e rodapé também quebram dentro da margem: nada cortado.
+  medidor.font='800 52px Arial, sans-serif';
+  const linhasEquipamento=anomaliaQuebrarTexto(medidor,maiusculasTexto(a.equipamento||'—'),larguraTexto);
+  medidor.font='400 36px Arial, sans-serif';
+  const criticidadeImg=anomaliaCriticidadeLetra(a);
+  const linhasCabecalho=[
+    ...anomaliaQuebrarTexto(medidor,`TAG: ${a.tag||'—'}${a.codigoEquipamento?'   ·   Equipamento: '+a.codigoEquipamento:''}`,larguraTexto),
+    ...anomaliaQuebrarTexto(medidor,`Tipo: ${a.tipo}   ·   Gravidade: ${a.gravidade}${criticidadeImg?'   ·   Criticidade '+criticidadeImg:''}   ·   Status: ${a.status}`,larguraTexto),
+    ...anomaliaQuebrarTexto(medidor,`${a.ocorrencias.length} ocorrência(s) · primeira ${anomaliaDataHoraBR(anomaliaPrimeira(a)?.dataHora)} · última ${anomaliaDataHoraBR(anomaliaUltima(a)?.dataHora)}`,larguraTexto),
+  ];
+  medidor.font='400 28px Arial, sans-serif';
+  const linhasRodape=anomaliaQuebrarTexto(medidor,`Gerado em ${anomaliaDataHoraBR(anomaliaAgoraLocal())} · PCM Pro (imagem da linha do tempo — não substitui o backup)`,larguraTexto);
+  const alturaTopo=MARGEM+34+66+linhasEquipamento.length*60+linhasCabecalho.length*54-14+58+30;
+  const altura=Math.max(720,alturaTopo+blocos.reduce((s,b)=>s+b.altura,0)+26+48+linhasRodape.length*36+MARGEM);
   const canvas=document.createElement('canvas');
   canvas.width=LARGURA;canvas.height=altura;
   const ctx=canvas.getContext('2d');
@@ -1669,17 +1736,21 @@ async function baixarImagemAnomalia(id){
   ctx.fillStyle='#93c5fd';ctx.font='700 32px Arial, sans-serif';
   ctx.fillText('PCM PRO — REGISTRO DE ANOMALIA',MARGEM,y);y+=66;
   ctx.fillStyle='#f8fafc';ctx.font='800 52px Arial, sans-serif';
-  anomaliaQuebrarTexto(ctx,maiusculasTexto(a.equipamento||'—'),larguraTexto)
-    .slice(0,2).forEach(l=>{ctx.fillText(l,MARGEM,y);y+=60;});
+  linhasEquipamento.forEach(l=>{ctx.fillText(l,MARGEM,y);y+=60;});
   ctx.font='400 36px Arial, sans-serif';ctx.fillStyle='#cbd5e1';
-  ctx.fillText(`TAG: ${a.tag||'—'}${a.codigoEquipamento?'   ·   Equipamento: '+a.codigoEquipamento:''}`,MARGEM,y);y+=54;
-  const criticidadeImg=anomaliaCriticidadeLetra(a);
-  ctx.fillText(`Tipo: ${a.tipo}   ·   Gravidade: ${a.gravidade}${criticidadeImg?'   ·   Criticidade '+criticidadeImg:''}   ·   Status: ${a.status}`,MARGEM,y);y+=54;
-  ctx.fillText(`${a.ocorrencias.length} ocorrência(s) · primeira ${anomaliaDataHoraBR(anomaliaPrimeira(a)?.dataHora)} · última ${anomaliaDataHoraBR(anomaliaUltima(a)?.dataHora)}`,MARGEM,y);y+=40;
+  linhasCabecalho.forEach(l=>{ctx.fillText(l,MARGEM,y);y+=54;});
+  y-=14;
   ctx.strokeStyle='#334155';ctx.lineWidth=2;
   ctx.beginPath();ctx.moveTo(MARGEM,y);ctx.lineTo(LARGURA-MARGEM,y);ctx.stroke();y+=58;
   ctx.fillStyle='#93c5fd';ctx.font='700 36px Arial, sans-serif';
   ctx.fillText('LINHA DO TEMPO',MARGEM,y);y+=30;
+  // Linha vertical contínua ligando as bolinhas das ocorrências.
+  if(blocos.length>1){
+    let yLinha=y;
+    const centros=blocos.map(b=>{yLinha+=22;const c=yLinha-12;yLinha+=b.altura-22;return c;});
+    ctx.strokeStyle='#94a3b8';ctx.lineWidth=4;ctx.lineCap='round';
+    ctx.beginPath();ctx.moveTo(MARGEM+12,centros[0]);ctx.lineTo(MARGEM+12,centros[centros.length-1]);ctx.stroke();
+  }
   blocos.forEach(b=>{
     y+=22;
     ctx.fillStyle='#f59e0b';ctx.beginPath();ctx.arc(MARGEM+12,y-12,11,0,Math.PI*2);ctx.fill();
@@ -1692,7 +1763,7 @@ async function baixarImagemAnomalia(id){
   y+=26;
   ctx.strokeStyle='#334155';ctx.beginPath();ctx.moveTo(MARGEM,y);ctx.lineTo(LARGURA-MARGEM,y);ctx.stroke();y+=48;
   ctx.fillStyle='#94a3b8';ctx.font='400 28px Arial, sans-serif';
-  ctx.fillText(`Gerado em ${anomaliaDataHoraBR(anomaliaAgoraLocal())} · PCM Pro (imagem da linha do tempo — não substitui o backup)`,MARGEM,y);
+  linhasRodape.forEach(l=>{ctx.fillText(l,MARGEM,y);y+=36;});
   const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
   if(!blob){alert('Não consegui gerar a imagem neste aparelho.');return false;}
   // salvarArquivoApp acrescenta dia/hora ao nome (padrão de downloads do app).

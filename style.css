@@ -2889,8 +2889,8 @@ tr.sel-exclusao-marcada>td{background:rgba(220,53,69,.14)!important}
 .anomalia-form-grade{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
 .anomalia-form-acoes{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap}
 .anomalia-form-rotulo{font-weight:600;display:block;margin-bottom:6px}
-.anomalia-eq-sugestoes{display:flex;flex-direction:column;gap:5px}
-.anomalia-eq-opcao{text-align:left;background:#0b1220;border:1px solid #263449;color:#e5e7eb;border-radius:8px;padding:7px 10px;cursor:pointer;text-transform:uppercase}
+.anomalia-eq-sugestoes{display:flex;flex-direction:column;gap:5px;max-height:264px;overflow-y:auto;padding-right:2px}
+.anomalia-eq-opcao{text-align:left;background:#0b1220;border:1px solid #263449;color:#e5e7eb;border-radius:8px;padding:7px 10px;cursor:pointer;text-transform:uppercase;flex:0 0 auto;width:100%}
 .anomalia-eq-opcao:hover{border-color:#2563eb}
 .anomalia-eq-vazio{color:#fca5a5;font-size:.9rem}
 .anomalia-eq-escolhido{color:#bbf7d0;font-size:.92rem;text-transform:uppercase}
