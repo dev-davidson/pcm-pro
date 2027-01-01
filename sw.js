@@ -1,11 +1,11 @@
 /* PCM Pro — service worker (app instalável / offline) */
-const CACHE = 'pcm-pro-v207-20270101-anomalia-equipe';
+const CACHE = 'pcm-pro-v208-20270101-equipamentos-agrupados';
 const APP_SHELL = [
   './',
   './index.html',
-  './style.css?v=20270101v207-anomalia-equipe',
-  './script.js?v=20270101v207-anomalia-equipe',
-  './pwa.js?v=20270101v207-anomalia-equipe',
+  './style.css?v=20270101v208-equipamentos-agrupados',
+  './script.js?v=20270101v208-equipamentos-agrupados',
+  './pwa.js?v=20270101v208-equipamentos-agrupados',
   './manifest.webmanifest',
   './icon-192.png',
   './icon-512.png',

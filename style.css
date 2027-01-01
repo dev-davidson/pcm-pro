@@ -2902,3 +2902,16 @@ tr.sel-exclusao-marcada>td{background:rgba(220,53,69,.14)!important}
 .anomalia-historico-lista li{background:#0b1220;border:1px solid #263449;border-radius:8px;padding:7px 10px;text-transform:uppercase}
 .anomalia-historico-ordem{background:none;border:0;color:inherit;text-align:left;cursor:pointer;padding:0;text-transform:uppercase;width:100%}
 .anomalia-criticidade{color:#94a3b8;border:1px solid #334155;border-radius:999px;padding:2px 10px;font-size:.78rem;font-weight:600;text-transform:uppercase}
+
+/* Equipamentos agrupados (Agrupar por): grupos fechados, um aberto */
+.eq-grupo-linha>td{padding:4px 2px!important;background:transparent!important;border:0!important}
+.eq-grupo-cabecalho{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:#141a24;color:#e5e7eb;border:1px solid #2b3648;border-left:8px solid #3b82f6;border-radius:12px;padding:10px 14px;cursor:pointer}
+.eq-grupo-cabecalho:hover{border-color:#3b82f6}
+.eq-grupo-aberto .eq-grupo-cabecalho{border-color:#3b82f6}
+.eq-grupo-texto{display:flex;flex-direction:column;gap:2px;min-width:0}
+.eq-grupo-texto strong{color:#f8fafc;letter-spacing:.03em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.eq-grupo-texto small{color:#94a3b8}
+.eq-grupo-vencidos{margin-left:auto;background:rgba(220,53,69,.18);color:#f87171;font-weight:700;border-radius:999px;padding:3px 12px;white-space:nowrap;font-size:.85rem}
+.eq-grupo-seta{margin-left:auto;color:#94a3b8;font-size:1.1rem;flex:0 0 auto}
+.eq-grupo-vencidos+.eq-grupo-seta{margin-left:0}
+@media (max-width:640px){.eq-grupo-cabecalho{padding:9px 10px;gap:8px}.eq-grupo-vencidos{padding:2px 8px;font-size:.78rem}}

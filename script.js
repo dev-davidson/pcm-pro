@@ -4293,6 +4293,50 @@ function montarArvoreEquipamentos(lista){
     .map(([area,listaRaizes])=>({area,raizes:ordenar(listaRaizes)}));
 }
 let eqVisaoAtual='lista';
+// Agrupar por (lista de Equipamentos): padrão Sem agrupamento, como
+// sempre foi. Opções só de campos que já existem no cadastro — Área /
+// Setor (efetiva, herdando do pai), Centro de Custo e Criticidade
+// (a mesma letra da etiqueta/filtro). Não há equipe nem tipo no
+// cadastro do equipamento, então não entram como opção.
+let eqAgruparAtual='';
+let eqGrupoAberto=null;
+function definirAgrupamentoEquipamentos(v){
+  eqAgruparAtual=['area','centroCusto','criticidade'].includes(v)?v:'';
+  eqGrupoAberto=null;
+  if(eqAgruparAtual)eqVisaoAtual='lista';
+  renderizarEquipamentos();
+}
+function alternarGrupoEquipamentos(chave){
+  eqGrupoAberto=(eqGrupoAberto===chave)?null:chave;
+  renderizarEquipamentos();
+}
+function eqGrupoDoEquipamento(e,lista){
+  if(eqAgruparAtual==='area'){
+    const area=eqAreaEfetiva(e,lista);
+    return area?{chave:'area:'+normalizarTextoEq(area),rotulo:area.toUpperCase()}
+      :{chave:'area:',rotulo:'SEM ÁREA',vazio:true};
+  }
+  if(eqAgruparAtual==='centroCusto'){
+    const cc=String(e.centroCusto||'').trim();
+    return cc?{chave:'cc:'+normalizarTextoEq(cc),rotulo:'CC '+cc.toUpperCase()}
+      :{chave:'cc:',rotulo:'SEM CENTRO DE CUSTO',vazio:true};
+  }
+  const letra=criticidadeLetraEq(e);
+  return {chave:'crit:'+letra,rotulo:'CRITICIDADE '+letra+' · '+criticidadeEfetivaEq(e).toUpperCase(),ordem:{A:0,B:1,C:2}[letra]};
+}
+const EQ_GRUPO_CORES=['#3b82f6','#f97316','#22c55e','#eab308','#a855f7','#ec4899','#14b8a6','#f43f5e'];
+function eqLinhaHTML(e,lista,ordensPorEq){
+  return `<tr class="${selExclusao.equipamentos.has(e.id)?'sel-exclusao-marcada':''}">${selCheckboxHTML('equipamentos',e.id)}
+    <td><span class="eq-tag">${escapeHtml(e.tag)}</span></td>
+    <td>${escapeHtml(e.nome || '—')}${e.fabricanteModelo?`<br><small class="text-muted">${escapeHtml(e.fabricanteModelo)}${e.ano?' · '+escapeHtml(e.ano):''}</small>`:''}</td>
+    <td><span class="eq-tag">${escapeHtml(e.codigoEquipamento || '—')}</span></td>
+    <td>${escapeHtml(eqAreaEfetiva(e,lista) || '—')}${e.centroCusto?`<br><small class="text-muted">CC ${escapeHtml(e.centroCusto)}</small>`:''}${e.paiTag?`<br><small class="text-muted">↳ pai: ${escapeHtml(e.paiTag)}${e.paiNome?' — '+escapeHtml(e.paiNome):''}</small>`:''}</td>
+    <td>${etiquetaCriticidadeHTML(e)}</td>
+    <td>${ordensPorEq.get(e.id) || 0}</td>
+    <td><button class="om-icon-btn" title="Ficha técnica" onclick="abrirFichaTecnica('${e.id}')"><i class="fas fa-id-card"></i></button><button class="om-icon-btn" title="Visualização rápida" onclick="verEquipamentoRapido('${e.id}')"><i class="fas fa-eye"></i></button><button class="om-icon-btn" title="Editar" onclick="novoEquipamento('${e.id}')"><i class="fas fa-edit"></i></button><button class="om-icon-btn" title="Excluir" onclick="excluirEquipamento('${e.id}')"><i class="fas fa-trash"></i></button></td>
+  </tr>`;
+}
+
 const eqArvoreFechados=new Set();
 function definirVisaoEquipamentos(visao){ eqVisaoAtual=['arvore','prioridade'].includes(visao)?visao:'lista'; renderizarEquipamentos(); }
 function alternarNoArvore(chave){ if(eqArvoreFechados.has(chave))eqArvoreFechados.delete(chave); else eqArvoreFechados.add(chave); renderizarEquipamentos(); }
@@ -4528,15 +4572,79 @@ function renderizarEquipamentos(){
     tbody.innerHTML = `<tr><td colspan="8" class="om-empty">${lista.length ? 'Nenhum equipamento encontrado para os filtros selecionados.' : 'Nenhum equipamento cadastrado. Clique em “Novo equipamento” ou importe a lista da planta.'}</td></tr>`;
     return;
   }
-  renderizarLinhasEmLotes(tbody, filtrados, e=>`<tr class="${selExclusao.equipamentos.has(e.id)?'sel-exclusao-marcada':''}">${selCheckboxHTML('equipamentos',e.id)}
-    <td><span class="eq-tag">${escapeHtml(e.tag)}</span></td>
-    <td>${escapeHtml(e.nome || '—')}${e.fabricanteModelo?`<br><small class="text-muted">${escapeHtml(e.fabricanteModelo)}${e.ano?' · '+escapeHtml(e.ano):''}</small>`:''}</td>
-    <td><span class="eq-tag">${escapeHtml(e.codigoEquipamento || '—')}</span></td>
-    <td>${escapeHtml(eqAreaEfetiva(e,lista) || '—')}${e.centroCusto?`<br><small class="text-muted">CC ${escapeHtml(e.centroCusto)}</small>`:''}${e.paiTag?`<br><small class="text-muted">↳ pai: ${escapeHtml(e.paiTag)}${e.paiNome?' — '+escapeHtml(e.paiNome):''}</small>`:''}</td>
-    <td>${etiquetaCriticidadeHTML(e)}</td>
-    <td>${ordensPorEq.get(e.id) || 0}</td>
-    <td><button class="om-icon-btn" title="Ficha técnica" onclick="abrirFichaTecnica('${e.id}')"><i class="fas fa-id-card"></i></button><button class="om-icon-btn" title="Visualização rápida" onclick="verEquipamentoRapido('${e.id}')"><i class="fas fa-eye"></i></button><button class="om-icon-btn" title="Editar" onclick="novoEquipamento('${e.id}')"><i class="fas fa-edit"></i></button><button class="om-icon-btn" title="Excluir" onclick="excluirEquipamento('${e.id}')"><i class="fas fa-trash"></i></button></td>
-  </tr>`);
+  if(!eqAgruparAtual){
+    renderizarLinhasEmLotes(tbody, filtrados, e=>eqLinhaHTML(e,lista,ordensPorEq));
+    return;
+  }
+  // Agrupado: grupos fechados com contagem; clicar abre só aquele
+  // grupo (os outros continuam fechados). Busca/filtros valem antes
+  // de agrupar, então as contagens são dos filtrados. Planos/vencidos
+  // por grupo: planos ativos ligados aos equipamentos do grupo
+  // (vínculo pelo código/TAG+Nome, igual ao resto do app).
+  const gruposMap=new Map();
+  filtrados.forEach(e=>{
+    const g=eqGrupoDoEquipamento(e,lista);
+    if(!gruposMap.has(g.chave))gruposMap.set(g.chave,{...g,itens:[],planos:0,vencidos:0});
+    gruposMap.get(g.chave).itens.push(e);
+  });
+  const grupoPorEqId=new Map();
+  gruposMap.forEach(g=>g.itens.forEach(e=>grupoPorEqId.set(e.id,g)));
+  // Vínculo plano->equipamento com mapas próprios (uma passada):
+  // eqDoRegistro varre o cadastro inteiro por plano e, com milhares
+  // de equipamentos, travava a troca de agrupamento. Mesma regra:
+  // id, código único, TAG+Nome exato, nome único, TAG única e plano
+  // antigo com tag=código.
+  const mapaCodigo=new Map(),mapaIdentidade=new Map(),mapaTag=new Map(),mapaNome=new Map(),mapaId=new Map();
+  const empurrar=(m,k,e)=>{if(!k)return; if(!m.has(k))m.set(k,[]); m.get(k).push(e);};
+  lista.forEach(e=>{ mapaId.set(e.id,e);
+    empurrar(mapaCodigo,eqParteIdentidade(e.codigoEquipamento),e);
+    empurrar(mapaIdentidade,eqIdentidadeRegistro(e),e);
+    empurrar(mapaTag,eqParteIdentidade(e.tag),e);
+    empurrar(mapaNome,eqParteIdentidade(e.nome),e); });
+  const unico=(m,k)=>{const v=k?m.get(k):null; return v&&v.length===1?v[0]:null;};
+  const eqDoPlanoAgrupado=pl=>{
+    if(pl.equipamentoId&&mapaId.has(pl.equipamentoId))return mapaId.get(pl.equipamentoId);
+    const porCodigo=unico(mapaCodigo,eqParteIdentidade(pl.codigoEquipamento));
+    if(porCodigo)return porCodigo;
+    const nome=pl.equipamento??pl.nome, nomeN=eqParteIdentidade(nome), tagN=eqParteIdentidade(pl.tag);
+    if(tagN&&nomeN&&nomeN!==tagN){
+      const exato=(mapaIdentidade.get(eqChaveIdentidade(pl.tag,nome))||[])[0];
+      if(exato)return exato;
+      return unico(mapaNome,nomeN)||unico(mapaTag,tagN);
+    }
+    if(tagN){ const porTag=unico(mapaTag,tagN); if(porTag)return porTag;
+      if((mapaTag.get(tagN)||[]).length>1)return unico(mapaCodigo,tagN); }
+    if(nomeN){ const porNome=unico(mapaNome,nomeN); if(porNome)return porNome; }
+    if(tagN&&(!nomeN||nomeN===tagN))return unico(mapaCodigo,tagN);
+    return null;
+  };
+  lerPlanos().forEach(pl=>{
+    if(planoObsoleto(pl))return;
+    const eq=eqDoPlanoAgrupado(pl);
+    const g=eq?grupoPorEqId.get(eq.id):null;
+    if(!g)return;
+    g.planos++;
+    if(planoStatus(pl).classe==='vencido')g.vencidos++;
+  });
+  const grupos=[...gruposMap.values()].sort((a,b)=>
+    ((a.ordem??99)-(b.ordem??99))||((a.vazio?1:0)-(b.vazio?1:0))
+    ||a.rotulo.localeCompare(b.rotulo,'pt-BR',{numeric:true}));
+  if(eqGrupoAberto&&!gruposMap.has(eqGrupoAberto))eqGrupoAberto=null;
+  const itensTela=[];
+  grupos.forEach((g,i)=>{ itensTela.push({grupo:g,cor:EQ_GRUPO_CORES[i%EQ_GRUPO_CORES.length]});
+    if(eqGrupoAberto===g.chave)g.itens.forEach(e=>itensTela.push({eq:e})); });
+  renderizarLinhasEmLotes(tbody, itensTela, item=>{
+    if(item.eq)return eqLinhaHTML(item.eq,lista,ordensPorEq);
+    const g=item.grupo, aberto=eqGrupoAberto===g.chave;
+    const chaveJS=g.chave.replace(/\\/g,'\\\\').replace(/'/g,"\\'");
+    return `<tr class="eq-grupo-linha${aberto?' eq-grupo-aberto':''}"><td colspan="8">
+      <button type="button" class="eq-grupo-cabecalho" style="border-left-color:${item.cor}" aria-expanded="${aberto}" onclick="alternarGrupoEquipamentos('${chaveJS}')">
+        <span class="eq-grupo-texto"><strong>${escapeHtml(g.rotulo)}</strong>
+        <small>${g.itens.length} equipamento(s) · ${g.planos} plano(s)</small></span>
+        ${g.vencidos?`<span class="eq-grupo-vencidos">${g.vencidos} vencido(s)</span>`:''}
+        <span class="eq-grupo-seta">${aberto?'▼':'›'}</span>
+      </button></td></tr>`;
+  });
 }
 // Formulário do equipamento em janela suspensa na frente da lista
 // (editar e novo equipamento), mesmo padrão aprovado em Ordens/Planos:
