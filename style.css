@@ -2864,6 +2864,7 @@ tr.sel-exclusao-marcada>td{background:rgba(220,53,69,.14)!important}
 .anomalia-card-topo{display:flex;flex-wrap:wrap;align-items:center;gap:7px;line-height:1.2}
 .anomalia-equipamento{font-size:1rem;text-transform:uppercase}
 .anomalia-codigo{background:#1e293b;border:1px solid #334155;border-radius:6px;padding:1px 7px;font-size:.8rem;font-weight:700}
+.anomalia-equipe{color:#cbd5e1;border:1px solid #475569;border-radius:999px;padding:2px 10px;font-size:.8rem;font-weight:700;text-transform:uppercase}
 .anomalia-tipo{background:#172554;color:#bfdbfe;border-radius:999px;padding:2px 10px;font-size:.8rem;font-weight:700;text-transform:uppercase}
 .anomalia-gravidade{border-radius:999px;padding:2px 10px;font-size:.8rem;font-weight:700;text-transform:uppercase}
 .anomalia-grav-baixa{background:#14532d;color:#bbf7d0}

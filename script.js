@@ -1141,6 +1141,7 @@ function baixarPostItSelecionadoTxt(){
 const ANOMALIA_TIPOS=['Ruído','Vazamento','Vibração','Temperatura','Trinca','Outro'];
 const ANOMALIA_GRAVIDADES=['Baixa','Média','Alta'];
 const ANOMALIA_STATUS=['Aberta','Programada','Resolvida'];
+const ANOMALIA_EQUIPES=['Mecânica','Elétrica'];
 let anomaliaFotoForm=null;
 let anomaliaEqForm=null;
 function chaveAnomalias(){ return `pcm_anomalias_${usuarioAtual}`; }
@@ -1155,6 +1156,13 @@ function anomaliaGravidadeValida(g){
 function anomaliaStatusValido(s){
   const achado=ANOMALIA_STATUS.find(x=>normalizarTextoEq(x)===normalizarTextoEq(s));
   return achado||'Aberta';
+}
+// Equipe escolhida no cadastro da anomalia (Mecânica/Elétrica). Registro
+// antigo sem equipe fica vazio (não inventa): na imagem o título sai só
+// REGISTRO DE ANOMALIAS e o Editar permite escolher.
+function anomaliaEquipeValida(e){
+  const achada=ANOMALIA_EQUIPES.find(x=>normalizarTextoEq(x)===normalizarTextoEq(e));
+  return achada||'';
 }
 function anomaliaFotoNormalizar(f){
   if(!f||typeof f!=='object'||typeof f.dataUrl!=='string'||!f.dataUrl.startsWith('data:image/'))return null;
@@ -1189,6 +1197,7 @@ function anomaliaNormalizar(a){
     equipamentoId:String(a.equipamentoId||''),
     equipamento,tag,
     codigoEquipamento:String(a.codigoEquipamento||'').trim(),
+    equipe:anomaliaEquipeValida(a.equipe),
     tipo:anomaliaTipoValido(a.tipo),
     gravidade:anomaliaGravidadeValida(a.gravidade),
     status:anomaliaStatusValido(a.status),
@@ -1269,7 +1278,7 @@ function renderizarAnomalias(){
   const visiveis=todas.filter(a=>{
     if(filtroStatus&&a.status!==filtroStatus)return false;
     if(!busca)return true;
-    const texto=normalizarTextoEq([a.tag,a.equipamento,a.codigoEquipamento,a.tipo,a.gravidade,a.status,
+    const texto=normalizarTextoEq([a.tag,a.equipamento,a.codigoEquipamento,a.equipe,a.tipo,a.gravidade,a.status,
       ...a.ocorrencias.map(o=>o.relato)].join(' '));
     return busca.split(/\s+/).every(parte=>texto.includes(parte));
   });
@@ -1308,6 +1317,7 @@ function renderizarAnomalias(){
         <strong class="anomalia-equipamento">${escapeHtml(a.equipamento||'—')}</strong>
         <span class="eq-tag">${escapeHtml(a.tag||'—')}</span>
         ${a.codigoEquipamento?`<span class="anomalia-codigo" title="Equipamento (código)">${escapeHtml(a.codigoEquipamento)}</span>`:''}
+        ${a.equipe?`<span class="anomalia-equipe" title="Equipe da anomalia">${escapeHtml(a.equipe)}</span>`:''}
         <span class="anomalia-tipo">${escapeHtml(a.tipo)}</span>
         <span class="anomalia-gravidade ${anomaliaGravidadeClasse(a.gravidade)}">Gravidade ${escapeHtml(a.gravidade)}</span>
         ${criticidadeLetra?`<span class="anomalia-criticidade" title="Criticidade do cadastro do equipamento (separada da gravidade desta anomalia)">Criticidade ${criticidadeLetra}</span>`:''}
@@ -1461,6 +1471,9 @@ function novaAnomalia(id){
     </label>
     <div id="anomalia-eq-sugestoes" class="anomalia-eq-sugestoes">${existente?anomaliaEqEscolhidoHTML(anomaliaEqForm):''}</div>
     <div class="anomalia-form-grade">
+      <label>Equipe
+        <select id="anomalia-equipe" class="form-control"><option value=""${!existente?.equipe?' selected':''}>Selecione a equipe</option>${ANOMALIA_EQUIPES.map(e=>`<option${existente?.equipe===e?' selected':''}>${e}</option>`).join('')}</select>
+      </label>
       <label>Tipo
         <select id="anomalia-tipo" class="form-control">${ANOMALIA_TIPOS.map(t=>`<option${(existente?.tipo||'Ruído')===t?' selected':''}>${t}</option>`).join('')}</select>
       </label>
@@ -1475,7 +1488,7 @@ function novaAnomalia(id){
       <textarea id="anomalia-relato" class="form-control" rows="4" placeholder="Ex.: RUÍDO METÁLICO AO LIGAR, PIORA COM CARGA">${escapeHtml(ultima?.relato||'')}</textarea>
     </label>
     ${anomaliaFotoFormHTML()}
-    ${existente?'<p class="text-muted">Editar mexe no equipamento/tipo/gravidade e na última ocorrência (data/hora, relato e foto). As ocorrências anteriores ficam na linha do tempo.</p>':'<p class="text-muted">Se já existir anomalia aberta/programada do mesmo equipamento e tipo, esta entra como nova ocorrência dela, sem duplicar o card.</p>'}
+    ${existente?'<p class="text-muted">Editar mexe no equipamento/equipe/tipo/gravidade e na última ocorrência (data/hora, relato e foto). As ocorrências anteriores ficam na linha do tempo.</p>':'<p class="text-muted">Se já existir anomalia aberta/programada do mesmo equipamento e tipo, esta entra como nova ocorrência dela, sem duplicar o card.</p>'}
     <div class="anomalia-form-acoes">
       <button type="button" class="btn btn-outline-light" onclick="fecharVisualizacaoRapida()">Cancelar</button>
       <button type="button" class="btn btn-primary" onclick="salvarAnomaliaForm('${existente?escapeHtml(existente.id):''}')"><i class="fas fa-save"></i> ${existente?'Salvar alterações':'Salvar anomalia'}</button>
@@ -1491,6 +1504,7 @@ function salvarAnomaliaForm(id){
     document.getElementById('anomalia-equipamento-busca')?.focus();
     return;
   }
+  const equipe=anomaliaEquipeValida(document.getElementById('anomalia-equipe')?.value||'');
   const tipo=document.getElementById('anomalia-tipo')?.value||'Outro';
   const gravidade=document.getElementById('anomalia-gravidade')?.value||'Média';
   const dataHora=document.getElementById('anomalia-datahora')?.value||'';
@@ -1508,7 +1522,7 @@ function salvarAnomaliaForm(id){
     if(ocorrencias.length)ocorrencias[ocorrencias.length-1]=ultima;else ocorrencias.push(ultima);
     ocorrencias.sort((x,y)=>String(x.dataHora).localeCompare(String(y.dataHora)));
     lista[i]={...lista[i],equipamentoId:eq.id||'',equipamento:eq.nome||'',tag:eq.tag||'',
-      codigoEquipamento:eq.codigoEquipamento||'',tipo,gravidade,ocorrencias,atualizadaEm:agora};
+      codigoEquipamento:eq.codigoEquipamento||'',equipe,tipo,gravidade,ocorrencias,atualizadaEm:agora};
   }else{
     const existente=anomaliaAbertaMesmoDefeito(lista,eq,tipo,'');
     const ocorrencia={id:'ano_'+Date.now()+'_'+Math.random().toString(36).slice(2,8),
@@ -1519,12 +1533,12 @@ function salvarAnomaliaForm(id){
         .sort((x,y)=>String(x.dataHora).localeCompare(String(y.dataHora)));
       const gravidades=ANOMALIA_GRAVIDADES;
       const gravidadeFinal=gravidades[Math.max(gravidades.indexOf(lista[i].gravidade),gravidades.indexOf(gravidade))];
-      lista[i]={...lista[i],ocorrencias,gravidade:gravidadeFinal,atualizadaEm:agora};
+      lista[i]={...lista[i],ocorrencias,gravidade:gravidadeFinal,equipe:equipe||lista[i].equipe||'',atualizadaEm:agora};
       aviso=`Já existia anomalia ${lista[i].status.toLowerCase()} de ${tipo.toLowerCase()} neste equipamento: esta entrou como ocorrência ${ocorrencias.length} do mesmo registro, sem duplicar o card.`;
     }else{
       lista.unshift({id:'anomalia_'+Date.now()+'_'+Math.random().toString(36).slice(2,8),
         equipamentoId:eq.id||'',equipamento:eq.nome||'',tag:eq.tag||'',
-        codigoEquipamento:eq.codigoEquipamento||'',tipo,gravidade,status:'Aberta',
+        codigoEquipamento:eq.codigoEquipamento||'',equipe,tipo,gravidade,status:'Aberta',
         ocorrencias:[ocorrencia],ordemId:'',ordemNumero:'',resolvidaEm:'',
         criadaEm:agora,atualizadaEm:agora});
     }
@@ -1548,6 +1562,7 @@ function abrirAconteceuDeNovo(id){
       <strong>${escapeHtml(a.equipamento||'—')}</strong>
       <span class="eq-tag">${escapeHtml(a.tag||'—')}</span>
       ${a.codigoEquipamento?`<span class="anomalia-codigo">${escapeHtml(a.codigoEquipamento)}</span>`:''}
+      ${a.equipe?`<span class="anomalia-equipe" title="Equipe da anomalia">${escapeHtml(a.equipe)}</span>`:''}
       <span class="anomalia-tipo">${escapeHtml(a.tipo)}</span>
       <span class="anomalia-gravidade ${anomaliaGravidadeClasse(a.gravidade)}">Gravidade ${escapeHtml(a.gravidade)}</span>
       ${anomaliaCriticidadeLetra(a)?`<span class="anomalia-criticidade" title="Criticidade do cadastro do equipamento (separada da gravidade desta anomalia)">Criticidade ${anomaliaCriticidadeLetra(a)}</span>`:''}
@@ -1671,14 +1686,14 @@ function historicoEquipamentoAnomalia(id){
   const corpo=`
     <p><strong>${escapeHtml(a.equipamento||'—')}</strong> · TAG <strong>${escapeHtml(a.tag||'—')}</strong>${a.codigoEquipamento?` · Equipamento (código) <strong>${escapeHtml(a.codigoEquipamento)}</strong>`:''}</p>
     <h4 class="vr-secao-titulo">Anomalias deste equipamento (${anomalias.length})</h4>
-    ${anomalias.length?`<ul class="anomalia-historico-lista">${anomalias.map(x=>`<li><strong>${escapeHtml(x.tipo)}</strong> · ${escapeHtml(x.status)} · gravidade ${escapeHtml(x.gravidade)} · ${x.ocorrencias.length} ocorrência(s) · última ${escapeHtml(anomaliaDataHoraBR(anomaliaUltima(x)?.dataHora))}<br><small>${escapeHtml(anomaliaUltima(x)?.relato||'')}</small></li>`).join('')}</ul>`:'<p class="text-muted">Nenhuma anomalia.</p>'}
+    ${anomalias.length?`<ul class="anomalia-historico-lista">${anomalias.map(x=>`<li><strong>${escapeHtml(x.tipo)}</strong>${x.equipe?' · '+escapeHtml(x.equipe):''} · ${escapeHtml(x.status)} · gravidade ${escapeHtml(x.gravidade)} · ${x.ocorrencias.length} ocorrência(s) · última ${escapeHtml(anomaliaDataHoraBR(anomaliaUltima(x)?.dataHora))}<br><small>${escapeHtml(anomaliaUltima(x)?.relato||'')}</small></li>`).join('')}</ul>`:'<p class="text-muted">Nenhuma anomalia.</p>'}
     <h4 class="vr-secao-titulo">Ordens deste equipamento (${ordens.length})</h4>
     ${ordens.length?`<ul class="anomalia-historico-lista">${ordens.map(o=>`<li><button type="button" class="anomalia-historico-ordem" onclick="verOrdemRapido('${o.id}')"><strong>${escapeHtml(o.numero||'')}</strong> · ${escapeHtml(o.tipo||'')} · ${escapeHtml(o.status||'')} · ${escapeHtml(o.dataAbertura?dataBRPlano(o.dataAbertura):'—')}<br><small>${escapeHtml(o.descricao||'')}</small></button></li>`).join('')}</ul>`:'<p class="text-muted">Nenhuma ordem deste equipamento ainda.</p>'}`;
   abrirVisualizacaoRapida('Histórico do equipamento','fa-history',corpo,'');
 }
 // ---- Imagem PNG da linha do tempo (canvas local, sem biblioteca) ----
 // Gera uma imagem legível no celular/tablet, no padrão visual preto do
-// app, para mandar/compartilhar. Não substitui o backup JSON.
+// app, para mandar/compartilhar, sem marca do app nem rodapé.
 function anomaliaQuebrarTexto(ctx,texto,larguraMax){
   const palavras=String(texto||'').split(/\s+/).filter(Boolean);
   const linhas=[];let atual='';
@@ -1713,7 +1728,9 @@ async function baixarImagemAnomalia(id){
     const linhas=anomaliaQuebrarTexto(medidor,o.relato||'—',larguraTexto-40);
     blocos.push({titulo,linhas,altura:52+linhas.length*46+28});
   });
-  // Cabeçalho e rodapé também quebram dentro da margem: nada cortado.
+  // Cabeçalho também quebra dentro da margem: nada cortado. Título sem
+  // marca do app: equipe na frente quando houver (ex.: MECÂNICA —
+  // REGISTRO DE ANOMALIAS); sem equipe, só REGISTRO DE ANOMALIAS.
   medidor.font='800 52px Arial, sans-serif';
   const linhasEquipamento=anomaliaQuebrarTexto(medidor,maiusculasTexto(a.equipamento||'—'),larguraTexto);
   medidor.font='400 36px Arial, sans-serif';
@@ -1723,10 +1740,8 @@ async function baixarImagemAnomalia(id){
     ...anomaliaQuebrarTexto(medidor,`Tipo: ${a.tipo}   ·   Gravidade: ${a.gravidade}${criticidadeImg?'   ·   Criticidade '+criticidadeImg:''}   ·   Status: ${a.status}`,larguraTexto),
     ...anomaliaQuebrarTexto(medidor,`${a.ocorrencias.length} ocorrência(s) · primeira ${anomaliaDataHoraBR(anomaliaPrimeira(a)?.dataHora)} · última ${anomaliaDataHoraBR(anomaliaUltima(a)?.dataHora)}`,larguraTexto),
   ];
-  medidor.font='400 28px Arial, sans-serif';
-  const linhasRodape=anomaliaQuebrarTexto(medidor,`Gerado em ${anomaliaDataHoraBR(anomaliaAgoraLocal())} · PCM Pro (imagem da linha do tempo — não substitui o backup)`,larguraTexto);
   const alturaTopo=MARGEM+34+66+linhasEquipamento.length*60+linhasCabecalho.length*54-14+58+30;
-  const altura=Math.max(720,alturaTopo+blocos.reduce((s,b)=>s+b.altura,0)+26+48+linhasRodape.length*36+MARGEM);
+  const altura=Math.max(720,alturaTopo+blocos.reduce((s,b)=>s+b.altura,0)+MARGEM);
   const canvas=document.createElement('canvas');
   canvas.width=LARGURA;canvas.height=altura;
   const ctx=canvas.getContext('2d');
@@ -1734,7 +1749,7 @@ async function baixarImagemAnomalia(id){
   ctx.fillStyle='#2563eb';ctx.fillRect(0,0,LARGURA,14);
   let y=MARGEM+34;
   ctx.fillStyle='#93c5fd';ctx.font='700 32px Arial, sans-serif';
-  ctx.fillText('PCM PRO — REGISTRO DE ANOMALIA',MARGEM,y);y+=66;
+  ctx.fillText(a.equipe?`${maiusculasTexto(a.equipe)} — REGISTRO DE ANOMALIAS`:'REGISTRO DE ANOMALIAS',MARGEM,y);y+=66;
   ctx.fillStyle='#f8fafc';ctx.font='800 52px Arial, sans-serif';
   linhasEquipamento.forEach(l=>{ctx.fillText(l,MARGEM,y);y+=60;});
   ctx.font='400 36px Arial, sans-serif';ctx.fillStyle='#cbd5e1';
@@ -1760,10 +1775,6 @@ async function baixarImagemAnomalia(id){
     b.linhas.forEach(l=>{ctx.fillText(l,MARGEM+44,y);y+=46;});
     y+=6;
   });
-  y+=26;
-  ctx.strokeStyle='#334155';ctx.beginPath();ctx.moveTo(MARGEM,y);ctx.lineTo(LARGURA-MARGEM,y);ctx.stroke();y+=48;
-  ctx.fillStyle='#94a3b8';ctx.font='400 28px Arial, sans-serif';
-  linhasRodape.forEach(l=>{ctx.fillText(l,MARGEM,y);y+=36;});
   const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
   if(!blob){alert('Não consegui gerar a imagem neste aparelho.');return false;}
   // salvarArquivoApp acrescenta dia/hora ao nome (padrão de downloads do app).

@@ -1,11 +1,11 @@
 /* PCM Pro — service worker (app instalável / offline) */
-const CACHE = 'pcm-pro-v206-20270101-anomalia-imagem';
+const CACHE = 'pcm-pro-v207-20270101-anomalia-equipe';
 const APP_SHELL = [
   './',
   './index.html',
-  './style.css?v=20270101v206-anomalia-imagem',
-  './script.js?v=20270101v206-anomalia-imagem',
-  './pwa.js?v=20270101v206-anomalia-imagem',
+  './style.css?v=20270101v207-anomalia-equipe',
+  './script.js?v=20270101v207-anomalia-equipe',
+  './pwa.js?v=20270101v207-anomalia-equipe',
   './manifest.webmanifest',
   './icon-192.png',
   './icon-512.png',
