@@ -29,6 +29,7 @@ Atualizada em 22/12/2026, a pedido de Davidson: para não perder nem esquecer co
 - [Programação do Dia](#programacao-dia)
 - [Post-its](#postits)
 - [Anotações](#anotacoes)
+- [Anomalias](#anomalias)
 - [Técnicos](#tecnicos)
 - [Sobressalentes e Itens do sistema](#sobressalentes)
 - [Análises PCM](#analises)
@@ -294,6 +295,32 @@ Atualizada em 22/12/2026, a pedido de Davidson: para não perder nem esquecer co
 ### Cuidados
 
 - Limpar todas as anotações fica em Configurações e não tem volta pelo app.
+
+## Anomalias {#anomalias}
+
+**Para que serve:** Registrar o que está fora do normal no equipamento — ruído, vazamento, vibração, temperatura, trinca ou outro — antes de virar quebra. Fica no menu lateral, logo abaixo das Anotações. O contador âmbar no menu mostra quantas anomalias estão abertas/programadas. Não tem assistente de sugestões nesta tela: o relato é o que você viu/ouviu.
+
+### Como usar
+
+1. Clique em **Nova anomalia**: busque o equipamento pela **TAG, nome ou código** e toque nele na lista (TAG e Equipamento/código são campos separados e aparecem os dois), escolha **tipo** (ruído, vazamento, vibração, temperatura, trinca ou outro) e **gravidade** (baixa, média ou alta), confira a **data/hora da ocorrência** (vem com agora e dá para corrigir, digitando só os números: DD/MM/AAAA HH:MM), escreva o **relato** e, se quiser, tire/escolha uma **foto**. Salvar grava na hora neste aparelho.
+2. Na lista compacta, cada card mostra equipamento, TAG, código, tipo, gravidade, status, **quantas ocorrências** já foram, **primeira e última** data/hora e o relato mais recente. **Linha do tempo** abre todas as ocorrências (data/hora, relato e foto — toque na foto para abrir grande). A **busca** acha por TAG, equipamento, código, tipo ou relato, e o **filtro** separa Aberta, Programada e Resolvida.
+3. **Aconteceu de novo** abre uma janela limpa na frente da tela (equipamento/anomalia no topo, quantas ocorrências anteriores e a última data/hora), com data/hora de agora editável, relato e foto. **Cancelar** (ou o X, Esc ou clicar fora) fecha sem gravar e volta ao mesmo lugar da lista; **Salvar ocorrência** entra na linha do tempo do mesmo registro.
+4. **Virar OS** cria a ordem corretiva (equipamento, descrição com o relato, gravidade virando prioridade, fotos junto como anexo) já programada para hoje, ligada à anomalia, que passa a **Programada**. Se já houver ordem aberta da mesma anomalia, não duplica: avisa e mostra a existente.
+5. **Imagem** baixa uma **imagem PNG** da linha do tempo (equipamento/TAG/código, tipo, gravidade, status e cada ocorrência com data/hora e relato), legível no celular/tablet e no padrão visual preto do app, com dia e hora no nome do arquivo, para mandar/compartilhar. A imagem **não substitui o backup**.
+6. **Histórico do equipamento** abre, numa janela, as anomalias e as ordens daquele equipamento. **Resolver** marca como resolvida mantendo o histórico; **Editar** corrige equipamento/tipo/gravidade e a última ocorrência; **Excluir** apaga com a confirmação simples.
+
+### Regras importantes
+
+- **Mesmo defeito repetindo é um registro só:** ao salvar uma nova anomalia, se já existir registro **Aberta ou Programada** do **mesmo equipamento** (identidade TAG + Nome) e **mesmo tipo**, ela entra como **nova ocorrência** desse registro — com aviso na tela — em vez de criar outro card (ex.: vibração 3x no mesmo motor = 1 card, 3 ocorrências). A gravidade fica a maior das duas.
+- **Resolveu e aconteceu de novo:** pelo botão **Aconteceu de novo** no card resolvido, o **mesmo registro reabre** (Aberta, ou Programada se a OS dele ainda estiver aberta) mantendo todas as ocorrências anteriores na linha do tempo.
+- Status: **Aberta** (registrada, sem OS), **Programada** (já virou OS) e **Resolvida**. Tudo em **maiúsculas**, salvo neste navegador e ligado ao nome do login.
+- A foto é reduzida ao anexar (mesmo padrão dos anexos da ordem: lado maior 1280px) e fica guardada no registro, sem nuvem. Foto demais enche o espaço do navegador: faça backup e exclua registros antigos se faltar espaço.
+- Anomalias entram no **backup completo** (com ocorrências e fotos), voltam ao **restaurar** (juntar não duplica; substituir troca) e entram na **mescla de backups** pela versão mais recente. **Zerar app** também apaga as anomalias, depois do backup automático.
+
+### Cuidados
+
+- Anomalia não gera ordem sozinha: quem decide virar OS é você, no botão **Virar OS**.
+- A imagem PNG é só para compartilhar a linha do tempo; quem restaura os dados é o **backup JSON**.
 
 ## Técnicos {#tecnicos}
 

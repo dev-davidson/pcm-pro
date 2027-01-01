@@ -13,7 +13,7 @@ function dataLocalISO(d=new Date()){const p=n=>String(n).padStart(2,'0');return 
 // na tela/exportações pelo CSS e pelas exportações, sem mudar o valor
 // guardado. Códigos Python/Dashboard Executivo não são texto do PCM.
 function maiusculasTexto(v){ return String(v ?? '').toLocaleUpperCase('pt-BR'); }
-const CAMPOS_SEM_MAIUSCULAS=new Set(['id','status','tipo','equipe','criticidade','critSeguranca','critProducao','critQualidade','critCusto','critReserva','criticidadeManual','prioridade','urgencia','causa','data','hora','prazo','quando','email','e-mail','senha','password','url','href','dataUrl','resultados','timestamp','usuario','app','versao','mime','mimeType','extensao']);
+const CAMPOS_SEM_MAIUSCULAS=new Set(['id','status','tipo','equipe','criticidade','critSeguranca','critProducao','critQualidade','critCusto','critReserva','criticidadeManual','prioridade','urgencia','gravidade','causa','data','hora','prazo','quando','email','e-mail','senha','password','url','href','dataUrl','resultados','timestamp','usuario','app','versao','mime','mimeType','extensao']);
 function campoProtegidoMaiusculas(campo){
   const c=String(campo||'');
   return CAMPOS_SEM_MAIUSCULAS.has(c)||/Id$/.test(c)||/data|Data|Em$|inicio|Inicio|termino|Termino/.test(c);
@@ -595,6 +595,7 @@ carregarAnotacoes();
 iniciarRelogio();
 iniciarHeaderRelogio();
 if(typeof atualizarBackupUI==='function')atualizarBackupUI();
+if(typeof atualizarBadgeAnomalias==='function')atualizarBadgeAnomalias();
 if(typeof verificarPopupBackup==='function')verificarPopupBackup();
 if(typeof agendarAjusteTopbar==='function')agendarAjusteTopbar();
 }
@@ -1123,6 +1124,565 @@ function baixarPostItSelecionadoTxt(){
 }
 
 
+
+// ==================== ANOMALIAS ====================
+// Registro de anomalias (desenho aprovado por Davidson): o mesmo defeito
+// repetindo no mesmo equipamento é UM registro principal com linha do
+// tempo de ocorrências (ex.: MOT-04 vibração 3x = 1 card, 3 ocorrências,
+// primeira/última). Agrupamento previsível: ao criar nova anomalia, se já
+// existe registro Aberta/Programada do mesmo equipamento (identidade
+// TAG + Nome; TAG e Equipamento/código são campos separados) e mesmo
+// tipo, a nova entra como ocorrência dele (com aviso na tela); senão cria
+// registro novo. Registro Resolvida que acontece de novo pelo botão
+// "Aconteceu de novo" REABRE o mesmo registro, mantendo todas as
+// ocorrências. Sem assistente de IA nesta tela. Foto reaproveita o padrão
+// de anexos da ordem: imagem reduzida (lado maior 1280px, JPEG 0,8),
+// guardada no registro e no backup JSON, sem nuvem.
+const ANOMALIA_TIPOS=['Ruído','Vazamento','Vibração','Temperatura','Trinca','Outro'];
+const ANOMALIA_GRAVIDADES=['Baixa','Média','Alta'];
+const ANOMALIA_STATUS=['Aberta','Programada','Resolvida'];
+let anomaliaFotoForm=null;
+let anomaliaEqForm=null;
+function chaveAnomalias(){ return `pcm_anomalias_${usuarioAtual}`; }
+function anomaliaTipoValido(t){
+  const achado=ANOMALIA_TIPOS.find(x=>normalizarTextoEq(x)===normalizarTextoEq(t));
+  return achado||'Outro';
+}
+function anomaliaGravidadeValida(g){
+  const achada=ANOMALIA_GRAVIDADES.find(x=>normalizarTextoEq(x)===normalizarTextoEq(g));
+  return achada||'Média';
+}
+function anomaliaStatusValido(s){
+  const achado=ANOMALIA_STATUS.find(x=>normalizarTextoEq(x)===normalizarTextoEq(s));
+  return achado||'Aberta';
+}
+function anomaliaFotoNormalizar(f){
+  if(!f||typeof f!=='object'||typeof f.dataUrl!=='string'||!f.dataUrl.startsWith('data:image/'))return null;
+  return {id:f.id||('anf_'+Date.now()+'_'+Math.random().toString(36).slice(2,8)),
+    tipo:'foto',nome:String(f.nome||'foto-anomalia.jpg'),legenda:String(f.legenda||'Foto da anomalia'),
+    mime:String(f.mime||'image/jpeg'),tamanho:Number(f.tamanho)||0,dataUrl:f.dataUrl,
+    criadoEm:String(f.criadoEm||'')};
+}
+function anomaliaOcorrenciaNormalizar(o){
+  if(!o||typeof o!=='object')return null;
+  const dataHora=String(o.dataHora||o.data||'').trim();
+  const relato=String(o.relato||'').trim();
+  if(!dataHora&&!relato)return null;
+  return {id:o.id||('ano_'+Date.now()+'_'+Math.random().toString(36).slice(2,8)),
+    dataHora,relato,foto:anomaliaFotoNormalizar(o.foto),
+    criadaEm:String(o.criadaEm||'')};
+}
+function anomaliaNormalizar(a){
+  if(!a||typeof a!=='object')return null;
+  const equipamento=String(a.equipamento||a.nome||'').trim();
+  const tag=String(a.tag||'').trim();
+  if(!equipamento&&!tag)return null;
+  let ocorrencias=(Array.isArray(a.ocorrencias)?a.ocorrencias:[])
+    .map(anomaliaOcorrenciaNormalizar).filter(Boolean)
+    .sort((x,y)=>String(x.dataHora).localeCompare(String(y.dataHora)));
+  if(!ocorrencias.length){
+    const unica=anomaliaOcorrenciaNormalizar({dataHora:a.dataHora||a.criadaEm||'',relato:a.relato||'',foto:a.foto});
+    if(unica)ocorrencias=[unica];
+  }
+  return {
+    id:a.id||('anomalia_'+Date.now()+'_'+Math.random().toString(36).slice(2,8)),
+    equipamentoId:String(a.equipamentoId||''),
+    equipamento,tag,
+    codigoEquipamento:String(a.codigoEquipamento||'').trim(),
+    tipo:anomaliaTipoValido(a.tipo),
+    gravidade:anomaliaGravidadeValida(a.gravidade),
+    status:anomaliaStatusValido(a.status),
+    ocorrencias,
+    ordemId:String(a.ordemId||''),ordemNumero:String(a.ordemNumero||''),
+    resolvidaEm:String(a.resolvidaEm||''),
+    criadaEm:String(a.criadaEm||''),atualizadaEm:String(a.atualizadaEm||a.criadaEm||'')
+  };
+}
+function lerAnomalias(){
+  return lerListaLocalStorage(chaveAnomalias()).map(anomaliaNormalizar).filter(Boolean);
+}
+function salvarAnomalias(lista){
+  const ok=salvarLocalStorage(chaveAnomalias(),(lista||[]).map(anomaliaNormalizar).filter(Boolean));
+  if(ok){marcarDadosAlterados('anomalias');atualizarBadgeAnomalias();}
+  return ok;
+}
+function anomaliaUltima(a){ return a.ocorrencias[a.ocorrencias.length-1]||null; }
+function anomaliaPrimeira(a){ return a.ocorrencias[0]||null; }
+function anomaliaDataHoraBR(v){
+  if(!v)return '—';
+  const m=String(v).match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
+  if(m)return `${m[3]}/${m[2]}/${m[1]} ${m[4]}:${m[5]}`;
+  const d=new Date(v);
+  return Number.isNaN(d.getTime())?String(v):d.toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'});
+}
+function anomaliaAgoraLocal(){
+  const d=new Date(),p=n=>String(n).padStart(2,'0');
+  return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+function anomaliaMesmoEquipamento(a,eq){
+  if(!a||!eq)return false;
+  if(a.equipamentoId&&eq.id&&a.equipamentoId===eq.id)return true;
+  return eqChaveIdentidade(a.tag,a.equipamento)===eqChaveIdentidade(eq.tag,eq.nome);
+}
+function anomaliaAbertaMesmoDefeito(lista,eq,tipo,ignorarId){
+  return (lista||[]).find(a=>a.id!==ignorarId
+    &&(a.status==='Aberta'||a.status==='Programada')
+    &&normalizarTextoEq(a.tipo)===normalizarTextoEq(tipo)
+    &&anomaliaMesmoEquipamento(a,eq))||null;
+}
+function atualizarBadgeAnomalias(){
+  const badge=document.getElementById('nav-anomalias-abertas');
+  if(!badge)return;
+  if(!usuarioAtual){badge.style.display='none';return;}
+  const n=lerAnomalias().filter(a=>a.status!=='Resolvida').length;
+  badge.textContent=n;
+  badge.style.display=n?'':'none';
+}
+function anomaliaGravidadeClasse(g){ return 'anomalia-grav-'+normalizarTextoEq(g).replace(/[^a-z]/g,''); }
+function anomaliaStatusClasse(s){ return 'anomalia-status-'+normalizarTextoEq(s).replace(/[^a-z]/g,''); }
+function renderizarAnomalias(){
+  atualizarBadgeAnomalias();
+  const listaEl=document.getElementById('anomalias-lista');
+  if(!listaEl)return;
+  const todas=lerAnomalias().slice().sort((a,b)=>
+    (Number(a.status==='Resolvida')-Number(b.status==='Resolvida'))
+    ||String(anomaliaUltima(b)?.dataHora||b.atualizadaEm).localeCompare(String(anomaliaUltima(a)?.dataHora||a.atualizadaEm)));
+  const busca=normalizarTextoEq(document.getElementById('anomalias-busca')?.value||'');
+  const filtroStatus=document.getElementById('anomalias-filtro-status')?.value||'';
+  const visiveis=todas.filter(a=>{
+    if(filtroStatus&&a.status!==filtroStatus)return false;
+    if(!busca)return true;
+    const texto=normalizarTextoEq([a.tag,a.equipamento,a.codigoEquipamento,a.tipo,a.gravidade,a.status,
+      ...a.ocorrencias.map(o=>o.relato)].join(' '));
+    return busca.split(/\s+/).every(parte=>texto.includes(parte));
+  });
+  const contagem=document.getElementById('anomalias-contagem');
+  if(contagem){
+    const abertas=todas.filter(a=>a.status==='Aberta').length;
+    const programadas=todas.filter(a=>a.status==='Programada').length;
+    const resolvidas=todas.filter(a=>a.status==='Resolvida').length;
+    contagem.textContent=todas.length
+      ?`${visiveis.length} de ${todas.length} anomalia(s) · ${abertas} aberta(s) · ${programadas} programada(s) · ${resolvidas} resolvida(s)`
+      :'';
+  }
+  if(!todas.length){
+    listaEl.innerHTML='<div class="anomalias-vazio">Nenhuma anomalia registrada ainda. Toque em <strong>Nova anomalia</strong> quando ouvir um ruído, ver um vazamento, sentir vibração ou notar algo fora do normal.</div>';
+    return;
+  }
+  if(!visiveis.length){
+    listaEl.innerHTML='<div class="anomalias-vazio">Nenhuma anomalia encontrada na busca/filtro.</div>';
+    return;
+  }
+  // Em lotes (60 + 150/quadro), igual às listas grandes: a tela abre
+  // leve mesmo com centenas de anomalias acumuladas.
+  renderizarLinhasEmLotes(listaEl,visiveis,a=>{
+    const primeira=anomaliaPrimeira(a),ultima=anomaliaUltima(a);
+    const n=a.ocorrencias.length;
+    const linhaTempo=a.ocorrencias.slice().reverse().map(o=>`
+      <li class="anomalia-ocorrencia">
+        <span class="anomalia-ocorrencia-data">${escapeHtml(anomaliaDataHoraBR(o.dataHora))}</span>
+        <span class="anomalia-ocorrencia-relato">${escapeHtml(o.relato||'—')}</span>
+        ${o.foto?`<img class="anomalia-foto-mini" src="${o.foto.dataUrl}" alt="Foto da ocorrência" title="Abrir foto" onclick="abrirFotoAnomalia('${a.id}','${o.id}')">`:''}
+      </li>`).join('');
+    return `<article class="anomalia-card" data-anomalia-id="${escapeHtml(a.id)}">
+      <div class="anomalia-card-topo">
+        <strong class="anomalia-equipamento">${escapeHtml(a.equipamento||'—')}</strong>
+        <span class="eq-tag">${escapeHtml(a.tag||'—')}</span>
+        ${a.codigoEquipamento?`<span class="anomalia-codigo" title="Equipamento (código)">${escapeHtml(a.codigoEquipamento)}</span>`:''}
+        <span class="anomalia-tipo">${escapeHtml(a.tipo)}</span>
+        <span class="anomalia-gravidade ${anomaliaGravidadeClasse(a.gravidade)}">Gravidade ${escapeHtml(a.gravidade)}</span>
+        <span class="anomalia-status ${anomaliaStatusClasse(a.status)}">${escapeHtml(a.status)}</span>
+      </div>
+      <div class="anomalia-card-resumo">
+        <span><strong>${n}</strong> ocorrência${n===1?'':'s'}</span>
+        <span>Primeira: ${escapeHtml(anomaliaDataHoraBR(primeira?.dataHora))}</span>
+        <span>Última: ${escapeHtml(anomaliaDataHoraBR(ultima?.dataHora))}</span>
+        ${a.ordemNumero?`<span>OS: <strong>${escapeHtml(a.ordemNumero)}</strong></span>`:''}
+        ${a.status==='Resolvida'&&a.resolvidaEm?`<span>Resolvida em ${escapeHtml(anomaliaDataHoraBR(a.resolvidaEm))}</span>`:''}
+      </div>
+      <p class="anomalia-relato">${escapeHtml(ultima?.relato||'—')}</p>
+      <details class="anomalia-linha-tempo"><summary>Linha do tempo (${n})</summary><ul>${linhaTempo}</ul></details>
+      <div class="anomalia-acoes">
+        <button type="button" class="btn btn-sm btn-warning" onclick="abrirAconteceuDeNovo('${a.id}')"><i class="fas fa-rotate-right"></i> Aconteceu de novo</button>
+        <button type="button" class="btn btn-sm btn-primary" onclick="virarOSAnomalia('${a.id}')"><i class="fas fa-clipboard-list"></i> Virar OS</button>
+        <button type="button" class="btn btn-sm btn-outline-light" onclick="baixarImagemAnomalia('${a.id}')" title="Baixar imagem PNG da linha do tempo"><i class="fas fa-image"></i> Imagem</button>
+        <button type="button" class="btn btn-sm btn-outline-light" onclick="historicoEquipamentoAnomalia('${a.id}')"><i class="fas fa-history"></i> Histórico do equipamento</button>
+        ${a.status!=='Resolvida'
+          ?`<button type="button" class="btn btn-sm btn-success" onclick="resolverAnomalia('${a.id}')"><i class="fas fa-check"></i> Resolver</button>`
+          :''}
+        <button type="button" class="btn btn-sm btn-outline-light" onclick="novaAnomalia('${a.id}')"><i class="fas fa-edit"></i> Editar</button>
+        <button type="button" class="btn btn-sm btn-outline-danger" onclick="excluirAnomalia('${a.id}')"><i class="fas fa-trash"></i> Excluir</button>
+      </div>
+    </article>`;
+  });
+}
+function abrirFotoAnomalia(anomaliaId,ocorrenciaId){
+  const a=lerAnomalias().find(x=>x.id===anomaliaId);
+  const o=a?.ocorrencias.find(x=>x.id===ocorrenciaId);
+  if(!o?.foto)return;
+  abrirVisualizacaoRapida('Foto da anomalia','fa-camera',
+    `<div class="anomalia-foto-grande"><p><strong>${escapeHtml(a.equipamento)}</strong> · ${escapeHtml(a.tag)} · ${escapeHtml(a.tipo)} — ${escapeHtml(anomaliaDataHoraBR(o.dataHora))}</p><img src="${o.foto.dataUrl}" alt="Foto da anomalia"><p>${escapeHtml(o.relato||'')}</p></div>`,'');
+}
+// ---- Formulário (nova / editar / aconteceu de novo) ----
+function anomaliaFotoFormHTML(){
+  return `<div class="anomalia-foto-form">
+    <span class="anomalia-form-rotulo">Foto (opcional)</span>
+    <div id="anomalia-foto-preview">${anomaliaFotoForm
+      ?`<img class="anomalia-foto-mini" src="${anomaliaFotoForm.dataUrl}" alt="Foto escolhida"> <span>${escapeHtml(anomaliaFotoForm.nome)} · ${escapeHtml(fmtTamanhoArquivo(anomaliaFotoForm.tamanho))}</span> <button type="button" class="btn btn-sm btn-outline-danger" onclick="removerFotoAnomaliaForm()">Remover foto</button>`
+      :'<span class="text-muted">Nenhuma foto ainda.</span>'}</div>
+    <button type="button" class="btn btn-sm btn-outline-light mt-1" onclick="document.getElementById('anomalia-foto-input').click()"><i class="fas fa-camera"></i> Tirar / escolher foto</button>
+    <input type="file" id="anomalia-foto-input" accept="image/*" capture="environment" hidden onchange="escolherFotoAnomalia(this)">
+    <small class="text-muted d-block">A foto é reduzida ao anexar (mesmo padrão dos anexos da ordem) e fica guardada no registro e no backup, sem nuvem.</small>
+  </div>`;
+}
+async function escolherFotoAnomalia(input){
+  const file=input.files&&input.files[0]; input.value='';
+  if(!file)return;
+  try{
+    anomaliaFotoForm=await processarArquivoAnexo(file,'foto');
+  }catch(e){
+    alert(e.message||'Não foi possível anexar esta foto.');
+    return;
+  }
+  const preview=document.getElementById('anomalia-foto-preview');
+  if(preview)preview.innerHTML=`<img class="anomalia-foto-mini" src="${anomaliaFotoForm.dataUrl}" alt="Foto escolhida"> <span>${escapeHtml(anomaliaFotoForm.nome)} · ${escapeHtml(fmtTamanhoArquivo(anomaliaFotoForm.tamanho))}</span> <button type="button" class="btn btn-sm btn-outline-danger" onclick="removerFotoAnomaliaForm()">Remover foto</button>`;
+}
+function removerFotoAnomaliaForm(){
+  anomaliaFotoForm=null;
+  const preview=document.getElementById('anomalia-foto-preview');
+  if(preview)preview.innerHTML='<span class="text-muted">Nenhuma foto ainda.</span>';
+}
+function anomaliaBuscarEquipamentos(termo){
+  const busca=normalizarTextoEq(termo||'');
+  if(busca.length<2)return [];
+  return lerEquipamentos()
+    .filter(e=>normalizarTextoEq([e.tag,e.nome,e.codigoEquipamento].join(' ')).includes(busca))
+    .slice(0,8);
+}
+function anomaliaSugerirEquipamentos(){
+  const caixa=document.getElementById('anomalia-eq-sugestoes');
+  const campo=document.getElementById('anomalia-equipamento-busca');
+  if(!caixa||!campo)return;
+  anomaliaEqForm=null;
+  const achados=anomaliaBuscarEquipamentos(campo.value);
+  caixa.innerHTML=achados.length
+    ?achados.map(e=>`<button type="button" class="anomalia-eq-opcao" onclick="anomaliaEscolherEquipamento('${escapeHtml(String(e.id))}')"><strong>${escapeHtml(e.nome||'—')}</strong> <span class="eq-tag">${escapeHtml(e.tag||'—')}</span>${e.codigoEquipamento?` <span class="anomalia-codigo">${escapeHtml(e.codigoEquipamento)}</span>`:''}</button>`).join('')
+    :(campo.value.trim().length>=2?'<div class="anomalia-eq-vazio">Nenhum equipamento encontrado. Confira a TAG/nome ou cadastre em Equipamentos.</div>':'');
+}
+function anomaliaEscolherEquipamento(id){
+  const eq=lerEquipamentos().find(e=>String(e.id)===String(id));
+  if(!eq)return;
+  anomaliaEqForm=eq;
+  const campo=document.getElementById('anomalia-equipamento-busca');
+  if(campo)campo.value=`${eq.nome||''} — ${eq.tag||''}${eq.codigoEquipamento?' — '+eq.codigoEquipamento:''}`;
+  const caixa=document.getElementById('anomalia-eq-sugestoes');
+  if(caixa)caixa.innerHTML=`<div class="anomalia-eq-escolhido">Equipamento: <strong>${escapeHtml(eq.nome||'—')}</strong> · TAG <strong>${escapeHtml(eq.tag||'—')}</strong>${eq.codigoEquipamento?` · Equipamento (código) <strong>${escapeHtml(eq.codigoEquipamento)}</strong>`:''}</div>`;
+}
+function novaAnomalia(id){
+  const existente=id?lerAnomalias().find(a=>a.id===id):null;
+  if(id&&!existente){alert('Anomalia não encontrada.');return;}
+  anomaliaFotoForm=existente?anomaliaUltima(existente)?.foto||null:null;
+  anomaliaEqForm=existente
+    ?(lerEquipamentos().find(e=>anomaliaMesmoEquipamento(existente,e))
+      ||{id:existente.equipamentoId,nome:existente.equipamento,tag:existente.tag,codigoEquipamento:existente.codigoEquipamento})
+    :null;
+  const ultima=existente?anomaliaUltima(existente):null;
+  const corpo=`
+  <div class="anomalia-form">
+    <label>Equipamento — busque pela TAG, nome ou código
+      <input type="text" id="anomalia-equipamento-busca" class="form-control" autocomplete="off"
+        placeholder="Ex.: MOT-04 ou motor da bomba"
+        value="${existente?escapeHtml(`${existente.equipamento} — ${existente.tag}${existente.codigoEquipamento?' — '+existente.codigoEquipamento:''}`):''}"
+        oninput="anomaliaSugerirEquipamentos()">
+    </label>
+    <div id="anomalia-eq-sugestoes" class="anomalia-eq-sugestoes">${existente?`<div class="anomalia-eq-escolhido">Equipamento: <strong>${escapeHtml(existente.equipamento)}</strong> · TAG <strong>${escapeHtml(existente.tag)}</strong>${existente.codigoEquipamento?` · Equipamento (código) <strong>${escapeHtml(existente.codigoEquipamento)}</strong>`:''}</div>`:''}</div>
+    <div class="anomalia-form-grade">
+      <label>Tipo
+        <select id="anomalia-tipo" class="form-control">${ANOMALIA_TIPOS.map(t=>`<option${(existente?.tipo||'Ruído')===t?' selected':''}>${t}</option>`).join('')}</select>
+      </label>
+      <label>Gravidade
+        <select id="anomalia-gravidade" class="form-control">${ANOMALIA_GRAVIDADES.map(g=>`<option${(existente?.gravidade||'Média')===g?' selected':''}>${g}</option>`).join('')}</select>
+      </label>
+      <label>Data/hora da ocorrência
+        <input type="datetime-local" id="anomalia-datahora" class="form-control" value="${escapeHtml(ultima?.dataHora||anomaliaAgoraLocal())}">
+      </label>
+    </div>
+    <label>Relato — o que você viu/ouviu
+      <textarea id="anomalia-relato" class="form-control" rows="4" placeholder="Ex.: RUÍDO METÁLICO AO LIGAR, PIORA COM CARGA">${escapeHtml(ultima?.relato||'')}</textarea>
+    </label>
+    ${anomaliaFotoFormHTML()}
+    ${existente?'<p class="text-muted">Editar mexe no equipamento/tipo/gravidade e na última ocorrência (data/hora, relato e foto). As ocorrências anteriores ficam na linha do tempo.</p>':'<p class="text-muted">Se já existir anomalia aberta/programada do mesmo equipamento e tipo, esta entra como nova ocorrência dela, sem duplicar o card.</p>'}
+    <div class="anomalia-form-acoes">
+      <button type="button" class="btn btn-outline-light" onclick="fecharVisualizacaoRapida()">Cancelar</button>
+      <button type="button" class="btn btn-primary" onclick="salvarAnomaliaForm('${existente?escapeHtml(existente.id):''}')"><i class="fas fa-save"></i> ${existente?'Salvar alterações':'Salvar anomalia'}</button>
+    </div>
+  </div>`;
+  abrirVisualizacaoRapida(existente?'Editar anomalia':'Nova anomalia','fa-triangle-exclamation',corpo,'');
+  document.getElementById('anomalia-equipamento-busca')?.focus({preventScroll:true});
+}
+function salvarAnomaliaForm(id){
+  const eq=anomaliaEqForm;
+  if(!eq||!(eq.nome||eq.tag)){
+    alert('Escolha o equipamento na lista de sugestões (busque pela TAG, nome ou código). Se ele não estiver cadastrado, cadastre antes em Equipamentos.');
+    document.getElementById('anomalia-equipamento-busca')?.focus();
+    return;
+  }
+  const tipo=document.getElementById('anomalia-tipo')?.value||'Outro';
+  const gravidade=document.getElementById('anomalia-gravidade')?.value||'Média';
+  const dataHora=document.getElementById('anomalia-datahora')?.value||'';
+  const relato=String(document.getElementById('anomalia-relato')?.value||'').trim();
+  if(!dataHora){alert('Informe a data/hora da ocorrência (DD/MM/AAAA HH:MM).');return;}
+  if(!relato){alert('Escreva o relato: o que você viu ou ouviu.');document.getElementById('anomalia-relato')?.focus();return;}
+  const lista=lerAnomalias();
+  const agora=new Date().toISOString();
+  let aviso='';
+  if(id){
+    const i=lista.findIndex(a=>a.id===id);
+    if(i<0){alert('Anomalia não encontrada.');return;}
+    const ocorrencias=lista[i].ocorrencias.slice();
+    const ultima={...(ocorrencias[ocorrencias.length-1]||{id:'ano_'+Date.now()}),dataHora,relato,foto:anomaliaFotoForm};
+    if(ocorrencias.length)ocorrencias[ocorrencias.length-1]=ultima;else ocorrencias.push(ultima);
+    ocorrencias.sort((x,y)=>String(x.dataHora).localeCompare(String(y.dataHora)));
+    lista[i]={...lista[i],equipamentoId:eq.id||'',equipamento:eq.nome||'',tag:eq.tag||'',
+      codigoEquipamento:eq.codigoEquipamento||'',tipo,gravidade,ocorrencias,atualizadaEm:agora};
+  }else{
+    const existente=anomaliaAbertaMesmoDefeito(lista,eq,tipo,'');
+    const ocorrencia={id:'ano_'+Date.now()+'_'+Math.random().toString(36).slice(2,8),
+      dataHora,relato,foto:anomaliaFotoForm,criadaEm:agora};
+    if(existente){
+      const i=lista.findIndex(a=>a.id===existente.id);
+      const ocorrencias=[...lista[i].ocorrencias,ocorrencia]
+        .sort((x,y)=>String(x.dataHora).localeCompare(String(y.dataHora)));
+      const gravidades=ANOMALIA_GRAVIDADES;
+      const gravidadeFinal=gravidades[Math.max(gravidades.indexOf(lista[i].gravidade),gravidades.indexOf(gravidade))];
+      lista[i]={...lista[i],ocorrencias,gravidade:gravidadeFinal,atualizadaEm:agora};
+      aviso=`Já existia anomalia ${lista[i].status.toLowerCase()} de ${tipo.toLowerCase()} neste equipamento: esta entrou como ocorrência ${ocorrencias.length} do mesmo registro, sem duplicar o card.`;
+    }else{
+      lista.unshift({id:'anomalia_'+Date.now()+'_'+Math.random().toString(36).slice(2,8),
+        equipamentoId:eq.id||'',equipamento:eq.nome||'',tag:eq.tag||'',
+        codigoEquipamento:eq.codigoEquipamento||'',tipo,gravidade,status:'Aberta',
+        ocorrencias:[ocorrencia],ordemId:'',ordemNumero:'',resolvidaEm:'',
+        criadaEm:agora,atualizadaEm:agora});
+    }
+  }
+  if(!salvarAnomalias(lista))return;
+  fecharVisualizacaoRapida();
+  renderizarAnomalias();
+  if(aviso)alert(aviso);
+}
+// Popup limpo "Aconteceu de novo": janela suspensa na frente da tela,
+// X/cancelar/Esc/clique fora fecham e voltam ao mesmo lugar da lista
+// (mesmo padrão das outras janelas do app).
+function abrirAconteceuDeNovo(id){
+  const a=lerAnomalias().find(x=>x.id===id);
+  if(!a){alert('Anomalia não encontrada.');return;}
+  anomaliaFotoForm=null;
+  const ultima=anomaliaUltima(a);
+  const corpo=`
+  <div class="anomalia-form">
+    <div class="anomalia-aconteceu-topo">
+      <strong>${escapeHtml(a.equipamento||'—')}</strong>
+      <span class="eq-tag">${escapeHtml(a.tag||'—')}</span>
+      ${a.codigoEquipamento?`<span class="anomalia-codigo">${escapeHtml(a.codigoEquipamento)}</span>`:''}
+      <span class="anomalia-tipo">${escapeHtml(a.tipo)}</span>
+      <span class="anomalia-gravidade ${anomaliaGravidadeClasse(a.gravidade)}">Gravidade ${escapeHtml(a.gravidade)}</span>
+      <span class="anomalia-status ${anomaliaStatusClasse(a.status)}">${escapeHtml(a.status)}</span>
+    </div>
+    <p class="anomalia-aconteceu-resumo">${a.ocorrencias.length} ocorrência(s) anterior(es) · última em ${escapeHtml(anomaliaDataHoraBR(ultima?.dataHora))}${a.status==='Resolvida'?' · ao salvar, o registro <strong>reabre</strong> mantendo todo o histórico':''}</p>
+    <label>Data/hora desta ocorrência
+      <input type="datetime-local" id="anomalia-nova-datahora" class="form-control" value="${anomaliaAgoraLocal()}">
+    </label>
+    <label>Relato — o que aconteceu agora
+      <textarea id="anomalia-nova-relato" class="form-control" rows="4" placeholder="Ex.: VIBRAÇÃO VOLTOU, MAIS FORTE QUE ONTEM"></textarea>
+    </label>
+    ${anomaliaFotoFormHTML()}
+    <div class="anomalia-form-acoes">
+      <button type="button" class="btn btn-outline-light" onclick="fecharVisualizacaoRapida()">Cancelar</button>
+      <button type="button" class="btn btn-warning" onclick="salvarAconteceuDeNovo('${a.id}')"><i class="fas fa-rotate-right"></i> Salvar ocorrência</button>
+    </div>
+  </div>`;
+  abrirVisualizacaoRapida('Aconteceu de novo','fa-rotate-right',corpo,'');
+  document.getElementById('anomalia-nova-relato')?.focus({preventScroll:true});
+}
+function salvarAconteceuDeNovo(id){
+  const dataHora=document.getElementById('anomalia-nova-datahora')?.value||'';
+  const relato=String(document.getElementById('anomalia-nova-relato')?.value||'').trim();
+  if(!dataHora){alert('Informe a data/hora desta ocorrência (DD/MM/AAAA HH:MM).');return;}
+  if(!relato){alert('Escreva o relato do que aconteceu agora.');document.getElementById('anomalia-nova-relato')?.focus();return;}
+  const lista=lerAnomalias();
+  const i=lista.findIndex(a=>a.id===id);
+  if(i<0){alert('Anomalia não encontrada.');return;}
+  const agora=new Date().toISOString();
+  const ocorrencias=[...lista[i].ocorrencias,
+    {id:'ano_'+Date.now()+'_'+Math.random().toString(36).slice(2,8),dataHora,relato,foto:anomaliaFotoForm,criadaEm:agora}]
+    .sort((x,y)=>String(x.dataHora).localeCompare(String(y.dataHora)));
+  let status=lista[i].status,resolvidaEm=lista[i].resolvidaEm;
+  if(status==='Resolvida'){
+    const ordemAberta=lista[i].ordemId&&lerOrdens().some(o=>o.id===lista[i].ordemId
+      &&!['Concluída','Encerrada','Cancelada'].includes(o.status));
+    status=ordemAberta?'Programada':'Aberta';
+    resolvidaEm='';
+  }
+  lista[i]={...lista[i],ocorrencias,status,resolvidaEm,atualizadaEm:agora};
+  if(!salvarAnomalias(lista))return;
+  fecharVisualizacaoRapida();
+  renderizarAnomalias();
+}
+function resolverAnomalia(id){
+  const lista=lerAnomalias();
+  const i=lista.findIndex(a=>a.id===id);
+  if(i<0)return;
+  if(!confirm(`Marcar como resolvida a anomalia de ${lista[i].tipo.toLowerCase()} em ${lista[i].equipamento} (${lista[i].tag})?\n\nO histórico de ocorrências fica guardado. Se acontecer de novo, use "Aconteceu de novo" e o mesmo registro reabre.`))return;
+  lista[i]={...lista[i],status:'Resolvida',resolvidaEm:new Date().toISOString(),atualizadaEm:new Date().toISOString()};
+  if(salvarAnomalias(lista))renderizarAnomalias();
+}
+function excluirAnomalia(id){
+  const lista=lerAnomalias();
+  const a=lista.find(x=>x.id===id);
+  if(!a)return;
+  if(!confirm('Deseja excluir?'))return;
+  if(salvarAnomalias(lista.filter(x=>x.id!==id)))renderizarAnomalias();
+}
+function virarOSAnomalia(id){
+  const lista=lerAnomalias();
+  const i=lista.findIndex(a=>a.id===id);
+  if(i<0){alert('Anomalia não encontrada.');return;}
+  const a=lista[i];
+  const ordens=lerOrdens();
+  const existente=ordens.find(o=>o.anomaliaId===a.id
+    &&!['Concluída','Encerrada','Cancelada'].includes(o.status));
+  if(existente){
+    alert(`Esta anomalia já tem a ordem ${existente.numero} (${existente.status}) em aberto. Não dupliquei — vou mostrar a existente.`);
+    if(typeof verOrdemRapido==='function')verOrdemRapido(existente.id);
+    return;
+  }
+  const eq=lerEquipamentos().find(e=>anomaliaMesmoEquipamento(a,e))||null;
+  const ultima=anomaliaUltima(a);
+  const agora=new Date().toISOString();
+  const ordem={
+    id:`om_${Date.now()}_${Math.random().toString(36).slice(2,8)}`,
+    numero:proximoNumeroOM(),
+    dataAbertura:dataLocalISO(),
+    equipamento:a.equipamento,tag:a.tag,codigoEquipamento:a.codigoEquipamento||'',
+    equipamentoId:a.equipamentoId||eq?.id||'',
+    setor:eq?.area||'',
+    tipo:'Corretiva',
+    plano:codigoCorretiva(),
+    prioridade:a.gravidade,
+    solicitante:'PCM — Anomalia',
+    responsavel:'',responsavelChapa:'',responsavelTecnicoId:'',
+    status:'Programada',
+    dataPrevista:dataLocalISO(),
+    hhPrevista:0,qtdTecnicos:1,hhRealizada:0,
+    descricao:`ANOMALIA — ${maiusculasTexto(a.tipo)}: ${ultima?.relato||''}`,
+    falha:`Anomalia registrada ${a.ocorrencias.length}x (primeira em ${anomaliaDataHoraBR(anomaliaPrimeira(a)?.dataHora)}, última em ${anomaliaDataHoraBR(ultima?.dataHora)}). Gravidade ${a.gravidade}.`,
+    checklist:[],
+    assinaturaExecutante:'',assinaturaConfirmada:false,assinaturaConfirmadaEm:'',
+    anexos:a.ocorrencias.map(o=>o.foto).filter(Boolean),
+    materiais:'',observacaoAtividade:'',tecnicoNome:'',tecnicoChapa:'',
+    dataHoraInicio:'',dataHoraFim:'',execucao:'',
+    anomaliaId:a.id,
+    criadaEm:agora,atualizadaEm:agora
+  };
+  ordens.unshift(ordem);
+  if(!salvarOrdens(ordens))return;
+  lista[i]={...a,status:'Programada',resolvidaEm:'',ordemId:ordem.id,ordemNumero:ordem.numero,atualizadaEm:agora};
+  salvarAnomalias(lista);
+  renderizarAnomalias();
+  alert(`Ordem ${ordem.numero} criada da anomalia e já está em Ordens de Manutenção (programada para hoje). A anomalia ficou como Programada${ordem.anexos.length?` e a(s) foto(s) foi(foram) junto como anexo`:''}.`);
+}
+function historicoEquipamentoAnomalia(id){
+  const a=lerAnomalias().find(x=>x.id===id);
+  if(!a){alert('Anomalia não encontrada.');return;}
+  const eq=lerEquipamentos().find(e=>anomaliaMesmoEquipamento(a,e))||null;
+  const anomalias=lerAnomalias()
+    .filter(x=>anomaliaMesmoEquipamento(x,{id:a.equipamentoId,nome:a.equipamento,tag:a.tag}))
+    .sort((x,y)=>String(anomaliaUltima(y)?.dataHora||'').localeCompare(String(anomaliaUltima(x)?.dataHora||'')));
+  const equipamentos=lerEquipamentos();
+  const ordens=lerOrdens()
+    .filter(o=>o.anomaliaId===a.id||(eq&&eqRegistroLigaEquipamento(o,eq,equipamentos))
+      ||(!eq&&eqChaveIdentidade(o.tag,o.equipamento)===eqChaveIdentidade(a.tag,a.equipamento)))
+    .sort((x,y)=>String(y.dataAbertura||y.criadaEm||'').localeCompare(String(x.dataAbertura||x.criadaEm||'')));
+  const corpo=`
+    <p><strong>${escapeHtml(a.equipamento||'—')}</strong> · TAG <strong>${escapeHtml(a.tag||'—')}</strong>${a.codigoEquipamento?` · Equipamento (código) <strong>${escapeHtml(a.codigoEquipamento)}</strong>`:''}</p>
+    <h4 class="vr-secao-titulo">Anomalias deste equipamento (${anomalias.length})</h4>
+    ${anomalias.length?`<ul class="anomalia-historico-lista">${anomalias.map(x=>`<li><strong>${escapeHtml(x.tipo)}</strong> · ${escapeHtml(x.status)} · gravidade ${escapeHtml(x.gravidade)} · ${x.ocorrencias.length} ocorrência(s) · última ${escapeHtml(anomaliaDataHoraBR(anomaliaUltima(x)?.dataHora))}<br><small>${escapeHtml(anomaliaUltima(x)?.relato||'')}</small></li>`).join('')}</ul>`:'<p class="text-muted">Nenhuma anomalia.</p>'}
+    <h4 class="vr-secao-titulo">Ordens deste equipamento (${ordens.length})</h4>
+    ${ordens.length?`<ul class="anomalia-historico-lista">${ordens.map(o=>`<li><button type="button" class="anomalia-historico-ordem" onclick="verOrdemRapido('${o.id}')"><strong>${escapeHtml(o.numero||'')}</strong> · ${escapeHtml(o.tipo||'')} · ${escapeHtml(o.status||'')} · ${escapeHtml(o.dataAbertura?dataBRPlano(o.dataAbertura):'—')}<br><small>${escapeHtml(o.descricao||'')}</small></button></li>`).join('')}</ul>`:'<p class="text-muted">Nenhuma ordem deste equipamento ainda.</p>'}`;
+  abrirVisualizacaoRapida('Histórico do equipamento','fa-history',corpo,'');
+}
+// ---- Imagem PNG da linha do tempo (canvas local, sem biblioteca) ----
+// Gera uma imagem legível no celular/tablet, no padrão visual preto do
+// app, para mandar/compartilhar. Não substitui o backup JSON.
+function anomaliaQuebrarTexto(ctx,texto,larguraMax){
+  const palavras=String(texto||'').split(/\s+/).filter(Boolean);
+  const linhas=[];let atual='';
+  palavras.forEach(p=>{
+    const tentativa=atual?atual+' '+p:p;
+    if(ctx.measureText(tentativa).width<=larguraMax||!atual)atual=tentativa;
+    else{linhas.push(atual);atual=p;}
+  });
+  if(atual)linhas.push(atual);
+  return linhas.length?linhas:['—'];
+}
+async function baixarImagemAnomalia(id){
+  const a=lerAnomalias().find(x=>x.id===id);
+  if(!a){alert('Anomalia não encontrada.');return false;}
+  const LARGURA=1080,MARGEM=56;
+  const larguraTexto=LARGURA-MARGEM*2;
+  const medidor=document.createElement('canvas').getContext('2d');
+  // Monta os blocos antes para saber a altura total da imagem.
+  const blocos=[];
+  a.ocorrencias.forEach((o,idx)=>{
+    medidor.font='700 34px Arial, sans-serif';
+    const titulo=`${idx+1}. ${anomaliaDataHoraBR(o.dataHora)}`;
+    medidor.font='400 36px Arial, sans-serif';
+    const linhas=anomaliaQuebrarTexto(medidor,o.relato||'—',larguraTexto-40);
+    blocos.push({titulo,linhas,altura:52+linhas.length*46+28});
+  });
+  const alturaTopo=430;
+  const altura=Math.max(720,alturaTopo+blocos.reduce((s,b)=>s+b.altura,0)+110);
+  const canvas=document.createElement('canvas');
+  canvas.width=LARGURA;canvas.height=altura;
+  const ctx=canvas.getContext('2d');
+  ctx.fillStyle='#0f172a';ctx.fillRect(0,0,LARGURA,altura);
+  ctx.fillStyle='#2563eb';ctx.fillRect(0,0,LARGURA,14);
+  let y=MARGEM+34;
+  ctx.fillStyle='#93c5fd';ctx.font='700 32px Arial, sans-serif';
+  ctx.fillText('PCM PRO — REGISTRO DE ANOMALIA',MARGEM,y);y+=66;
+  ctx.fillStyle='#f8fafc';ctx.font='800 52px Arial, sans-serif';
+  anomaliaQuebrarTexto(ctx,maiusculasTexto(a.equipamento||'—'),larguraTexto)
+    .slice(0,2).forEach(l=>{ctx.fillText(l,MARGEM,y);y+=60;});
+  ctx.font='400 36px Arial, sans-serif';ctx.fillStyle='#cbd5e1';
+  ctx.fillText(`TAG: ${a.tag||'—'}${a.codigoEquipamento?'   ·   Equipamento: '+a.codigoEquipamento:''}`,MARGEM,y);y+=54;
+  ctx.fillText(`Tipo: ${a.tipo}   ·   Gravidade: ${a.gravidade}   ·   Status: ${a.status}`,MARGEM,y);y+=54;
+  ctx.fillText(`${a.ocorrencias.length} ocorrência(s) · primeira ${anomaliaDataHoraBR(anomaliaPrimeira(a)?.dataHora)} · última ${anomaliaDataHoraBR(anomaliaUltima(a)?.dataHora)}`,MARGEM,y);y+=40;
+  ctx.strokeStyle='#334155';ctx.lineWidth=2;
+  ctx.beginPath();ctx.moveTo(MARGEM,y);ctx.lineTo(LARGURA-MARGEM,y);ctx.stroke();y+=58;
+  ctx.fillStyle='#93c5fd';ctx.font='700 36px Arial, sans-serif';
+  ctx.fillText('LINHA DO TEMPO',MARGEM,y);y+=30;
+  blocos.forEach(b=>{
+    y+=22;
+    ctx.fillStyle='#f59e0b';ctx.beginPath();ctx.arc(MARGEM+12,y-12,11,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#f8fafc';ctx.font='700 34px Arial, sans-serif';
+    ctx.fillText(b.titulo,MARGEM+44,y);y+=52;
+    ctx.fillStyle='#e2e8f0';ctx.font='400 36px Arial, sans-serif';
+    b.linhas.forEach(l=>{ctx.fillText(l,MARGEM+44,y);y+=46;});
+    y+=6;
+  });
+  y+=26;
+  ctx.strokeStyle='#334155';ctx.beginPath();ctx.moveTo(MARGEM,y);ctx.lineTo(LARGURA-MARGEM,y);ctx.stroke();y+=48;
+  ctx.fillStyle='#94a3b8';ctx.font='400 28px Arial, sans-serif';
+  ctx.fillText(`Gerado em ${anomaliaDataHoraBR(anomaliaAgoraLocal())} · PCM Pro (imagem da linha do tempo — não substitui o backup)`,MARGEM,y);
+  const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+  if(!blob){alert('Não consegui gerar a imagem neste aparelho.');return false;}
+  // salvarArquivoApp acrescenta dia/hora ao nome (padrão de downloads do app).
+  const nomeBase=`anomalia-${String(a.tag||a.equipamento||'equipamento').replace(/[^A-Za-z0-9-]+/g,'-')}.png`;
+  await salvarArquivoApp(blob,nomeBase);
+  return true;
+}
+
+
 // ==================== LIMPAR FORMULÁRIO ====================
 function limparFormulario() {
 if (confirm('Limpar todos os campos do formulário?')) {
@@ -1479,7 +2039,7 @@ function alternarPagina(pageId) {
 // (pedido de Davidson, 22/12/2026); nas outras telas continua igual:
 // Enter filtra o Histórico.
 const buscaWrap=document.getElementById('busca-global-wrap');
-if(buscaWrap)buscaWrap.hidden=(pageId==='dashboard'||pageId==='metricas'||pageId==='equipamentos'||pageId==='planos'||pageId==='ordens'||pageId==='programacao'||pageId==='programacao-dia'||pageId==='tecnicos'||pageId==='sobressalentes'||pageId==='itens-sistema'||pageId==='analises'||pageId==='mapa52'||pageId==='postits'||pageId==='anotacoes'||pageId==='historico'||pageId==='config'||pageId==='documentacao'||pageId==='agenda'||pageId==='codigos'||pageId==='dashboard-executivo');
+if(buscaWrap)buscaWrap.hidden=(pageId==='dashboard'||pageId==='metricas'||pageId==='equipamentos'||pageId==='planos'||pageId==='ordens'||pageId==='programacao'||pageId==='programacao-dia'||pageId==='tecnicos'||pageId==='sobressalentes'||pageId==='itens-sistema'||pageId==='analises'||pageId==='mapa52'||pageId==='postits'||pageId==='anomalias'||pageId==='anotacoes'||pageId==='historico'||pageId==='config'||pageId==='documentacao'||pageId==='agenda'||pageId==='codigos'||pageId==='dashboard-executivo');
 document.querySelectorAll('.page').forEach(page => page.classList.remove('active'));
 document.getElementById(`page-${pageId}`).classList.add('active');
 
@@ -1497,6 +2057,8 @@ if (pageId === 'dashboard') atualizarDashboard();
 if (pageId === 'metricas') atualizarRetrabalhoIndicadores();
 if (pageId === 'historico') exibirHistorico();
 if (pageId === 'postits') renderizarPostIts();
+if (pageId === 'anomalias') renderizarAnomalias();
+if(typeof atualizarBadgeAnomalias==='function')atualizarBadgeAnomalias();
 if (pageId === 'anotacoes') carregarAnotacoes();
 if (pageId === 'ordens') renderizarOrdens();
 if (pageId === 'equipamentos') renderizarEquipamentos();
@@ -12130,6 +12692,7 @@ function coletarDadosBackupAtual(){
     programacaoDiaHistorico:lerProgramacaoDiaHistorico(),
     anotacoes:lerListaLocalStorage(`pcm_anotacoes_${usuarioAtual}`),
     postits:lerPostIts(),
+    anomalias:lerAnomalias(),
     historico:lerListaLocalStorage(`historicoMetricas_${usuarioAtual}`),
     analises:lerAnalises(),
     fmea:lerFMEA(),
@@ -12150,7 +12713,7 @@ async function fazerBackupCompleto(opcoes){
   const onde=salvo.via==='pasta'
     ?`Salvo na pasta "${salvo.pasta}" como ${salvo.nome}.`
     :`Baixado como ${salvo.nome} (pasta de downloads deste aparelho).`;
-  alert(`Backup gerado. ${onde}\n\nCom ${dados.equipamentos.length} equipamentos, ${dados.planos.length} planos, ${dados.ordens.length} ordens (com ${dados.ordens.reduce((t,o)=>t+anexosOrdem(o).length,0)} anexos de foto/desenho), ${dados.sobressalentes.length} itens do sistema (${dados.sobressalentes.filter(ehSobressalente).length} sobressalentes, com narrativa), ${dados.ordens.reduce((t,o)=>t+itensVinculadosOrdem(o).length,0)} itens vinculados nas ordens, ${dados.tecnicos.length} técnicos (${dados.tecnicos.filter(tecnicoAtivo).length} ativos), a HH disponível da programação semanal, o histórico da programação do dia (${Object.keys(dados.programacaoDiaHistorico.dias).length} dia(s) salvo(s)), ${dados.anotacoes.length} anotações, ${(dados.postits||[]).length} post-its, ${dados.historico.length} registros de histórico, ${dados.analises.length} análises PCM, ${dados.fmea.length} modo(s) de falha do FMEA, ${dados.ordens.filter(o=>o.retrabalhoConfirmacao).length} decisão(ões) de retrabalho (confirmado/descartado)${dados.mapa52?' e as colunas do Mapa 52 Semanas':''}.`);
+  alert(`Backup gerado. ${onde}\n\nCom ${dados.equipamentos.length} equipamentos, ${dados.planos.length} planos, ${dados.ordens.length} ordens (com ${dados.ordens.reduce((t,o)=>t+anexosOrdem(o).length,0)} anexos de foto/desenho), ${dados.sobressalentes.length} itens do sistema (${dados.sobressalentes.filter(ehSobressalente).length} sobressalentes, com narrativa), ${dados.ordens.reduce((t,o)=>t+itensVinculadosOrdem(o).length,0)} itens vinculados nas ordens, ${dados.tecnicos.length} técnicos (${dados.tecnicos.filter(tecnicoAtivo).length} ativos), a HH disponível da programação semanal, o histórico da programação do dia (${Object.keys(dados.programacaoDiaHistorico.dias).length} dia(s) salvo(s)), ${dados.anotacoes.length} anotações, ${(dados.postits||[]).length} post-its, ${(dados.anomalias||[]).length} anomalia(s), ${dados.historico.length} registros de histórico, ${dados.analises.length} análises PCM, ${dados.fmea.length} modo(s) de falha do FMEA, ${dados.ordens.filter(o=>o.retrabalhoConfirmacao).length} decisão(ões) de retrabalho (confirmado/descartado)${dados.mapa52?' e as colunas do Mapa 52 Semanas':''}.`);
   return dados;
 }
 
@@ -12167,7 +12730,7 @@ async function abrirZerarApp(){
   const corpo=`
     <div class="zerar-aviso">
       <p><strong>Backup completo salvo agora</strong> (${backup.arquivoBackup&&backup.arquivoBackup.via==='pasta'?`na pasta "${backup.arquivoBackup.pasta}" como `:''}${backup.arquivoBackup?backup.arquivoBackup.nome:''}). Guarde esse arquivo: é ele que permite voltar atrás.</p>
-      <p>Zerar apaga <strong>tudo</strong> deste usuário neste aparelho: ordens, planos, equipamentos, técnicos, itens/sobressalentes e movimentações de estoque, programação semanal e do dia (com o histórico de dias salvos), análises PCM, FMEA dos equipamentos, indicadores/histórico, anotações, post-its e colunas do Mapa 52 Semanas.</p>
+      <p>Zerar apaga <strong>tudo</strong> deste usuário neste aparelho: ordens, planos, equipamentos, técnicos, itens/sobressalentes e movimentações de estoque, programação semanal e do dia (com o histórico de dias salvos), análises PCM, FMEA dos equipamentos, indicadores/histórico, anotações, post-its, anomalias e colunas do Mapa 52 Semanas.</p>
       <p>O login continua aberto e o período volta ao mês atual. Depois é só importar os dados atualizados pelo Excel em <strong>Importar e exportar planilha</strong>.</p>
       <label for="zerar-confirmacao"><strong>Para confirmar, digite ZERAR:</strong></label>
       <input type="text" id="zerar-confirmacao" class="form-control mt-2" autocomplete="off" autocapitalize="characters" placeholder="ZERAR" aria-label="Digite ZERAR para confirmar">
@@ -12191,7 +12754,7 @@ function confirmarZerarApp(){
   const chaves=[
     chaveEquipamentos(),chavePlanos(),chaveOrdens(),chaveTecnicos(),
     chaveSobressalentes(),chaveMovEstoque(),chaveProgramacao(),chaveAnalises(),chaveFMEA(),chaveProgramacaoDia(),chaveProgramacaoDiaHistorico(),
-    `pcm_anotacoes_${usuarioAtual}`,chavePostIts(),`historicoMetricas_${usuarioAtual}`
+    `pcm_anotacoes_${usuarioAtual}`,chavePostIts(),chaveAnomalias(),`historicoMetricas_${usuarioAtual}`
   ];
   backupSujoSuprimido=true;
   chaves.forEach(chave=>localStorage.removeItem(chave));
@@ -12213,7 +12776,7 @@ function confirmarZerarApp(){
   if(typeof MAPA52_CAMPOS!=='undefined')MAPA52_CAMPOS.forEach(c=>{const el=document.getElementById('mapa52-'+c);if(el)el.value='';});
   if(typeof mapa52AtualizarContagens==='function')mapa52AtualizarContagens();
   if(typeof inicializarPeriodo==='function')inicializarPeriodo();
-  ['renderizarEquipamentos','renderizarPlanos','renderizarOrdens','renderizarProgramacao','renderizarProgramacaoDia','renderizarTecnicos','renderizarSobressalentes','renderizarItensSistema','renderizarAnalises','carregarAnotacoes','renderizarPostIts','exibirHistorico','atualizarDashboard','atualizarBackupUI'].forEach(fn=>{
+  ['renderizarEquipamentos','renderizarPlanos','renderizarOrdens','renderizarProgramacao','renderizarProgramacaoDia','renderizarTecnicos','renderizarSobressalentes','renderizarItensSistema','renderizarAnalises','carregarAnotacoes','renderizarPostIts','renderizarAnomalias','exibirHistorico','atualizarDashboard','atualizarBackupUI'].forEach(fn=>{
     if(typeof window[fn]==='function')window[fn]();
   });
   alert('App zerado. Pronto para importar os dados atualizados pelo Excel em Configurações e Importação → Subir planilha preenchida.');
@@ -12582,6 +13145,7 @@ const MESCLA_COLECOES=[
   ['movimentacoesEstoque','Movimentações de estoque',r=>String(r.id||'')],
   ['anotacoes','Anotações',r=>String(r.id||'')],
   ['postits','Post-its',r=>String(r.id||'')],
+  ['anomalias','Anomalias',r=>String(r.id||'')],
   ['historico','Indicadores salvos',r=>String(r.id||'')],
   ['analises','Análises PCM',r=>String(r.id||'')],
   ['fmea','FMEA',r=>String(r.id||'')||(eqChaveIdentidade(r.tag,r.equipamento)+'|'+normalizarTextoEq(r.modoFalha||r.modo||''))]
@@ -12738,7 +13302,7 @@ function mesclaEstimativaArmazenamento(dados){
   const substituidas=new Set([
     chaveEquipamentos(),chavePlanos(),chaveOrdens(),chaveTecnicos(),chaveSobressalentes(),
     chaveMovEstoque(),chaveAnalises(),chaveFMEA(),chaveProgramacao(),chaveProgramacaoDia(),
-    chaveProgramacaoDiaHistorico(),`pcm_anotacoes_${usuarioAtual}`,chavePostIts(),`historicoMetricas_${usuarioAtual}`,'pcmProMapa52']);
+    chaveProgramacaoDiaHistorico(),`pcm_anotacoes_${usuarioAtual}`,chavePostIts(),chaveAnomalias(),`historicoMetricas_${usuarioAtual}`,'pcmProMapa52']);
   let total=0;
   for(let i=0;i<localStorage.length;i++){
     const chave=localStorage.key(i);
@@ -12751,7 +13315,7 @@ function mesclaEstimativaArmazenamento(dados){
     [chaveMovEstoque()]:dados.movimentacoesEstoque,[chaveAnalises()]:dados.analises,[chaveFMEA()]:dados.fmea,
     [chaveProgramacao()]:dados.programacao,[chaveProgramacaoDia()]:dados.programacaoDia,
     [chaveProgramacaoDiaHistorico()]:dados.programacaoDiaHistorico,
-    [`pcm_anotacoes_${usuarioAtual}`]:dados.anotacoes,[chavePostIts()]:dados.postits,[`historicoMetricas_${usuarioAtual}`]:dados.historico,
+    [`pcm_anotacoes_${usuarioAtual}`]:dados.anotacoes,[chavePostIts()]:dados.postits,[chaveAnomalias()]:dados.anomalias,[`historicoMetricas_${usuarioAtual}`]:dados.historico,
     pcmProMapa52:dados.mapa52};
   Object.entries(valores).forEach(([chave,valor])=>{
     if(valor!==undefined&&valor!==null)total+=chave.length+JSON.stringify(dadosEmMaiusculas(valor)).length;
@@ -12812,7 +13376,7 @@ async function confirmarMesclaBackups(){
   const chaves=[
     chaveEquipamentos(),chavePlanos(),chaveOrdens(),chaveTecnicos(),chaveSobressalentes(),
     chaveMovEstoque(),chaveAnalises(),chaveFMEA(),chaveProgramacao(),chaveProgramacaoDia(),
-    chaveProgramacaoDiaHistorico(),`pcm_anotacoes_${usuarioAtual}`,chavePostIts(),`historicoMetricas_${usuarioAtual}`,'pcmProMapa52'];
+    chaveProgramacaoDiaHistorico(),`pcm_anotacoes_${usuarioAtual}`,chavePostIts(),chaveAnomalias(),`historicoMetricas_${usuarioAtual}`,'pcmProMapa52'];
   const fotografia={};
   chaves.forEach(c=>{fotografia[c]=localStorage.getItem(c);});
   backupSujoSuprimido=true;
@@ -12830,6 +13394,7 @@ async function confirmarMesclaBackups(){
     salvarLocalStorage(chaveProgramacaoDiaHistorico(),dados.programacaoDiaHistorico||pdNormalizarHistorico(null)),
     salvarLocalStorage(`pcm_anotacoes_${usuarioAtual}`,dados.anotacoes||[]),
     salvarLocalStorage(chavePostIts(),dados.postits||[]),
+    salvarLocalStorage(chaveAnomalias(),dados.anomalias||[]),
     salvarLocalStorage(`historicoMetricas_${usuarioAtual}`,dados.historico||[])
   ];
   if(dados.mapa52)resultados.push(salvarLocalStorage('pcmProMapa52',dados.mapa52));
@@ -12858,7 +13423,7 @@ async function confirmarMesclaBackups(){
   pdEstado=null;pdUsuarioEstado='';pdHistorico=null;pdUsuarioHistorico='';
   mesclaBackupPendente=null;
   fecharVisualizacaoRapida();
-  ['renderizarEquipamentos','renderizarPlanos','renderizarOrdens','renderizarProgramacao','renderizarProgramacaoDia','renderizarTecnicos','renderizarSobressalentes','renderizarItensSistema','renderizarAnalises','carregarAnotacoes','renderizarPostIts','exibirHistorico','atualizarDashboard','atualizarBackupUI'].forEach(fn=>{
+  ['renderizarEquipamentos','renderizarPlanos','renderizarOrdens','renderizarProgramacao','renderizarProgramacaoDia','renderizarTecnicos','renderizarSobressalentes','renderizarItensSistema','renderizarAnalises','carregarAnotacoes','renderizarPostIts','renderizarAnomalias','exibirHistorico','atualizarDashboard','atualizarBackupUI'].forEach(fn=>{
     if(typeof window[fn]==='function')window[fn]();
   });
   marcarDadosAlterados('mescla-backups');
@@ -12910,6 +13475,7 @@ function restaurarBackupCompleto(event){
     }
     const anot=modo==='substituir'?(dados.anotacoes||[]):mesclar(lerListaLocalStorage(`pcm_anotacoes_${usuarioAtual}`),dados.anotacoes||[]);
     const postitsRestaurados=modo==='substituir'?(dados.postits||[]):mesclar(lerPostIts(),dados.postits||[]);
+    const anomaliasRestauradas=modo==='substituir'?(dados.anomalias||[]):mesclar(lerAnomalias(),dados.anomalias||[]);
     const hist=modo==='substituir'?(dados.historico||[]):mesclar(lerListaLocalStorage(`historicoMetricas_${usuarioAtual}`),dados.historico||[]);
     const planosBackup=Array.isArray(dados.planos)?dados.planos:[];
     let planos;
@@ -13046,6 +13612,7 @@ function restaurarBackupCompleto(event){
     backupSujoSuprimido=false;
     salvarLocalStorage(`pcm_anotacoes_${usuarioAtual}`,anot);
     salvarLocalStorage(chavePostIts(),postitsRestaurados);
+    salvarLocalStorage(chaveAnomalias(),anomaliasRestauradas);
     salvarLocalStorage(`historicoMetricas_${usuarioAtual}`,hist);
     if(dados.mapa52){
       try{localStorage.setItem('pcmProMapa52',JSON.stringify(dadosEmMaiusculas(dados.mapa52)));}catch(e){}
@@ -13063,9 +13630,10 @@ function restaurarBackupCompleto(event){
     if(typeof renderizarItensSistema==='function')renderizarItensSistema();
     if(typeof carregarAnotacoes==='function')carregarAnotacoes();
     if(typeof renderizarPostIts==='function')renderizarPostIts();
+    if(typeof renderizarAnomalias==='function')renderizarAnomalias();
     if(typeof renderizarAnalises==='function')renderizarAnalises();
     if(typeof atualizarDashboard==='function')atualizarDashboard();
-    alert(`Backup restaurado (${modo}): agora são ${equip.length} equipamentos, ${planos.length} planos, ${ordens.length} ordens, ${sob.length} itens do sistema (${sob.filter(ehSobressalente).length} sobressalentes), ${tecnicos.length} técnicos, ${anot.length} anotações, ${postitsRestaurados.length} post-its, ${hist.length} registros e ${analises.length} análises PCM${dados.mapa52?', com as colunas do Mapa 52 Semanas':''}.`);
+    alert(`Backup restaurado (${modo}): agora são ${equip.length} equipamentos, ${planos.length} planos, ${ordens.length} ordens, ${sob.length} itens do sistema (${sob.filter(ehSobressalente).length} sobressalentes), ${tecnicos.length} técnicos, ${anot.length} anotações, ${postitsRestaurados.length} post-its, ${anomaliasRestauradas.length} anomalia(s), ${hist.length} registros e ${analises.length} análises PCM${dados.mapa52?', com as colunas do Mapa 52 Semanas':''}.`);
   };
   reader.readAsText(file);
 }

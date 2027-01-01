@@ -1,11 +1,11 @@
 /* PCM Pro — service worker (app instalável / offline) */
-const CACHE = 'pcm-pro-v203-20261231-previa-importacao-popup';
+const CACHE = 'pcm-pro-v204-20270101-anomalias';
 const APP_SHELL = [
   './',
   './index.html',
-  './style.css?v=20261231v203-previa-importacao-popup',
-  './script.js?v=20261231v203-previa-importacao-popup',
-  './pwa.js?v=20261231v203-previa-importacao-popup',
+  './style.css?v=20270101v204-anomalias',
+  './script.js?v=20270101v204-anomalias',
+  './pwa.js?v=20270101v204-anomalias',
   './manifest.webmanifest',
   './icon-192.png',
   './icon-512.png',

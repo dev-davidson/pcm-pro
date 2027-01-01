@@ -2853,3 +2853,50 @@ tr.sel-exclusao-marcada>td{background:rgba(220,53,69,.14)!important}
 .imp-previa-rodape{padding:14px 22px 18px;border-top:1px solid #263449;background:#000}
 .imp-erro-popup{margin-top:0}
 @media(max-width:640px){.imp-previa-rodape{padding:12px 16px 16px}.imp-previa-rodape .om-actions .btn{flex:1 1 auto}}
+
+/* Anomalias: registro do mesmo defeito repetindo, 1 card + linha do tempo */
+.nav-badge-anomalias{background:#f59e0b!important;color:#111827!important}
+.anomalias-topo{display:flex;align-items:center;gap:6px;margin:2px 0 10px;color:#94a3b8}
+.anomalias-contagem{font-size:.9rem}
+.anomalias-lista{display:flex;flex-direction:column;gap:8px}
+.anomalias-vazio{color:#94a3b8;border:1px dashed #334155;border-radius:12px;padding:28px;text-align:center}
+.anomalia-card{background:#0b1220;border:1px solid #263449;border-left:5px solid #f59e0b;border-radius:10px;padding:9px 12px;color:#e5e7eb}
+.anomalia-card-topo{display:flex;flex-wrap:wrap;align-items:center;gap:7px;line-height:1.2}
+.anomalia-equipamento{font-size:1rem;text-transform:uppercase}
+.anomalia-codigo{background:#1e293b;border:1px solid #334155;border-radius:6px;padding:1px 7px;font-size:.8rem;font-weight:700}
+.anomalia-tipo{background:#172554;color:#bfdbfe;border-radius:999px;padding:2px 10px;font-size:.8rem;font-weight:700;text-transform:uppercase}
+.anomalia-gravidade{border-radius:999px;padding:2px 10px;font-size:.8rem;font-weight:700;text-transform:uppercase}
+.anomalia-grav-baixa{background:#14532d;color:#bbf7d0}
+.anomalia-grav-media{background:#713f12;color:#fde68a}
+.anomalia-grav-alta{background:#7f1d1d;color:#fecaca}
+.anomalia-status{border-radius:999px;padding:2px 10px;font-size:.8rem;font-weight:800;text-transform:uppercase}
+.anomalia-status-aberta{background:#f59e0b;color:#111827}
+.anomalia-status-programada{background:#2563eb;color:#fff}
+.anomalia-status-resolvida{background:#166534;color:#dcfce7}
+.anomalia-card-resumo{display:flex;flex-wrap:wrap;gap:6px 16px;color:#94a3b8;font-size:.85rem;margin-top:4px}
+.anomalia-relato{margin:5px 0 2px;text-transform:uppercase;overflow-wrap:anywhere}
+.anomalia-linha-tempo{margin-top:4px}
+.anomalia-linha-tempo summary{cursor:pointer;color:#93c5fd;font-size:.88rem;font-weight:600}
+.anomalia-linha-tempo ul{list-style:none;margin:6px 0 2px;padding:0 0 0 14px;border-left:2px solid #334155;display:flex;flex-direction:column;gap:6px}
+.anomalia-ocorrencia{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:.9rem}
+.anomalia-ocorrencia-data{font-weight:700;color:#fbbf24;white-space:nowrap}
+.anomalia-ocorrencia-relato{text-transform:uppercase;overflow-wrap:anywhere}
+.anomalia-foto-mini{width:54px;height:54px;object-fit:cover;border-radius:8px;border:1px solid #334155;cursor:pointer;vertical-align:middle}
+.anomalia-acoes{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.anomalia-form{display:flex;flex-direction:column;gap:13px}
+.anomalia-form label{display:flex;flex-direction:column;gap:6px;font-weight:600}
+.anomalia-form .form-control{background:#05070d;border:1px solid #334155;color:#f8fafc;text-transform:uppercase}
+.anomalia-form-grade{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.anomalia-form-acoes{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap}
+.anomalia-form-rotulo{font-weight:600;display:block;margin-bottom:6px}
+.anomalia-eq-sugestoes{display:flex;flex-direction:column;gap:5px}
+.anomalia-eq-opcao{text-align:left;background:#0b1220;border:1px solid #263449;color:#e5e7eb;border-radius:8px;padding:7px 10px;cursor:pointer;text-transform:uppercase}
+.anomalia-eq-opcao:hover{border-color:#2563eb}
+.anomalia-eq-vazio{color:#fca5a5;font-size:.9rem}
+.anomalia-eq-escolhido{color:#bbf7d0;font-size:.92rem;text-transform:uppercase}
+.anomalia-aconteceu-topo{display:flex;flex-wrap:wrap;align-items:center;gap:7px;text-transform:uppercase}
+.anomalia-aconteceu-resumo{color:#94a3b8;margin:0}
+.anomalia-foto-grande img{max-width:100%;max-height:70vh;display:block;margin:10px auto;border-radius:10px}
+.anomalia-historico-lista{list-style:none;padding:0;margin:6px 0 14px;display:flex;flex-direction:column;gap:7px}
+.anomalia-historico-lista li{background:#0b1220;border:1px solid #263449;border-radius:8px;padding:7px 10px;text-transform:uppercase}
+.anomalia-historico-ordem{background:none;border:0;color:inherit;text-align:left;cursor:pointer;padding:0;text-transform:uppercase;width:100%}
