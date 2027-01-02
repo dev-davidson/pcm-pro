@@ -1,11 +1,11 @@
 /* PCM Pro — service worker (app instalável / offline) */
-const CACHE = 'pcm-pro-v208-20270101-equipamentos-agrupados';
+const CACHE = 'pcm-pro-v209-20270101-ctrl-alt-e-excel';
 const APP_SHELL = [
   './',
   './index.html',
-  './style.css?v=20270101v208-equipamentos-agrupados',
-  './script.js?v=20270101v208-equipamentos-agrupados',
-  './pwa.js?v=20270101v208-equipamentos-agrupados',
+  './style.css?v=20270101v209-ctrl-alt-e-excel',
+  './script.js?v=20270101v209-ctrl-alt-e-excel',
+  './pwa.js?v=20270101v209-ctrl-alt-e-excel',
   './manifest.webmanifest',
   './icon-192.png',
   './icon-512.png',

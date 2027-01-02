@@ -44,6 +44,79 @@ function dadosEmMaiusculas(valor,campo){
   return valor;
 }
 function csvEmMaiusculas(csv){ return maiusculasTexto(csv); }
+
+// ===== Ctrl+Alt+E: Excel da tela atual (igual ao TOTVS) =====
+// Pedido de Davidson (01/01/2027): em qualquer tela de lista,
+// Ctrl+Alt+E gera um Excel (.xlsx) com os dados filtrados/visíveis
+// daquela tela, nas colunas da lista, em MAIÚSCULAS, salvando pela
+// pasta lembrada com nome tela-data-hora (função única de download).
+// Cada tela registra os dados filtrados ao renderizar; as linhas só
+// são montadas na hora do atalho (lista de milhares não pesa o clique).
+const telasExcelAtalho={};
+function registrarTelaExcel(pagina,nomeArquivo,nomeAba,cabecalho,montarLinhas){
+  telasExcelAtalho[pagina]={nomeArquivo,nomeAba,cabecalho,montarLinhas};
+}
+function paginaAtivaIdExcel(){
+  const pagina=document.querySelector('.page.active');
+  return pagina?pagina.id.replace(/^page-/,''):'';
+}
+async function baixarExcelTelaAtual(){
+  if(!usuarioAtual){alert('Entre no sistema para gerar o Excel da tela.');return false;}
+  const tela=telasExcelAtalho[paginaAtivaIdExcel()];
+  if(!tela){
+    alert('Ctrl+Alt+E gera o Excel nas telas de lista: Equipamentos, Planos, Ordens, Sobressalentes, Itens do sistema, Técnicos, Anomalias, Anotações e Post-its.');
+    return false;
+  }
+  if(typeof XLSX==='undefined'){alert('Biblioteca de planilha ainda carregando. Tente de novo em instantes.');return false;}
+  const linhas=tela.montarLinhas()||[];
+  const cabecalho=tela.cabecalho.map(c=>maiusculasTexto(c));
+  const dados=linhas.map(linha=>linha.map(v=>typeof v==='number'?v:maiusculasTexto(v??'')));
+  const wb=XLSX.utils.book_new();
+  wb.Props={Title:tela.nomeAba,Subject:'',Author:'',Creator:'',Company:'',Keywords:'',Category:''};
+  const ws=XLSX.utils.aoa_to_sheet([cabecalho,...dados]);
+  // Largura pela maior célula de cada coluna, com teto para texto longo.
+  ws['!cols']=cabecalho.map((c,i)=>{
+    let maior=String(c).length;
+    dados.forEach(linha=>{maior=Math.max(maior,String(linha[i]??'').length);});
+    return {wch:Math.min(48,Math.max(10,maior+2))};
+  });
+  const ultimaColuna=XLSX.utils.encode_col(Math.max(0,cabecalho.length-1));
+  ws['!autofilter']={ref:`A1:${ultimaColuna}${dados.length+1}`};
+  ws['!freeze']={xSplit:0,ySplit:1,topLeftCell:'A2',activePane:'bottomLeft',state:'frozen'};
+  ws['!sheetViews']=[{showGridLines:false}];
+  ws['!printTitleRows']='1:1';
+  ws.pageSetup={orientation:'landscape',paperSize:9,fitToPage:true,fitToWidth:1,fitToHeight:0};
+  ws.sheetProperties={pageSetUpPr:{fitToPage:true}};
+  const borda={top:{style:'thin',color:{rgb:'C9D2DE'}},bottom:{style:'thin',color:{rgb:'C9D2DE'}},left:{style:'thin',color:{rgb:'C9D2DE'}},right:{style:'thin',color:{rgb:'C9D2DE'}}};
+  cabecalho.forEach((c,i)=>{
+    const celula=ws[XLSX.utils.encode_cell({r:0,c:i})];
+    if(celula)celula.s={font:{name:'Calibri',sz:11,bold:true,color:{rgb:'FFFFFF'}},fill:{fgColor:{rgb:'1E3A5F'}},alignment:{vertical:'center',horizontal:'center',wrapText:true},border:borda};
+  });
+  ws['!rows']=[{hpt:30}];
+  XLSX.utils.book_append_sheet(wb,ws,String(tela.nomeAba).slice(0,31));
+  await salvarPlanilhaApp(wb,`${tela.nomeArquivo}.xlsx`);
+  return true;
+}
+let atalhoExcelTelaPronto=false;
+function iniciarAtalhoExcelTela(){
+  if(atalhoExcelTelaPronto||typeof document==='undefined')return;
+  atalhoExcelTelaPronto=true;
+  // Captura + preventDefault: o atalho é do app, não do navegador.
+  // Vale em qualquer tela de lista, inclusive digitando na busca ou
+  // num filtro (igual ao TOTVS); fora das listas, avisa onde funciona.
+  document.addEventListener('keydown',evento=>{
+    if(!evento.ctrlKey||!evento.altKey||evento.metaKey)return;
+    if(String(evento.key||'').toLowerCase()!=='e'&&evento.code!=='KeyE')return;
+    evento.preventDefault();
+    evento.stopPropagation();
+    baixarExcelTelaAtual();
+  },true);
+}
+if(typeof document!=='undefined'){
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',iniciarAtalhoExcelTela);
+  else iniciarAtalhoExcelTela();
+}
+
 function campoDigitacaoMaiusculas(el){
   if(!el||(el.tagName!=='INPUT'&&el.tagName!=='TEXTAREA'))return false;
   if(el.id==='login-usuario'||el.id==='login-senha')return false;
@@ -694,6 +767,7 @@ const totalAnotacoes = document.getElementById('total-anotacoes');
 if (totalAnotacoes) totalAnotacoes.innerText = anotacoes.length;
 
 if (anotacoes.length === 0) {
+registrarTelaExcel('anotacoes','anotacoes','Anotações',['Anotação','TAG','Situação','Data','Hora'],()=>[]);
 lista.innerHTML = '<div class="text-muted text-center p-4">Nenhuma anotação ainda. Adicione uma acima!</div>';
 return;
 }
@@ -705,6 +779,9 @@ const abertasAnot=ordenarFilaPrioridade(anotacoes.filter(a=>!a.concluida),a=>ano
 const filaAnot=[...abertasAnot,...anotacoes.filter(a=>a.concluida)];
 // Anos de anotações: mostra as primeiras da fila e o restante pelo
 // botão, para a tela abrir leve sem esconder nenhuma.
+registrarTelaExcel('anotacoes','anotacoes','Anotações',
+['Anotação','TAG','Situação','Data','Hora'],
+()=>filaAnot.map(a=>[a.texto,anotacaoTagEfetiva(a,listaEqAnot),a.concluida?'Concluída':'Aberta',a.data,a.hora]));
 const limiteAnot=window.__limiteAnotacoesRender||100;
 const filaVisivel=filaAnot.slice(0,limiteAnot);
 lista.innerHTML=filaVisivel.map(anotacao => `
@@ -942,6 +1019,9 @@ function renderizarPostIts(){
     ?todos.filter(p=>normalizarTextoEq(p.titulo+' '+p.texto).includes(busca))
     :todos;
   if(postItSelecionadoId&&!todos.some(p=>String(p.id)===String(postItSelecionadoId)))postItSelecionadoId=null;
+  registrarTelaExcel('postits','post-its','Post-its',
+    ['Título','Texto','Cor','Fixado','Atualizado'],
+    ()=>visiveis.map(p=>[p.titulo,p.texto,p.cor,p.fixado?'Sim':'Não',postItDataRotulo(p)]));
   const contagem=document.getElementById('postits-contagem');
   if(contagem)contagem.textContent=todos.length
     ?`${visiveis.length} de ${todos.length} post-it${todos.length===1?'':'s'}`
@@ -1282,6 +1362,11 @@ function renderizarAnomalias(){
       ...a.ocorrencias.map(o=>o.relato)].join(' '));
     return busca.split(/\s+/).every(parte=>texto.includes(parte));
   });
+  registrarTelaExcel('anomalias','anomalias','Anomalias',
+    ['Equipamento','TAG','Equipamento (código)','Equipe','Tipo','Gravidade','Status','Ocorrências','Primeira ocorrência','Última ocorrência','Último relato','OS'],
+    ()=>visiveis.map(a=>[a.equipamento,a.tag,a.codigoEquipamento,a.equipe,a.tipo,a.gravidade,a.status,
+      a.ocorrencias.length,anomaliaDataHoraBR(anomaliaPrimeira(a)?.dataHora),
+      anomaliaDataHoraBR(anomaliaUltima(a)?.dataHora),anomaliaUltima(a)?.relato||'',a.ordemNumero||'']));
   const contagem=document.getElementById('anomalias-contagem');
   if(contagem){
     const abertas=todas.filter(a=>a.status==='Aberta').length;
@@ -4555,6 +4640,11 @@ function renderizarEquipamentos(){
       && (!critFiltro || criticidadeEfetivaEq(e)===critFiltro)
       && (!busca || [e.tag,e.nome,e.codigoEquipamento,e.area,areaEfetiva,e.paiTag,e.paiNome,e.centroCusto,e.fabricanteModelo,e.observacoes].some(x=>normalizarTextoEq(x).includes(busca))); })
     .sort((a,b)=>String(a.tag||'').localeCompare(String(b.tag||''),'pt-BR',{numeric:true})||String(a.nome||'').localeCompare(String(b.nome||''),'pt-BR',{numeric:true}));
+  registrarTelaExcel('equipamentos','equipamentos','Equipamentos',
+    ['TAG','Nome','Equipamento (código)','Área / Setor','Centro de Custo','Criticidade','Ordens no período','Fabricante / Modelo','Ano','Pai (TAG)','Pai (Nome)','Observações'],
+    ()=>filtrados.map(e=>[e.tag,e.nome,e.codigoEquipamento,eqAreaEfetiva(e,lista),e.centroCusto,
+      criticidadeLetraEq(e)+' · '+criticidadeEfetivaEq(e),ordensPorEq.get(e.id)||0,
+      e.fabricanteModelo,e.ano,e.paiTag,e.paiNome,e.observacoes]));
   const btnLista=document.getElementById('eq-visao-lista'), btnArvore=document.getElementById('eq-visao-arvore'), btnPrioridade=document.getElementById('eq-visao-prioridade');
   if(btnLista)btnLista.classList.toggle('eq-visao-ativa',eqVisaoAtual==='lista');
   if(btnArvore)btnArvore.classList.toggle('eq-visao-ativa',eqVisaoAtual==='arvore');
@@ -6981,6 +7071,10 @@ function renderizarTecnicos(){
       &&(!ativoFiltro||(ativoFiltro==='ativos'?tecnicoAtivo(t):!tecnicoAtivo(t)))
       &&(!busca||[t.nome,t.chapa,t.equipe,t.funcao,t.turno,t.telefone].some(x=>normalizarTextoEq(x).includes(busca))))
     .sort((a,b)=>(equipeValidaPlano(a.equipe).localeCompare(equipeValidaPlano(b.equipe),'pt-BR'))||String(a.nome||'').localeCompare(String(b.nome||''),'pt-BR'));
+  registrarTelaExcel('tecnicos','tecnicos','Técnicos',
+    ['Nome','Chapa','Equipe','Função','Turno','Telefone','Situação','Observações'],
+    ()=>filtrados.map(t=>[t.nome,t.chapa,equipeValidaPlano(t.equipe),t.funcao,t.turno,t.telefone,
+      tecnicoAtivo(t)?'Ativo':'Inativo',t.observacoes]));
   const tbody=document.getElementById('tec-tabela');
   if(!tbody)return;
   if(!filtrados.length){
@@ -7503,6 +7597,15 @@ function renderizarPlanos(){
   setTxt('pl-total-7dias',comStatus.filter(x=>x.st.classe==='vence7').length);
   setTxt('pl-total-emdia',comStatus.filter(x=>x.st.classe==='emdia').length);
   selRegistrarFiltrados('planos',filtrados.map(x=>x.p.id),todosPlanos.map(p=>p.id));
+  registrarTelaExcel('planos','planos','Planos',
+    ['Código do plano','Descrição','Nome do equipamento','Equipamento (código)','TAG','Equipe','FT','Última manutenção','Próxima manutenção','Status','HH prevista','Status do plano'],
+    ()=>{const listaEqExcel=lerEquipamentos();return filtrados.map(({p,st})=>[p.codigo,p.descricao,
+      nomeEquipamentoRegistro(p,listaEqExcel),p.codigoEquipamento,p.tag,equipeValidaPlano(p.equipe),
+      planoTextoFt(p),
+      planoEhHoras(p)?(st.ultima!=null?'Horímetro '+fmtHorimetro(st.ultima):''):dataBRPlano(p.ultimaData),
+      planoEhHoras(p)?(st.proximoHorimetro!=null?'Horímetro '+fmtHorimetro(st.proximoHorimetro):''):dataBRPlano(st.proxima),
+      st.rotulo,Number(p.hhPrevista||0)?formatarHorasMinutos(Number(p.hhPrevista)*60):'',
+      planoObsoleto(p)?'Obsoleto':'Ativo']);});
   const tbody=document.getElementById('pl-tabela');
   if(!tbody) return;
   if(!filtrados.length){
@@ -8015,6 +8118,12 @@ function renderizarSobressalentes(){
       &&(!busca||[p.codigo,p.descricao,p.narrativa,p.marca,p.local,p.equipamentos,p.fornecedor].some(x=>normalizarTextoEq(x).includes(busca))))
     .sort((a,b)=>ordemClasse[a.st.classe]-ordemClasse[b.st.classe]
       ||String(a.p.codigo||'').localeCompare(String(b.p.codigo||''),'pt-BR',{numeric:true}));
+  registrarTelaExcel('sobressalentes','sobressalentes','Sobressalentes',
+    ['Código','Descrição','Marca / Fabricante','Equipamentos','Fornecedor','Estoque','Unidade','Estoque mínimo','Local guardado','Preço estimado','Status','Comprar'],
+    ()=>filtradas.map(({p,st})=>[p.codigo,p.descricao,p.marca,p.equipamentos,p.fornecedor,
+      numEstoque(p.estoque),p.unidade||'un',numEstoque(p.minimo),p.local,
+      numEstoque(p.preco)>0?numEstoque(p.preco):'',st.rotulo,
+      qtdSugeridaCompra(p)>0?qtdSugeridaCompra(p):'']));
   const tbody=document.getElementById('sb-tabela');
   if(!tbody) return;
   if(!filtradas.length){
@@ -8049,6 +8158,13 @@ function renderizarItensSistema(){
     .filter(p=>(!filtro||(filtro==='sobressalente'?ehSobressalente(p):!ehSobressalente(p)))
       &&(!busca||[p.codigo,p.descricao,p.narrativa,p.marca,p.equipamentos,p.fornecedor,p.local].some(x=>normalizarTextoEq(x).includes(busca))))
     .sort((a,b)=>String(a.codigo||'').localeCompare(String(b.codigo||''),'pt-BR',{numeric:true}));
+  registrarTelaExcel('itens-sistema','itens-do-sistema','Itens do sistema',
+    ['Código','Descrição','Narrativa completa','Marca / Fabricante','Equipamentos','Fornecedor','Tipo','Estoque','Unidade','Estoque mínimo','Local guardado','Preço estimado'],
+    ()=>filtradas.map(p=>[p.codigo,p.descricao,p.narrativa,p.marca,p.equipamentos,p.fornecedor,
+      ehSobressalente(p)?'Sobressalente':'Só catálogo',
+      ehSobressalente(p)?numEstoque(p.estoque):'',p.unidade||'un',
+      ehSobressalente(p)?numEstoque(p.minimo):'',p.local,
+      numEstoque(p.preco)>0?numEstoque(p.preco):'']));
   const tbody=document.getElementById('is-tabela');
   if(!tbody)return;
   if(!filtradas.length){
@@ -10167,6 +10283,11 @@ function renderizarOrdens(){
  if(ordemFilaOM==='fila')filtradas=ordenarFilaPrioridade(filtradas.filter(o=>o.tipo==='Corretiva'&&!['Concluída','Encerrada','Cancelada'].includes(o.status)),o=>o.tag,listaEqOM).concat(filtradas.filter(o=>!(o.tipo==='Corretiva'&&!['Concluída','Encerrada','Cancelada'].includes(o.status))));
  atualizarAlertaVencidas();
  selRegistrarFiltrados('ordens',filtradas.map(o=>o.id),lerOrdens().map(o=>o.id));
+ registrarTelaExcel('ordens','ordens','Ordens',
+   ['Número','Nº externo','Data de abertura','Equipamento','TAG','Setor / Área','Equipe','Responsável','Tipo','Plano','Prioridade','Data prevista','Status','HH total','Descrição'],
+   ()=>filtradas.map(o=>[o.numero,o.numeroExterno,o.dataAbertura,o.equipamento,o.tag,o.setor,
+     progEquipeOrdem(o),o.responsavel,o.tipo,planoOrdemTexto(o),o.prioridade,
+     o.dataPrevista?dataBRPlano(o.dataPrevista):'',o.status,fmtHHDecimal(hhTotalOrdem(o))+' HH',o.descricao]));
  const tbody=document.getElementById('om-tabela'); if(!filtradas.length){tbody.innerHTML=`<tr><td colspan="10" class="om-empty">Nenhuma ordem em ${escapeHtml(periodoRotulo())} para os filtros selecionados. Troque o mês no seletor do topo para ver outros meses.</td></tr>`;return;}
  const mapaRetrabalhoOM=retrabalhoMapa(lerOrdens());
  renderizarLinhasEmLotes(tbody, filtradas, o=>{const eq=progEquipeOrdem(o);const q=qtdTecnicosOrdem(o);const venc=ordemVencida(o,hojeISO);const histRem=historicoRemarcacoesOrdem(o).length;return `<tr class="${selExclusao.ordens.has(o.id)?'sel-exclusao-marcada':''}">${selCheckboxHTML('ordens',o.id)}<td><strong>${escapeHtml(o.numero)}</strong>${o.numeroExterno?`<br><small class="text-muted">Nº externo: ${escapeHtml(o.numeroExterno)}</small>`:''}<br><small class="text-muted">${escapeHtml(o.dataAbertura||'')}</small></td><td>${escapeHtml(o.equipamento||'—')}<br><small class="text-muted">${escapeHtml(o.setor||'')}</small></td><td><span class="eq-tag">${escapeHtml(o.tag||'—')}</span>${(()=>{const eqO=eqDoRegistro(o,listaEqOM);return eqO?' '+etiquetaCriticidadeHTML(eqO,true):'';})()}</td><td><span class="pl-equipe ${classeEquipe(eq)}">${escapeHtml(eq)}</span>${o.responsavel&&normalizarTextoEq(o.responsavel)!==normalizarTextoEq(eq)?`<br><small class="text-muted">${escapeHtml(o.responsavel)}</small>`:''}</td><td>${escapeHtml(o.tipo)}${planoOrdemTexto(o)?`<br><small class="text-muted">Plano: <strong>${escapeHtml(planoOrdemTexto(o))}</strong></small>`:''}<br><span class="om-prioridade ${escapeHtml(o.prioridade)}">${escapeHtml(o.prioridade)}</span>${o.tipo==='Corretiva'?`<br>${etiquetaPrioridadeHTML(o,eqDoRegistro(o,listaEqOM))}`:''}${mapaRetrabalhoOM.has(o.id)?`<br>${retrabalhoEtiquetaHTML(mapaRetrabalhoOM.get(o.id),true)}`:''}</td><td>${escapeHtml(o.dataPrevista?dataBRPlano(o.dataPrevista):'—')}${venc?`<br><span class="om-atraso">${diasAtrasoOrdem(o,hojeISO)} dia${diasAtrasoOrdem(o,hojeISO)===1?'':'s'} de atraso</span>`:''}${histRem?`<br><small class="text-muted">remarcada ${histRem}×</small>`:''}</td><td><span class="om-status" data-status="${escapeHtml(o.status)}">${escapeHtml(o.status)}</span>${anexosOrdem(o).length?`<br><span class="om-anexos-lista-cont" title="Anexos da ordem (fotos/desenhos)">📎 ${anexosOrdem(o).length} anexo${anexosOrdem(o).length>1?'s':''}</span>`:''}${(()=>{const ck=checklistProgresso(o);return ck.total?`<br><span class="om-check-progresso-lista" title="Checklist: ${ck.feitas} de ${ck.total} tarefas feitas">☑ ${ck.feitas}/${ck.total}</span><span class="om-check-mini"><span style="width:${ck.pct}%"></span></span>`:'';})()}</td><td><strong>${fmtHHDecimal(hhTotalOrdem(o))} HH</strong><br><small class="text-muted">${fmtHHDecimal(o.hhPrevista)}h x ${q} téc.</small></td><td><button class="om-icon-btn" title="Visualização rápida" onclick="verOrdemRapido('${o.id}')"><i class="fas fa-eye"></i></button>${venc?`<button class="om-icon-btn" title="Remarcar ordem vencida" onclick="abrirRemarcarVencidas('${o.id}')"><i class="fas fa-calendar-days"></i></button>`:''}<button class="om-icon-btn" title="Editar" onclick="novaOrdemManutencao('${o.id}')"><i class="fas fa-edit"></i></button><button class="om-icon-btn" title="Visualizar folha da ordem" onclick="visualizarOrdem('${o.id}')"><i class="fas fa-file-alt"></i></button><button class="om-icon-btn" title="Baixar ordem (PDF)" onclick="baixarOrdem('${o.id}')"><i class="fas fa-download"></i></button><button class="om-icon-btn" title="Excluir" onclick="excluirOrdem('${o.id}')"><i class="fas fa-trash"></i></button></td></tr>`;});
